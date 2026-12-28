@@ -319,6 +319,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     }
     loop(cx - a - 20, cz - b - 18, cx + a + 20, cz + b + 18, 3);
     poster(g, cx, 3, cz + b + 0.6, 0, 10, 6);
+    W.stadium = { cx, cz, a, b, segs };
     W.spawns.motera = { name: 'Motera stadium pitch', pos: V(cx, 0, cz + 20), heading: 0 };
   }, 'Motera Stadium');
 

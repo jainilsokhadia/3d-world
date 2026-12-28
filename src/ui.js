@@ -61,6 +61,7 @@ export function createUI(host) {
   $('resumeBtn').onclick = resume;
   $('restartBtn').onclick = () => { resume(); host.restart(); };
   $('menuBtn').onclick = () => { state.paused = false; state.playing = false; $('pause').hidden = true; $('start').hidden = false; syncCards(); host.toMenu(); };
+  $('matchBtn').onclick = () => { resume(); host.watchMatch(); };
   $('benchBtn').onclick = () => { resume(); host.bench(); };
   $('fpsToggle').checked = sel.fps; $('fps').hidden = !sel.fps;
   $('fpsToggle').onchange = () => { sel.fps = $('fpsToggle').checked; save(); $('fps').hidden = !sel.fps; };
@@ -145,13 +146,13 @@ export function createUI(host) {
   canvasArea.addEventListener('wheel', (e) => { look.zoom += e.deltaY; }, { passive: true });
   const look = { x: 0, y: 0, zoom: 0 };
 
-  // touch: a see-through stick appears wherever the left thumb lands; the right side drags the camera
+  // touch: a see-through stick appears wherever a thumb lands in the lower 40% of the screen; drags above that turn the camera
   const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }, camTouch = { id: null, x: 0, y: 0 };
   const stick = $('stick'), knob = $('knob'), R = () => Math.min(70, window.innerWidth * 0.13);
   const touchZone = $('look');
   touchZone.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || !ui.playing) return;
-    if (e.clientX < window.innerWidth * 0.5 && joy.id === null) {
+    if (e.clientY > window.innerHeight * 0.6 && joy.id === null) {
       joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0;
       stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.classList.add('on'); knob.style.transform = 'translate(-50%, -50%)';
     } else if (camTouch.id === null) { camTouch.id = e.pointerId; camTouch.x = e.clientX; camTouch.y = e.clientY; }

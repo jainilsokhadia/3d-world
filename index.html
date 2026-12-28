@@ -57,6 +57,9 @@
   #btns button.on { background: rgba(255, 61, 127, .75); }
   #btns button.big { width: 76px; height: 76px; font-size: 18px; border-color: var(--sun); }
   body.touch #btns { display: grid; }
+  #caption { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(16, 20, 42, .88); color: #fff; border-left: 6px solid var(--saffron);
+             padding: 8px 14px; border-radius: 8px; font-size: 16px; max-width: 90vw; z-index: 15; pointer-events: none; }
+  #caption b { color: var(--sun); } #caption::after { content: 'Jump to skip'; display: block; font-size: 11px; color: #9fa8d6; }
   #hint, #err, #bench { position: fixed; left: 50%; transform: translateX(-50%); max-width: 86vw; padding: 10px 14px; border-radius: 12px; font-size: 14px; z-index: 30; border: 3px solid var(--ink); }
   #hint { top: calc(64px + env(safe-area-inset-top)); background: #fff8e1; color: var(--ink); }
   #err { bottom: 24px; background: #ffe1e1; color: #8a0020; }
@@ -141,7 +144,7 @@
   <div class="panel">
     <div class="logo comic" style="font-size:40px">PAUSED<small>Chai break</small></div>
     <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="settings">Settings</button></div>
-    <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="menuBtn">Main menu</button></div></div>
+    <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="matchBtn">Watch the last over (IND v AUS)</button><button id="menuBtn">Main menu</button></div></div>
     <div class="tab" data-tab="controls" hidden>
       <div id="ctrlKeys" class="keys">
         <kbd>W / ↑</kbd><span>Go. In the air: front flip</span>
@@ -158,8 +161,8 @@
         <kbd>O / B</kbd><span>Change graphics / speed test</span>
       </div>
       <div id="ctrlTouch" class="keys" hidden>
-        <kbd>Left thumb</kbd><span>Put it down anywhere on the left half. Push up to go, down to brake, sideways to steer. All the way up boosts. In the air it spins and flips.</span>
-        <kbd>Right side</kbd><span>Drag to look around</span>
+        <kbd>Lower part</kbd><span>Put a thumb down anywhere in the bottom 40% of the screen and the stick appears there. Push up to go, down to brake, sideways to steer. All the way up boosts. In the air it spins and flips.</span>
+        <kbd>Upper part</kbd><span>Drag anywhere above to turn the camera</span>
         <kbd>JUMP</kbd><span>Jump, or hop off a rail</span>
         <kbd>Stunt</kbd><span>Hold: wheelie, tilt, drift or JCB arm (the label changes with the ride)</span>
         <kbd>Trick</kbd><span>In the air: whip, no hand, superman, roll or spin. On the ground: 180</span>
@@ -181,6 +184,7 @@
   </div>
 </div>
 <div id="bench" hidden></div>
+<div id="caption" hidden></div>
 <div id="hint" hidden></div>
 <div id="err" hidden></div>
 

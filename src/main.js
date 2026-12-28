@@ -11,11 +11,13 @@ import { buildWorld } from './world.js';
 import { createCrowd, createTraffic, createAnimals } from './npc.js';
 import { createPlayer } from './game.js';
 import { createUI } from './ui.js';
+import { createMatch } from './cricket.js';
 
 const POST = !window.__TEST_NO_POST;
 const ui = createUI({
   play: (sel) => startGame(sel), paused: (p) => { paused = p; }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
   toMenu: () => { player.enabled = false; menuCam = true; }, bench: () => startBench(), cycleQuality: () => { const m = ['auto', 'high', 'medium', 'low']; setMode(m[(m.indexOf(mode) + 1) % m.length]); },
+  watchMatch: () => { player.spawn(world.spawns.motera); match.play(); },
   setQuality: (q) => setMode(q), changeRide: (sel) => { player.setRide(sel.ride, sel.char); }, teleport: (id) => { player.spawn(world.spawns[id]); ui.resume(); },
 });
 const LOW = ui.isTouch, DEV_DPR = window.devicePixelRatio || 1;
@@ -140,6 +142,8 @@ const audio = (() => {
     unlock: () => { const a = ctx(); if (a && a.state === 'suspended') a.resume(); },
     horn: (p = 1) => { tone(420 * p, 0.35, 'square', 0.05); tone(530 * p, 0.35, 'square', 0.04); },
     thud: () => { tone(90, 0.18, 'sine', 0.12, -40); noise(0.08, 0.05); },
+    crack: () => { tone(1800, 0.06, 'square', 0.08); noise(0.05, 0.1); },
+    roar: () => { noise(2.6, 0.07); setTimeout(() => noise(2.0, 0.05), 900); },
     whoosh: () => noise(0.18, 0.03), skid: () => noise(0.35, 0.04), splash: () => noise(0.6, 0.08), grind: () => tone(1400, 0.25, 'sawtooth', 0.015, -300),
   };
 })();
@@ -147,6 +151,7 @@ const player = createPlayer(scene, world, ui, crowd, traffic, animals, audio);
 player.setRide(ui.sel.ride, ui.sel.char);
 player.spawn(world.spawns[ui.sel.spot] || world.spawns.amdavad);
 ui.buildMenus(world.spawns);
+const match = createMatch(scene, world, ui, audio, LOW);
 
 // ---------------- quality ----------------
 let ready = false;
@@ -245,7 +250,7 @@ function startGame(sel) {
   player.spawn(world.spawns[sel.spot] || world.spawns.amdavad);
   player.enabled = true; menuCam = false; paused = false;
   ui.setScore(player.score); ui.flash(world.spawns[sel.spot]?.name.toUpperCase() || 'CHALO!', 'info');
-  if (ui.isTouch) ui.hint('Touch anywhere on the left to steer. Push all the way up to boost. Drag on the right to look.');
+  if (ui.isTouch) ui.hint('Thumb down in the bottom part of the screen to steer and go. Drag higher up to turn the camera.');
   setTimeout(() => ui.hint(''), 5000);
 }
 
@@ -260,7 +265,7 @@ function tick(now) {
     if (menuCam) {
       menuT += dt; const sp = world.spawns[ui.sel.spot] || world.spawns.amdavad;
       camera.position.set(sp.pos.x + Math.sin(menuT * 0.12) * 34, 16, sp.pos.z + Math.cos(menuT * 0.12) * 34); camera.lookAt(sp.pos.x, 3, sp.pos.z);
-    } else player.update(dt, inp, camera);
+    } else if (!match.update(dt, player, inp, camera)) player.update(dt, inp, camera);
     ui.clearPressed();
     crowd.update(dt, player); traffic.update(dt, player); animals.update(dt, player);
     for (const f of world.anim) f(dt);
@@ -286,6 +291,6 @@ ready = true; void ready;
 if (/[?&]bench/.test(window.location.search)) startBench();
 
 window.__game = {
-  player, crowd, traffic, animals, world, ui, renderer, scene, camera, startGame, startBench,
+  player, crowd, traffic, animals, world, match, ui, renderer, scene, camera, startGame, startBench,
   get fps() { return fps; }, get hz() { return hz; }, get quality() { return cur; }, get mode() { return mode; }, setMode, get benching() { return !!bench; },
 };

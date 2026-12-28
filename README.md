@@ -13,13 +13,14 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **People talk back**: friendly lines and meme-style catchphrases when you roll up slowly, comic gaali when you cut past fast or knock them over, and some will chase you.
 - **Stunts per ride**: flips, spins, tailwhips, no-handers, superman, barrel rolls, wheelies, stoppies, two-wheel tilts, drifts, 180s, rail grinds and JCB digging. Chain them for a multiplier and named combos.
 - **Anime look**: cel shading, ink outlines, big-eyed characters, speech bubbles, impact frames, speed lines, boost aura, kites and marigold petals.
+- **Stadium moment**: ride into the Motera-style stadium (or pick it from the pause menu) for a packed India vs Australia last over: 6 needed, and an original Indian batter finishes it with a huge six while the crowd erupts.
 - **Menus**: a start screen to pick hero, ride, spot and graphics; a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs.
 
 ## Controls
 
 Keyboard: W/S go and brake (flip in the air), A/D steer (spin in the air), Shift boost, Space jump, E hold for the ride's stunt, Q trick, F hit/horn/dig, R respawn, Esc pause. The full list is in the pause menu's Controls tab.
 
-Phone: put your left thumb down anywhere on the left half and a see-through stick appears under it; push all the way up to boost. Drag on the right to look. Four buttons: Jump, Stunt (hold), Trick and Hit, and their labels change with the ride.
+Phone: put a thumb down anywhere in the bottom 40% of the screen and a see-through stick appears under it; push all the way up to boost. Drag anywhere above that to turn the camera. Four buttons: Jump, Stunt (hold), Trick and Hit, and their labels change with the ride.
 
 ## Graphics
 
