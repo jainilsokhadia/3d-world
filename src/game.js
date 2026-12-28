@@ -267,7 +267,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       const rel = Math.abs(P.speed - c.speed * Math.cos(c.heading - P.heading));
       const n = V(dx, 0, dz).normalize();
       P.pos.addScaledVector(n, -0.5); c.spinV = (Math.random() < 0.5 ? -1 : 1) * Math.min(6, rel * 0.4); c.wait = 2;
-      ui.say(line('traffic'), c.pos.clone().add(V(0, 2.4, 0)), 'rude');
+      ui.say(line('traffic', c.mood), c.pos.clone().add(V(0, 2.4, 0)), c.mood === 'rude' ? 'rude' : 'talk');
       if (kind === 'two' && rel > 9) crash('GAADI SE THOK!'); else { P.speed *= -0.3; P.shake = 0.4; audio.thud(); }
     }
     for (const a of animals.list) {
