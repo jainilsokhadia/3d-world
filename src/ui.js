@@ -15,7 +15,7 @@ export function createUI(host) {
   if (isTouch) document.body.classList.add('touch');
   const store = (() => { try { return JSON.parse(window.localStorage.getItem('desi-world') || '{}'); } catch (e) { return {}; } })();
   const save = () => { try { window.localStorage.setItem('desi-world', JSON.stringify(sel)); } catch (e) { /* private mode */ } };
-  const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps };
+  const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps, strong: store.strong !== false };
 
   // ---------------- start screen ----------------
   function cards(el, order, get, key, onPick) {
@@ -65,6 +65,8 @@ export function createUI(host) {
   $('benchBtn').onclick = () => { resume(); host.bench(); };
   $('fpsToggle').checked = sel.fps; $('fps').hidden = !sel.fps;
   $('fpsToggle').onchange = () => { sel.fps = $('fpsToggle').checked; save(); $('fps').hidden = !sel.fps; };
+  $('strongToggle').checked = sel.strong; host.setStrong(sel.strong);
+  $('strongToggle').onchange = () => { sel.strong = $('strongToggle').checked; save(); host.setStrong(sel.strong); };
   $('ctrlKeys').hidden = isTouch; $('ctrlTouch').hidden = !isTouch;
 
   // ---------------- HUD ----------------

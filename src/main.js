@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { V, rand, gradientMap } from './core.js';
 import { buildWorld } from './world.js';
-import { createCrowd, createTraffic, createAnimals } from './npc.js';
+import { createCrowd, createTraffic, createAnimals, lang } from './npc.js';
 import { createPlayer } from './game.js';
 import { createUI } from './ui.js';
 import { createMatch } from './cricket.js';
@@ -18,6 +18,7 @@ const ui = createUI({
   play: (sel) => startGame(sel), paused: (p) => { paused = p; }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
   toMenu: () => { player.enabled = false; menuCam = true; }, bench: () => startBench(), cycleQuality: () => { const m = ['auto', 'high', 'medium', 'low']; setMode(m[(m.indexOf(mode) + 1) % m.length]); },
   watchMatch: () => { player.spawn(world.spawns.motera); match.play(); },
+  setStrong: (v) => { lang.strong = v; },
   setQuality: (q) => setMode(q), changeRide: (sel) => { player.setRide(sel.ride, sel.char); }, teleport: (id) => { player.spawn(world.spawns[id]); ui.resume(); },
 });
 const LOW = ui.isTouch, DEV_DPR = window.devicePixelRatio || 1;

@@ -10,7 +10,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **Ten rides** (made-up names, no real brands): BMX, Desi Cycle, Thunder Bike, Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
 - **Four heroes**: Raju, Pinky, Bunty and Golu.
 - **Busy streets**: hundreds of people, left-hand traffic of cars, autos, scooters, bikes, tempos, buses and trucks, plus wandering cows and desert camels.
-- **People talk back**: friendly lines and meme-style catchphrases when you roll up slowly, comic gaali when you cut past fast or knock them over, and some will chase you.
+- **People talk back**: friendly lines and meme-style catchphrases when you roll up slowly, comic gaali when you cut past fast or knock them over (strong language is on by default and can be turned off in Settings), and some will chase you.
 - **Stunts per ride**: flips, spins, tailwhips, no-handers, superman, barrel rolls, wheelies, stoppies, two-wheel tilts, drifts, 180s, rail grinds and JCB digging. Chain them for a multiplier and named combos.
 - **Anime look**: cel shading, ink outlines, big-eyed characters, speech bubbles, impact frames, speed lines, boost aura, kites and marigold petals.
 - **Stadium moment**: ride into the Motera-style stadium (or pick it from the pause menu) for a packed India vs Australia last over: 6 needed, and an original Indian batter finishes it with a huge six while the crowd erupts.

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { V, rand, pick, clamp, damp, angleDiff } from './core.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
 import { buildRider } from './characters.js';
-import { LINES } from './npc.js';
+import { line } from './npc.js';
 
 const TAU = Math.PI * 2, G = 24;
 const nearestMul = (a, m) => Math.round(a / m) * m;
@@ -267,7 +267,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       const rel = Math.abs(P.speed - c.speed * Math.cos(c.heading - P.heading));
       const n = V(dx, 0, dz).normalize();
       P.pos.addScaledVector(n, -0.5); c.spinV = (Math.random() < 0.5 ? -1 : 1) * Math.min(6, rel * 0.4); c.wait = 2;
-      ui.say(pick(LINES.traffic), c.pos.clone().add(V(0, 2.4, 0)), 'rude');
+      ui.say(line('traffic'), c.pos.clone().add(V(0, 2.4, 0)), 'rude');
       if (kind === 'two' && rel > 9) crash('GAADI SE THOK!'); else { P.speed *= -0.3; P.shake = 0.4; audio.thud(); }
     }
     for (const a of animals.list) {
