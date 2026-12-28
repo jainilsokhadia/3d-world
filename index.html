@@ -23,6 +23,16 @@
   #hud .score { font-size: 28px; color: #fff; } #hud .speed { font-size: 18px; color: var(--sun); }
   #chain { width: 120px; height: 6px; background: rgba(27, 21, 48, .35); border-radius: 4px; margin-top: 4px; opacity: 0; transition: opacity .2s; overflow: hidden; }
   #chainBar { height: 100%; background: var(--pink); transform-origin: left; }
+  .coins { color: #7ed957; margin-left: 10px; }
+  #clock { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: calc(66px + env(safe-area-inset-right)); background: rgba(27, 21, 48, .55); color: #fff; padding: 4px 10px; border-radius: 10px; font-size: 13px; font-weight: 800; pointer-events: none; white-space: nowrap; }
+  #mission { position: fixed; top: calc(92px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); background: rgba(255, 250, 240, .92); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; padding: 6px 10px; font-size: 14px; max-width: 70vw; pointer-events: none; }
+  #mission b { color: #ff3d7f; }
+  #wanted { position: fixed; top: calc(52px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); background: #ff3d3d; color: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 4px 10px; font-weight: 800; font-size: 14px; animation: blink .6s steps(2) infinite; pointer-events: none; }
+  @keyframes blink { 50% { background: #2a6bff; } }
+  #challan { z-index: 25; }
+  #challanText { font-size: 18px; line-height: 1.5; } #challanText b { font-family: "Bangers", sans-serif; font-size: 34px; color: #ff3d3d; letter-spacing: 2px; }
+  .card.locked { opacity: .75; } .card em { font-style: normal; font-weight: 800; font-size: 12px; color: #b0002a; }
+  .swatch { width: 30px; height: 30px; border-radius: 8px; border: 5px solid; }
   #fps { font-size: 11px; color: var(--ink); font-weight: 800; margin-top: 4px; }
   #zone { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 22px; color: var(--saffron); pointer-events: none; opacity: 0; white-space: nowrap; }
   #zone.show { animation: zone 3.2s ease-out forwards; }
@@ -97,6 +107,7 @@
   #gpu { font-size: 12px; color: #6a4bd1; margin-top: 6px; }
   @media (max-width: 600px), (max-height: 500px) {
     #hud .score { font-size: 21px; } #hud .speed { font-size: 14px; }
+    #clock { font-size: 11px; top: calc(60px + env(safe-area-inset-top)); right: auto; left: calc(12px + env(safe-area-inset-left)); } #mission { top: calc(118px + env(safe-area-inset-top)); font-size: 12px; }
     #trick { font-size: 30px; top: 14%; } #combo b { font-size: 32px; } #flash { font-size: 32px; }
     .logo { font-size: 36px; } .logo small { font-size: 16px; } .card { min-width: 96px; padding: 6px; } .card small { display: none; }
     .go { font-size: 26px; padding: 4px 36px; } .bubble { font-size: 13px; }
@@ -120,8 +131,12 @@
 <div id="look"></div>
 <div id="bubbles"></div>
 <div id="impact"></div>
-<div id="hud"><div class="score comic">₹ <span id="score">0</span></div><div class="speed comic"><span id="speed">0</span> KM/H</div><div id="chain"><div id="chainBar"></div></div><div id="fps" hidden></div></div>
+<div id="hud"><div class="score comic">★ <span id="score">0</span> <span id="coins" class="coins">₹ 0</span></div><div class="speed comic"><span id="speed">0</span> KM/H</div><div id="chain"><div id="chainBar"></div></div><div id="fps" hidden></div></div>
 <div id="zone" class="comic"></div>
+<div id="clock"></div>
+<div id="mission" hidden></div>
+<div id="wanted" hidden></div>
+<div id="challan" class="screen" hidden><div class="panel" style="max-width:420px;text-align:center"><div id="challanText"></div><div class="menuBtns"><button data-c="pay" class="primary">Pay challan</button><button data-c="bribe">Offer chai-paani</button><button data-c="run">Run!</button></div></div></div>
 <div id="trick" class="comic"></div>
 <div id="combo" class="comic"></div>
 <div id="flash" class="comic"></div>
@@ -135,11 +150,16 @@
 <div id="start" class="screen">
   <div class="panel">
     <div class="logo comic">3D WORLD<small>DESI DHAMAAL · デシ・ダマール · Jugaad Zindabad</small></div>
+    <div id="best" class="note" style="text-align:center"></div>
     <h4>Pick your hero</h4><div class="row" id="sChars"></div>
+    <h4>Outfit</h4><div class="row" id="sOutfits"></div>
     <h4>Pick your ride</h4><div class="row" id="sRides"></div>
     <h4>Where to start</h4><div class="row" id="sSpots"></div>
+    <h4>Time of day</h4><div class="row" id="sTime"></div>
+    <h4>Season</h4><div class="row" id="sSeason"></div>
     <h4>Graphics</h4><div class="row" id="sQual"></div>
     <button class="go" id="playBtn">CHALO!</button>
+    <div class="note" style="text-align:center">Earn ₹ coins from stunt combos and missions to unlock rides and outfits. Progress stays on this device.</div>
   </div>
 </div>
 
@@ -147,7 +167,7 @@
   <div class="panel">
     <div class="logo comic" style="font-size:40px">PAUSED<small>Chai break</small></div>
     <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="settings">Settings</button></div>
-    <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="matchBtn">Watch the last over (IND v AUS)</button><button id="menuBtn">Main menu</button></div></div>
+    <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="matchBtn">Watch the last over (IND v AUS)</button><button id="quitMissionBtn">Quit mission</button><button id="menuBtn">Main menu</button></div><div id="pBest" class="note" style="text-align:center"></div></div>
     <div class="tab" data-tab="controls" hidden>
       <div id="ctrlKeys" class="keys">
         <kbd>W / ↑</kbd><span>Go. In the air: front flip</span>
@@ -175,11 +195,17 @@
     </div>
     <div class="tab" data-tab="ride" hidden>
       <h4>Hero</h4><div class="row" id="pChars"></div>
+      <h4>Outfit</h4><div class="row" id="pOutfits"></div>
       <h4>Ride</h4><div class="row" id="pRides"></div>
       <h4>Go to</h4><div class="row" id="pSpots"></div>
     </div>
     <div class="tab" data-tab="settings" hidden>
       <h4>Graphics <span id="qLabel" style="color:#ff3d7f"></span></h4><div class="row" id="pQual"></div>
+      <h4>Time of day</h4><div class="row" id="pTime"></div>
+      <h4>Season</h4><div class="row" id="pSeason"></div>
+      <h4>Festival</h4><div class="row" id="pFest"></div>
+      <button class="small" id="locBtn">Use my location for live weather</button>
+      <div class="note" id="locMsg">Optional. Your browser asks first. Without it, the game uses your time zone and date.</div>
       <label style="display:block;margin:8px 0;font-weight:800"><input type="checkbox" id="fpsToggle"> Show FPS</label>
       <label style="display:block;margin:8px 0;font-weight:800"><input type="checkbox" id="strongToggle" checked> Strong gaali (adult language)</label>
       <button class="small" id="benchBtn">Test speed</button>

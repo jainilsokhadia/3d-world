@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { VEHICLES, VEHICLE_ORDER } from './vehicles.js';
 import { CHARACTERS, CHARACTER_ORDER } from './characters.js';
 import { clamp, hex } from './core.js';
+import { OUTFITS, OUTFIT_ORDER } from './progress.js';
+import { FESTIVALS, FEST_NAMES } from './festivals.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { bmx: '🚲', cycle: '🚲', moto: '🏍️', thumper: '🏍️', scooter: '🛵', riksha: '🛺', car800: '🚗', lord: '🚗', dabba: '🚙', tempo: '🚚', jcb: '🚜' };
@@ -15,35 +17,66 @@ export function createUI(host) {
   if (isTouch) document.body.classList.add('touch');
   const store = (() => { try { return JSON.parse(window.localStorage.getItem('desi-world') || '{}'); } catch (e) { return {}; } })();
   const save = () => { try { window.localStorage.setItem('desi-world', JSON.stringify(sel)); } catch (e) { /* private mode */ } };
-  const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps, strong: store.strong !== false };
+  const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps, strong: store.strong !== false,
+    outfit: store.outfit || 'classic', time: store.time || 'live', season: store.season || 'live', fest: store.fest || 'auto' };
+  const prog = host.progress;
 
   // ---------------- start screen ----------------
-  function cards(el, order, get, key, onPick) {
+  // kind: 'ride' or 'outfit' for things you unlock with coins
+  let buyArmed = null;
+  function cards(el, order, get, key, onPick, kind) {
     el.innerHTML = '';
     for (const id of order) {
       const d = get(id), b = document.createElement('button');
-      b.className = 'card' + (sel[key] === id ? ' on' : ''); b.dataset.id = id;
-      b.innerHTML = d.html; b.onclick = () => { sel[key] = id; save(); el.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.id === id)); if (onPick) onPick(id); };
+      const locked = kind && !(kind === 'ride' ? prog.ownsRide(id) : prog.ownsOutfit(id)), price = kind ? prog.price(kind, id) : 0;
+      b.className = 'card' + (sel[key] === id ? ' on' : '') + (locked ? ' locked' : ''); b.dataset.id = id;
+      b.innerHTML = d.html + (locked ? `<em>🔒 ₹${price}</em>` : '');
+      b.onclick = () => {
+        if (locked) {
+          if (prog.coins < price) { b.querySelector('em').textContent = `Need ₹${price - prog.coins} more`; return; }
+          if (buyArmed !== b) { buyArmed = b; b.querySelector('em').textContent = `Tap again: buy for ₹${price}`; return; }
+          prog.buy(kind, id); buyArmed = null; buildAll();
+        }
+        sel[key] = id; save(); el.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.id === id)); if (onPick) onPick(id);
+      };
       el.appendChild(b);
     }
   }
   const charCard = (id) => { const c = CHARACTERS[id]; return { html: `<span class="face" style="background:${hex(c.skin)};border-color:${hex(c.top)}"><i style="background:${hex(c.hair)}"></i></span><b>${c.name}</b><small>${c.blurb}</small>` }; };
   const rideCard = (id) => { const v = VEHICLES[id]; return { html: `<span class="ico">${ICON[id]}</span><b>${v.name}</b><small>${v.blurb}</small>` }; };
+  const outfitCard = (id) => { const o = OUTFITS[id], c = CHARACTERS[sel.char]; return { html: `<span class="swatch" style="background:${hex(o.top || c.top)};border-color:${hex(o.accent || c.accent)}"></span><b>${o.name}</b>` }; };
   let spots = {};
   const spotCard = (id) => ({ html: `<b>${spots[id].name}</b>` });
   const qCard = (id) => ({ html: `<b>${{ auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' }[id]}</b><small>${{ auto: 'Adjusts to your screen', high: 'Shadows, bloom, sharp', medium: 'Balanced', low: 'Fastest' }[id]}</small>` });
+  const TIME_NAMES = { live: ['🕒 Live', 'Your clock'], morning: ['🌅 Morning', 'Rush hour'], noon: ['☀️ Noon', 'Busy'], evening: ['🌇 Evening', 'Busiest'], night: ['🌙 Night', 'Quieter'], midnight: ['🌌 Midnight', 'Empty roads'] };
+  const SEASON_NAMES = { live: ['📅 Live', 'Your date'], winter: ['❄️ Winter', 'Misty mornings'], spring: ['🌸 Spring', 'Sakura blossoms'], summer: ['☀️ Summer', 'Hot and bright'], monsoon: ['🌧️ Monsoon', 'Rain and puddles'], autumn: ['🍂 Autumn', 'Falling leaves'] };
+  const tCard = (id) => ({ html: `<b>${TIME_NAMES[id][0]}</b><small>${TIME_NAMES[id][1]}</small>` });
+  const sCard = (id) => ({ html: `<b>${SEASON_NAMES[id][0]}</b><small>${SEASON_NAMES[id][1]}</small>` });
+  const fCard = (id) => ({ html: `<b>${FEST_NAMES[id]}</b>` });
+  function buildAll() {
+    for (const pre of ['s', 'p']) {
+      const live = pre === 'p';
+      cards($(pre + 'Chars'), CHARACTER_ORDER, charCard, 'char', () => { buildAll(); if (live) host.changeRide(sel); });
+      cards($(pre + 'Outfits'), OUTFIT_ORDER, outfitCard, 'outfit', live ? () => host.changeRide(sel) : null, 'outfit');
+      cards($(pre + 'Rides'), VEHICLE_ORDER, rideCard, 'ride', live ? () => host.changeRide(sel) : null, 'ride');
+      cards($(pre + 'Spots'), Object.keys(spots), spotCard, 'spot', live ? () => host.teleport(sel.spot) : null);
+      cards($(pre + 'Qual'), ['auto', 'high', 'medium', 'low'], qCard, 'quality', (q) => { host.setQuality(q); syncCards(); });
+      cards($(pre + 'Time'), Object.keys(TIME_NAMES), tCard, 'time', (m) => { host.setTime(m); syncCards(); });
+      cards($(pre + 'Season'), Object.keys(SEASON_NAMES), sCard, 'season', (m) => { host.setSeason(m); syncCards(); });
+    }
+    cards($('pFest'), FESTIVALS, fCard, 'fest', (m) => host.setFest(m));
+    const b = prog.best; $('best').textContent = `Best combo ${b.combo.toLocaleString('en-IN')} · Best score ${b.run.toLocaleString('en-IN')} · Missions done ${prog.missions} · Coins ₹${prog.coins}`;
+    $('pBest').textContent = $('best').textContent;
+  }
   function buildMenus(spawnList) {
     spots = spawnList;
     if (!spots[sel.spot]) sel.spot = Object.keys(spots)[0];
-    for (const pre of ['s', 'p']) {
-      cards($(pre + 'Chars'), CHARACTER_ORDER, charCard, 'char', pre === 'p' ? () => host.changeRide(sel) : null);
-      cards($(pre + 'Rides'), VEHICLE_ORDER, rideCard, 'ride', pre === 'p' ? () => host.changeRide(sel) : null);
-      cards($(pre + 'Spots'), Object.keys(spots), spotCard, 'spot', pre === 'p' ? () => host.teleport(sel.spot) : null);
-      cards($(pre + 'Qual'), ['auto', 'high', 'medium', 'low'], qCard, 'quality', (q) => { host.setQuality(q); syncCards(); });
-    }
+    if (!prog.ownsRide(sel.ride)) sel.ride = 'bmx';
+    if (!prog.ownsOutfit(sel.outfit)) sel.outfit = 'classic';
+    buildAll();
   }
   function syncCards() {
-    for (const [k, ids] of [['char', ['sChars', 'pChars']], ['ride', ['sRides', 'pRides']], ['spot', ['sSpots', 'pSpots']], ['quality', ['sQual', 'pQual']]]) {
+    for (const [k, ids] of [['char', ['sChars', 'pChars']], ['ride', ['sRides', 'pRides']], ['spot', ['sSpots', 'pSpots']], ['quality', ['sQual', 'pQual']], ['time', ['sTime', 'pTime']], ['season', ['sSeason', 'pSeason']], ['outfit', ['sOutfits', 'pOutfits']]]) {
       for (const id of ids) $(id).querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.id === sel[k]));
     }
   }
@@ -55,12 +88,15 @@ export function createUI(host) {
     document.querySelectorAll('#pause .tab').forEach((t) => { t.hidden = t.dataset.tab !== name; });
   }
   document.querySelectorAll('#pause .tabs button').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
-  function pause() { if (!state.playing || state.paused) return; state.paused = true; syncCards(); setTab('play'); $('pause').hidden = false; host.paused(true); }
+  function pause() { if (!state.playing || state.paused) return; state.paused = true; buildAll(); syncCards(); setTab('play'); $('pause').hidden = false; host.paused(true); }
   function resume() { if (!state.paused) return; state.paused = false; $('pause').hidden = true; host.paused(false); }
   $('pauseBtn').onclick = pause;
   $('resumeBtn').onclick = resume;
   $('restartBtn').onclick = () => { resume(); host.restart(); };
   $('menuBtn').onclick = () => { state.paused = false; state.playing = false; $('pause').hidden = true; $('start').hidden = false; syncCards(); host.toMenu(); };
+  $('quitMissionBtn').onclick = () => { resume(); host.quitMission(); };
+  $('locBtn').onclick = () => { $('locMsg').textContent = 'Asking your browser...'; host.useLocation().then((m) => { $('locMsg').textContent = m; }); };
+  document.querySelectorAll('#challan button').forEach((b) => { b.onclick = () => host.challan(b.dataset.c); });
   $('matchBtn').onclick = () => { resume(); host.watchMatch(); };
   $('benchBtn').onclick = () => { resume(); host.bench(); };
   $('fpsToggle').checked = sel.fps; $('fps').hidden = !sel.fps;
@@ -90,6 +126,19 @@ export function createUI(host) {
       $('bHit').textContent = HIT_LABEL[stats.hit] || 'HIT';
     },
     impact(big) { const el = $('impact'); el.className = big ? 'big' : ''; void el.offsetWidth; el.classList.add('go'); },
+    setCoins(n) { $('coins').textContent = '₹ ' + n.toLocaleString('en-IN'); if (spots && Object.keys(spots).length && !state.playing) buildAll(); },
+    setSeason(sname) { state.season = sname; }, setFestival(f) { state.fest = f; },
+    setClock(d, env) {
+      const icon = { winter: '❄️', spring: '🌸', summer: '☀️', monsoon: '🌧️', autumn: '🍂' }[env.season] || '';
+      let t = `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} ${icon}`;
+      if (env.timeMode !== 'live') t += ` · in game: ${env.timeMode}`;
+      if (state.fest && state.fest !== 'none') t += ` · ${FEST_NAMES[state.fest]}`;
+      $('clock').textContent = t;
+    },
+    challan(d) {
+      const el = $('challan'); el.hidden = !d;
+      if (d) $('challanText').innerHTML = `<b>CHALLAN</b><br>₹${d.fine} for ${d.reason}.<br>Pay up, try some chai-paani, or run for it?`;
+    },
     say, updateBubbles, input: null, hint(t) { const h = $('hint'); h.hidden = !t; h.textContent = t || ''; },
     tick(dt) {
       if (trickTimer > 0 && (trickTimer -= dt) <= 0) trickEl.classList.remove('show');

@@ -13,15 +13,24 @@ import { createPlayer } from './game.js';
 import { createUI } from './ui.js';
 import { createMatch } from './cricket.js';
 import { replyFor } from './replies.js';
+import { createEnv } from './env.js';
+import { createProgress } from './progress.js';
+import { createMissions } from './missions.js';
+import { createPolice } from './police.js';
+import { createFestivals } from './festivals.js';
 
 const POST = !window.__TEST_NO_POST;
+const progress = createProgress();
 const ui = createUI({
+  progress,
+  setTime: (m) => { env.timeMode = m; }, setSeason: (m) => { env.seasonMode = m; }, setFest: (m) => { fest.setMode(m); }, useLocation: () => env.useLocation(),
+  quitMission: () => missions.quit(), challan: (c) => police.choose(c),
   onLine: (tone, pos) => heard(tone, pos),
   play: (sel) => startGame(sel), paused: (p) => { paused = p; }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
   toMenu: () => { player.enabled = false; menuCam = true; }, bench: () => startBench(), cycleQuality: () => { const m = ['auto', 'high', 'medium', 'low']; setMode(m[(m.indexOf(mode) + 1) % m.length]); },
   watchMatch: () => { player.spawn(world.spawns.motera); match.play(); },
   setStrong: (v) => { lang.strong = v; },
-  setQuality: (q) => setMode(q), changeRide: (sel) => { player.setRide(sel.ride, sel.char); }, teleport: (id) => { player.spawn(world.spawns[id]); ui.resume(); },
+  setQuality: (q) => setMode(q), changeRide: (sel) => { player.setRide(sel.ride, sel.char, sel.outfit); }, teleport: (id) => { player.spawn(world.spawns[id]); ui.resume(); },
 });
 const LOW = ui.isTouch, DEV_DPR = window.devicePixelRatio || 1;
 
@@ -74,6 +83,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.Sha
 }));
 sky.frustumCulled = false; sky.renderOrder = -2; scene.add(sky);
 const skyBits = new THREE.Group(); scene.add(skyBits);
+const skyRefs = {};
 {
   const sun = new THREE.Mesh(new THREE.CircleGeometry(48, 40), new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false, toneMapped: false }));
   sun.position.set(520, 700, -900); sun.lookAt(0, 0, 0); skyBits.add(sun);
@@ -86,19 +96,20 @@ const skyBits = new THREE.Group(); scene.add(skyBits);
   }
   const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, emissive: 0xc9b8e8, emissiveIntensity: 0.35, fog: false }), puffs.length);
   puffs.forEach((m, i) => clouds.setMatrixAt(i, m)); clouds.frustumCulled = false; skyBits.add(clouds);
+  Object.assign(skyRefs, { sun, halo, clouds });
 }
 // kites over the city (Uttarayan vibes): one instanced mesh
-const KITE_N = 60;
+const KITE_N = 220; let kiteFest = false;
 const kites = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.6, 1.6).rotateZ(Math.PI / 4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, color: 0xffffff, fog: true }), KITE_N);
 const kiteData = [];
 {
   const cols = [0xff3d7f, 0xffd23f, 0x2ec4ff, 0x7ed957, 0xff9933, 0x9b5de5, 0xffffff], c = new THREE.Color();
-  for (let i = 0; i < KITE_N; i++) { kiteData.push({ x: rand(-420, 420), z: rand(-420, 420), y: rand(35, 85), p: rand(0, 6), s: rand(0.5, 1.2) }); kites.setColorAt(i, c.setHex(cols[i % cols.length])); }
+  for (let i = 0; i < KITE_N; i++) { const fest = i >= 60; kiteData.push({ x: fest ? rand(-150, 150) : rand(-420, 420), z: fest ? rand(-150, 150) : rand(-420, 420), y: fest ? rand(18, 50) : rand(35, 85), p: rand(0, 6), s: rand(0.5, 1.2) }); kites.setColorAt(i, c.setHex(cols[i % cols.length])); }
   kites.frustumCulled = false; scene.add(kites);
 }
 const km = new THREE.Matrix4(), kq = new THREE.Quaternion(), ke = new THREE.Euler(), kp = V(), ks = V(1, 1, 1);
 function updateKites(t) {
-  const n = Math.floor(KITE_N * PRESETS[cur].kites); kites.count = n;
+  const n = Math.floor((kiteFest ? KITE_N : 60) * Math.max(PRESETS[cur].kites, kiteFest ? 0.3 : 0)); kites.count = n;
   for (let i = 0; i < n; i++) { const k = kiteData[i]; ke.set(0.3 + Math.sin(t * k.s + k.p) * 0.3, t * 0.1 + k.p, Math.sin(t * 1.7 * k.s + k.p) * 0.5); kp.set(k.x + Math.sin(t * 0.3 * k.s + k.p) * 6, k.y + Math.sin(t * 0.9 * k.s + k.p) * 2, k.z + Math.cos(t * 0.25 * k.s + k.p) * 6); kites.setMatrixAt(i, km.compose(kp, kq.setFromEuler(ke), ks)); }
   kites.instanceMatrix.needsUpdate = true;
 }
@@ -122,7 +133,7 @@ function updatePetals(dt, t) {
 }
 
 // ---------------- lights: a real sun shadow that follows the player ----------------
-scene.add(new THREE.HemisphereLight(0xffffff, 0xc9a888, 1.3));
+const hemi = new THREE.HemisphereLight(0xffffff, 0xc9a888, 1.3); scene.add(hemi);
 const sunLight = new THREE.DirectionalLight(0xfff0d8, 2.2); sunLight.position.set(60, 120, -40); scene.add(sunLight); scene.add(sunLight.target);
 const SH = 70; Object.assign(sunLight.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 400 });
 sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.04;
@@ -145,6 +156,11 @@ const audio = (() => {
     unlock: () => { const a = ctx(); if (a && a.state === 'suspended') a.resume(); },
     horn: (p = 1) => { tone(420 * p, 0.35, 'square', 0.05); tone(530 * p, 0.35, 'square', 0.04); },
     thud: () => { tone(90, 0.18, 'sine', 0.12, -40); noise(0.08, 0.05); },
+    whistle: () => { tone(2600, 0.25, 'square', 0.04, 200); setTimeout(() => tone(2600, 0.45, 'square', 0.04, -100), 300); },
+    siren: () => { tone(700, 0.4, 'sawtooth', 0.02, 300); setTimeout(() => tone(1000, 0.4, 'sawtooth', 0.02, -300), 420); },
+    dhol: () => { tone(80, 0.12, 'sine', 0.12, -30); setTimeout(() => tone(140, 0.08, 'sine', 0.08, -40), 180); },
+    pop: () => { noise(0.25, 0.06); tone(300, 0.1, 'square', 0.03, -200); },
+    coin: () => { tone(1320, 0.07, 'square', 0.03); setTimeout(() => tone(1760, 0.1, 'square', 0.03), 70); },
     thump: () => tone(52, 0.09, 'sine', 0.09, -12),
     crack: () => { tone(1800, 0.06, 'square', 0.08); noise(0.05, 0.1); },
     roar: () => { noise(2.6, 0.07); setTimeout(() => noise(2.0, 0.05), 900); },
@@ -152,11 +168,19 @@ const audio = (() => {
   };
 })();
 const player = createPlayer(scene, world, ui, crowd, traffic, animals, audio);
-player.setRide(ui.sel.ride, ui.sel.char);
+player.progress = progress;
+player.setRide(progress.ownsRide(ui.sel.ride) ? ui.sel.ride : 'bmx', ui.sel.char, progress.ownsOutfit(ui.sel.outfit) ? ui.sel.outfit : 'classic');
 player.spawn(world.spawns[ui.sel.spot] || world.spawns.amdavad);
 ui.buildMenus(world.spawns);
 const match = createMatch(scene, world, ui, audio, LOW);
 player.extraTargets = match.targets;
+const env = createEnv(scene, { skyMat: sky.material, ...skyRefs, hemi, sunLight, rim: rimLight, world, petals, crowd, traffic, ui });
+const missions = createMissions(scene, world, ui, audio, player, traffic, progress);
+const police = createPolice(scene, world, ui, audio, player, crowd, progress, (d) => { ui.challan(d); if (d) paused = true; else paused = false; });
+const fest = createFestivals(scene, world, ui, audio, player, crowd, { festival: (on) => { kiteFest = on; } });
+env.timeMode = ui.sel.time || 'live'; env.seasonMode = ui.sel.season || 'live'; fest.setMode(ui.sel.fest || 'auto');
+{ const hit = player.onHitPed; player.onHitPed = (p) => { hit(p); police.reportHitPed(); if (p && p.pos) fest.onHit(p.pos); }; }
+progress.onChange(() => ui.setCoins(progress.coins)); ui.setCoins(progress.coins);
 
 // ---------------- quality ----------------
 let ready = false;
@@ -169,7 +193,7 @@ function applyQuality(name) {
     bloomPass.enabled = q.bloom; fxaaPass.enabled = q.fxaa;
     fxaaPass.material.uniforms.resolution.value.set(1 / (window.innerWidth * q.dpr), 1 / (window.innerHeight * q.dpr));
   }
-  scene.fog.far = q.far; camera.far = q.far + 1800; camera.updateProjectionMatrix();
+  scene.fog.far = q.far; if (typeof env !== 'undefined') env.setQuality(q); camera.far = q.far + 1800; camera.updateProjectionMatrix();
   sunLight.castShadow = q.shadow > 0;
   if (q.shadow && sunLight.shadow.mapSize.x !== q.shadow) { sunLight.shadow.mapSize.set(q.shadow, q.shadow); if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; } }
   crowd.setShadowsVisible(!q.shadow);
@@ -276,6 +300,17 @@ function startGame(sel) {
   setTimeout(() => ui.hint(''), 5000);
 }
 
+// riding through a monsoon puddle splashes the people nearby
+let splashCd = 0, clockT = 0;
+function splashCheck(dt) {
+  splashCd -= dt;
+  if (splashCd > 0 || !player.enabled || Math.abs(player.speed) < 6 || !player.grounded) return;
+  if (!env.puddleAt(player.pos.x, player.pos.z)) return;
+  splashCd = 1.5; audio.splash(); ui.flash('CHHAPAAK!', 'info'); ui.impact(false);
+  const p = crowd.peds.find((q) => !q.off && q.state === 'walk' && q.pos.distanceTo(player.pos) < 6);
+  if (p) ui.say(p.mood === 'rude' && lang.strong ? 'Abey chutiye, keechad uda diya!' : p.mood === 'sarcastic' ? 'Wah, free mein nahla diya!' : 'Arre bhaiya, kapde ganda ho gaye!', p.pos, p.mood === 'rude' ? 'rude' : 'talk', p.mood);
+}
+
 let last = performance.now(), frames = 0, elapsed = 0;
 const blank = { throttle: 0, steer: 0, pitch: 0, boost: false, stunt: false, pressed: {}, lookX: 0, lookY: 0, zoom: 0 };
 function tick(now) {
@@ -293,8 +328,12 @@ function tick(now) {
     for (const f of world.anim) f(dt);
     updateKites(elapsed); updatePetals(dt, elapsed);
     const z = world.zoneAt(player.pos.x, player.pos.z); if (z && !menuCam) ui.setZone(z.label);
+    if (!match.active) { missions.update(dt); police.update(dt); }
+    fest.update(dt, env);
+    splashCheck(dt);
   }
-  sunLight.position.set(player.pos.x + 60, player.pos.y + 120, player.pos.z - 40); sunLight.target.position.copy(player.pos);
+  env.apply(dt, player, camera); sunLight.target.position.copy(player.pos);
+  clockT -= dt; if (clockT <= 0) { clockT = 1; ui.setClock(new Date(), env); if (player.enabled) progress.run(player.score); }
   sky.position.copy(camera.position); skyBits.position.copy(camera.position);
   ui.tick(dt); ui.updateBubbles(camera, dt);
   drawSpeedLines(PRESETS[cur].lines && !paused && !menuCam ? Math.max((Math.abs(player.speed) - player.stats.max * 0.85) / 8, 0) : 0);
@@ -313,6 +352,6 @@ ready = true; void ready;
 if (/[?&]bench/.test(window.location.search)) startBench();
 
 window.__game = {
-  player, crowd, traffic, animals, world, match, talkBack, ui, renderer, scene, camera, startGame, startBench,
+  player, crowd, traffic, animals, world, match, talkBack, env, missions, police, fest, progress, ui, renderer, scene, camera, startGame, startBench,
   get fps() { return fps; }, get hz() { return hz; }, get quality() { return cur; }, get mode() { return mode; }, setMode, get benching() { return !!bench; },
 };

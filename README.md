@@ -15,6 +15,11 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **Stunts per ride**: flips, spins, tailwhips, no-handers, superman, barrel rolls, wheelies, stoppies, two-wheel tilts, drifts, 180s, rail grinds and JCB digging. Chain them for a multiplier and named combos.
 - **Anime look**: cel shading, ink outlines, big-eyed characters, speech bubbles, impact frames, speed lines, boost aura, kites and marigold petals.
 - **Stadium moment**: ride into the Motera-style stadium (or pick it from the pause menu) for a packed India vs Australia last over: 6 needed, and an original Indian batter finishes it with a huge six while the crowd erupts. Players and umpires talk back when you ride past or into them (Australians in English, Indians in Hinglish), both teams have a pavilion (India's packed and busy, Australia's nearly empty), and an original commentator, Bhalla Saab, chips in with over-the-top lines.
+- **Missions**: ride into a glowing ring to start a chai delivery against the clock, catch a runaway riksha, or a stunt challenge at a landmark.
+- **Traffic police**: officers at the junctions whistle at wrong-side riding, speeding or hitting people. A police jeep chases you; when it catches you, pay the challan, offer chai-paani, or run.
+- **Clock, time of day and seasons**: an on-screen clock shows your real date and time. The sky, sun, moon, stars, street lamps, traffic and crowds follow your clock (busy evenings, empty midnights), and the season follows your date: misty winter, sakura spring, bright summer, monsoon rain with splashy puddles, autumn leaves. Settings can fix any time or season, and can use your location for live rain (your browser asks first; weather from the free Open-Meteo service).
+- **Festivals**: Holi colours, a Ganpati procession with dhol, Uttarayan kites over Amdavad and Diwali diyas and fireworks. Auto picks one by date (approximate), or choose one in Settings.
+- **Coins and unlocks**: stunt combos and missions earn ₹ coins to unlock rides and outfits. Coins, unlocks and best scores stay on your device.
 - **Menus**: a start screen to pick hero, ride, spot and graphics; a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs.
 
 ## Controls

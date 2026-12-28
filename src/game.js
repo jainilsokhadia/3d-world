@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { V, rand, pick, clamp, damp, angleDiff } from './core.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
 import { buildRider } from './characters.js';
+import { OUTFITS } from './progress.js';
 import { line } from './npc.js';
 
 const TAU = Math.PI * 2, G = 24;
@@ -52,14 +53,15 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     extraTargets: [], score: 0, chain: [], chainPts: 0, chainT: 0, enabled: false, hornT: 0, digT: 0, shake: 0,
   };
 
-  function setRide(type, charId) {
+  function setRide(type, charId, outfit = P.outfit) {
+    P.outfit = outfit || 'classic';
     if (P.model) tiltIn.remove(P.model.group);
     if (P.rig) tiltIn.remove(P.rig.root);
     P.type = type; P.charId = charId; P.stats = VEHICLES[type]; P.radius = P.stats.radius;
     const m = buildVehicle(type); P.model = m;
     m.group.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
     tiltIn.add(m.group);
-    const rig = buildRider(charId); rig.setPose(m.pose); P.rig = rig;
+    const rig = buildRider(charId, OUTFITS[P.outfit]); rig.setPose(m.pose); P.rig = rig;
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     tiltIn.add(rig.root);
     const hc = (m.height || 1) * 0.5; airG.position.y = hc; airIn.position.y = -hc;
@@ -104,6 +106,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
         const pool = [...P.chain]; if (c.need.every((n) => { const i = pool.indexOf(n); if (i < 0) return false; pool.splice(i, 1); return true; })) { name = c.name; break; }
       }
       P.score += total + (name ? 500 : 0);
+      if (P.progress) { P.progress.add(total / 10 + (name ? 50 : 0)); P.progress.combo(total + (name ? 500 : 0)); }
+      if (P.onBank) P.onBank(total + (name ? 500 : 0));
       if (mult > 1 || name) ui.combo(name, total + (name ? 500 : 0), mult);
       if (name) ui.impact(true);
       ui.setScore(P.score);
@@ -126,7 +130,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       audio.whoosh();
       const reach = 1.8 + P.radius, side = V(P.dir.z, 0, -P.dir.x);
       for (const p of crowd.peds) {
-        if (p.state === 'down') continue;
+        if (p.off || p.state === 'down') continue;
         const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d = Math.hypot(dx, dz);
         if (d < reach && Math.abs(p.pos.y - P.pos.y) < 1.5) { const dir = V(dx, 0, dz).normalize(); crowd.knock(p, dir, 6 + Math.abs(P.speed) * 0.3); ui.impact(false); P.score += 15; ui.setScore(P.score); void side; addTrick('hit', P.hitAlt ? 'DHISHOOM' : 'LAAT', 40); return; }
       }
@@ -141,7 +145,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     } else if (hit === 'dig') {
       if (P.digT > 0) return; P.digT = 1.0; audio.thud();
       const f = P.pos.clone().addScaledVector(P.dir, 3);
-      for (const p of crowd.peds) { const d = p.pos.distanceTo(f); if (d < 3.5) { crowd.knock(p, V(p.pos.x - P.pos.x, 0, p.pos.z - P.pos.z).normalize(), 9); P.score += 20; } }
+      for (const p of crowd.peds) { if (p.off) continue; const d = p.pos.distanceTo(f); if (d < 3.5) { crowd.knock(p, V(p.pos.x - P.pos.x, 0, p.pos.z - P.pos.z).normalize(), 9); P.score += 20; } }
       for (const t of P.extraTargets) { if (!t.down && Math.hypot(t.pos.x - f.x, t.pos.z - f.z) < 3.5 && t.knock(V(t.pos.x - P.pos.x, 0, t.pos.z - P.pos.z).normalize(), 9)) P.score += 20; }
       addTrick('khudai', 'KHUDAI', 60); ui.setScore(P.score);
     }
@@ -272,6 +276,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (W.inWater(P.pos.x, P.pos.z) && P.pos.y < 0.6) { audio.splash(); respawn('PAANI MEIN GAYA!'); return; }
     // traffic and animals
     for (const c of traffic.cars) {
+      if (c.off) continue;
       const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, rr = P.radius + c.radius + 0.4;
       if (dx * dx + dz * dz > rr * rr || P.pos.y > 2.2) continue;
       const rel = Math.abs(P.speed - c.speed * Math.cos(c.heading - P.heading));

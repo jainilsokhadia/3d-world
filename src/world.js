@@ -146,12 +146,13 @@ export function buildWorld(scene, { shadows = true } = {}) {
     }
     const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6).translate(0, 3.5, 0);
     const headGeo = new THREE.BoxGeometry(2.2, 0.2, 0.5).translate(1.0, 6.9, 0);
-    const poles = new THREE.InstancedMesh(poleGeo, toon(0x5a6080), lamps.length), heads = new THREE.InstancedMesh(headGeo, toon(0xfffbe6), lamps.length);
+    const poles = new THREE.InstancedMesh(poleGeo, toon(0x5a6080), lamps.length), heads = new THREE.InstancedMesh(headGeo, new THREE.MeshToonMaterial({ color: 0xfffbe6, gradientMap, emissive: 0xffd27a, emissiveIntensity: 0 }), lamps.length);
     lamps.forEach(([x, z, dir], i) => {
       const rot = dir === 1 ? 0 : dir === -1 ? Math.PI : dir === 2 ? -Math.PI / 2 : Math.PI / 2;
       m4.makeRotationY(rot).setPosition(x, 0, z); poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); post(x, z, 0.35, 7);
     });
     poles.castShadow = true; scene.add(poles, heads);
+    W.lamps = { heads, spots: lamps.map(([x, z, dir]) => { const rot = dir === 1 ? 0 : dir === -1 ? Math.PI : dir === 2 ? -Math.PI / 2 : Math.PI / 2; return { x: x + Math.cos(rot) * 1.6, z: z - Math.sin(rot) * 1.6 }; }) };
   }
   // road graph for traffic: intersections of the grid
   const nodes = [];
@@ -435,16 +436,19 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = V(1, 1, 1), p = V();
     const make = (spots, trunkGeo, crownGeo, crownColor, trunkColor) => {
       if (!spots.length) return;
-      const tr = new THREE.InstancedMesh(trunkGeo, toon(trunkColor), spots.length), cr = new THREE.InstancedMesh(crownGeo, toon(crownColor), spots.length), ink = new THREE.InstancedMesh(crownGeo, outlineMid, spots.length);
+      const tr = new THREE.InstancedMesh(trunkGeo, toon(trunkColor), spots.length), cr = new THREE.InstancedMesh(crownGeo, new THREE.MeshToonMaterial({ color: crownColor, gradientMap }), spots.length), ink = new THREE.InstancedMesh(crownGeo, outlineMid, spots.length);
       spots.forEach((t, i) => { const k = rand(0.85, 1.25); m4.compose(p.set(t.x, 0, t.z), q.setFromAxisAngle(V(0, 1, 0), rand(0, 6)), s.set(k, k, k)); tr.setMatrixAt(i, m4); cr.setMatrixAt(i, m4); ink.setMatrixAt(i, m4); });
       tr.castShadow = cr.castShadow = true; scene.add(tr, cr, ink);
+      return cr;
     };
-    make(treeSpots.neem, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), new THREE.IcosahedronGeometry(2.4, 1).scale(1, 0.8, 1).translate(0, 4.6, 0), 0x5fbf3a, 0x7a5236);
-    make(treeSpots.gulmohar, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), new THREE.IcosahedronGeometry(2.6, 1).scale(1.2, 0.6, 1.2).translate(0, 4.4, 0), 0xff5a2e, 0x7a5236);
+    W.crowns = {};
+    W.crowns.neem = make(treeSpots.neem, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), new THREE.IcosahedronGeometry(2.4, 1).scale(1, 0.8, 1).translate(0, 4.6, 0), 0x5fbf3a, 0x7a5236);
+    W.crowns.gulmohar = make(treeSpots.gulmohar, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), new THREE.IcosahedronGeometry(2.6, 1).scale(1.2, 0.6, 1.2).translate(0, 4.4, 0), 0xff5a2e, 0x7a5236);
     // palms: a leaning trunk and drooping leaves
     const trunk = new THREE.CylinderGeometry(0.22, 0.32, 8, 6).translate(0, 4, 0).applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0.12, 0, 0, 0));
     const leaves = new THREE.ConeGeometry(3.6, 1.6, 7).rotateX(Math.PI).translate(0.9, 8.4, 0);
-    make(treeSpots.palm, trunk, leaves, 0x3fae49, 0xa07a4a);
+    W.crowns.palm = make(treeSpots.palm, trunk, leaves, 0x3fae49, 0xa07a4a);
+    W.treeSpots = treeSpots;
   }
 
   // ---------- collision queries ----------

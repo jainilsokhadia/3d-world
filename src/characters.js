@@ -13,8 +13,8 @@ export const CHARACTER_ORDER = ['raju', 'pinky', 'bunty', 'golu'];
 const ARM_LEN = 0.56, LEG_LEN = 0.78;
 const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpM = new THREE.Matrix4();
 
-export function buildRider(id) {
-  const c = CHARACTERS[id], root = new THREE.Group();
+export function buildRider(id, outfit = null) {
+  const c = { ...CHARACTERS[id], ...(outfit || {}) }, root = new THREE.Group();
   const torso = new THREE.Group(); root.add(torso);
   // torso, head and style pieces, baked into one mesh
   const t = new THREE.Group();

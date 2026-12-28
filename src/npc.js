@@ -59,7 +59,7 @@ export function createCrowd(scene, W, count, say) {
   const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap });
   const IM = (geo, m, n, share) => { const x = new THREE.InstancedMesh(geo, m, n); x.frustumCulled = false; if (share) x.instanceMatrix = share.instanceMatrix; else x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(x); return x; };
   const I = {};
-  for (const [k, mult] of [['body', 1], ['head', 1], ['hair', 1], ['leg', 2], ['arm', 2]]) { I[k] = IM(PG[k], mat, count * mult); I[k].castShadow = true; IM(PG[k], outlineThin, count * mult, I[k]); }
+  for (const [k, mult] of [['body', 1], ['head', 1], ['hair', 1], ['leg', 2], ['arm', 2]]) { I[k] = IM(PG[k], mat, count * mult); I[k].castShadow = true; IM(PG[k], outlineThin, count * mult, I[k]).userData.crowdInk = mult; }
   I.eye = IM(PG.eye, toon(INK), count * 2);
   const shadows = IM(PG.shadow, new THREE.MeshBasicMaterial({ color: 0x2a2150, transparent: true, opacity: 0.3, depthWrite: false }), count);
   const SKINS = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xa5714a];
@@ -73,7 +73,7 @@ export function createCrowd(scene, W, count, say) {
     const a = (x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); g.add(o); return o; };
     const p = { g, body: a(0, 1.2, 0), head: a(0, 1.68, 0), hair: a(0, 1.71, -0.02), eyeL: a(-0.06, 1.69, 0.145), eyeR: a(0.06, 1.69, 0.145), legL: a(-0.12, 0.9, 0), legR: a(0.12, 0.9, 0), armL: a(-0.31, 1.46, 0), armR: a(0.31, 1.46, 0) };
     p.hair.rotation.x = -0.25; p.eyeL.scale.set(1, 1.5, 0.6); p.eyeR.scale.set(1, 1.5, 0.6);
-    const shirt = pick(SHIRTS), pants = pick(PANTS);
+    const shirt = pick(SHIRTS), pants = pick(PANTS); p.shirt = shirt;
     I.body.setColorAt(i, c.setHex(shirt)); I.head.setColorAt(i, c.setHex(pick(SKINS))); I.hair.setColorAt(i, c.setHex(pick(HAIRS)));
     I.leg.setColorAt(i * 2, c.setHex(pants)); I.leg.setColorAt(i * 2 + 1, c); I.arm.setColorAt(i * 2, c.setHex(shirt)); I.arm.setColorAt(i * 2 + 1, c);
     const loop = pick(weighted), edge = Math.floor(Math.random() * 4), dir = Math.random() < 0.5 ? 1 : -1;
@@ -83,6 +83,7 @@ export function createCrowd(scene, W, count, say) {
   }
   for (const k of ['body', 'head', 'hair', 'leg', 'arm']) I[k].instanceColor.needsUpdate = true;
 
+  let active = count;
   const toP = V(), sm4 = new THREE.Matrix4(), sQ = new THREE.Quaternion(), sS = V(1, 1, 1), sP = V();
   function walkTo(p, target, speed, dt) {
     const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -117,7 +118,7 @@ export function createCrowd(scene, W, count, say) {
     scare(from, radius) {   // a horn blast: people nearby jump aside and complain
       let n = 0;
       for (const p of peds) {
-        if (p.state !== 'walk' && p.state !== 'return') continue;
+        if (p.off || (p.state !== 'walk' && p.state !== 'return')) continue;
         const d = p.pos.distanceTo(from); if (d > radius) continue;
         p.state = 'flee'; p.t = 1.5; if (n++ < 2) say(line('horn', p.mood), p.pos, 'talk', p.mood);
       }
@@ -125,6 +126,7 @@ export function createCrowd(scene, W, count, say) {
     update(dt, player) {
       const pp = player.pos, spd = Math.abs(player.speed);
       peds.forEach((p, i) => {
+        if (i >= active) return;
         p.t += dt; p.talk -= dt;
         toP.set(pp.x - p.pos.x, 0, pp.z - p.pos.z); const d = toP.length();
         if (d > 90 && p.state === 'walk') { if (walkTo(p, p.corners[p.target], p.speed, dt)) p.target = (p.target + p.dir + 4) % 4; legs(p, p.speed * 5, 0.55, dt); }
@@ -175,6 +177,19 @@ export function createCrowd(scene, W, count, say) {
       shadows.instanceMatrix.needsUpdate = true;
     },
     setShadowsVisible(v) { shadows.visible = v; },
+    // fewer people out late at night: the rest stay home
+    setActive(frac) {
+      active = Math.max(10, Math.round(count * frac));
+      peds.forEach((p, i) => { p.off = i >= active; });
+      for (const k of ['body', 'head', 'hair']) I[k].count = active;
+      for (const k of ['leg', 'arm', 'eye']) I[k].count = active * 2;
+      shadows.count = active;
+      scene.traverse((o) => { if (o.isInstancedMesh && o.material === outlineThin && o.userData.crowdInk) o.count = active * (o.userData.crowdInk); });
+    },
+    get active() { return active; },
+    // Holi: everyone's clothes get splashed with colour (and back to normal after)
+    tint(cols) { peds.forEach((p, i) => { const k = pick(cols); I.body.setColorAt(i, c.setHex(k)); I.arm.setColorAt(i * 2, c.setHex(pick(cols))); I.arm.setColorAt(i * 2 + 1, c.setHex(pick(cols))); }); I.body.instanceColor.needsUpdate = I.arm.instanceColor.needsUpdate = true; },
+    untint() { peds.forEach((p, i) => { I.body.setColorAt(i, c.setHex(p.shirt)); I.arm.setColorAt(i * 2, c); I.arm.setColorAt(i * 2 + 1, c); }); I.body.instanceColor.needsUpdate = I.arm.instanceColor.needsUpdate = true; },
   };
   return crowd;
 }
@@ -209,18 +224,20 @@ export function createTraffic(scene, W, count, say) {
   const fwd = V(), rel = V();
   return {
     cars,
+    setActive(frac) { const n = Math.round(cars.length * frac); cars.forEach((v, i) => { v.off = i >= n; v.m.group.visible = !v.off; }); },
     update(dt, player) {
       for (const v of cars) {
+        if (v.off) continue;
         v.honk -= dt; v.wait -= dt;
         fwd.set(-Math.sin(v.heading), 0, -Math.cos(v.heading));
         let target = v.cruise;
         // brake for the player
         rel.set(player.pos.x - v.pos.x, 0, player.pos.z - v.pos.z);
         const ahead = rel.dot(fwd), lat = Math.abs(rel.x * fwd.z - rel.z * fwd.x);
-        if (ahead > 0 && ahead < 9 + v.len / 2 && lat < 2.6 + player.radius) { target = 0; if (v.honk <= 0 && rel.length() < 14) { say(line('traffic', v.mood), v.pos.clone().add(V(0, 2.5, 0)), v.mood === 'rude' ? 'rude' : 'talk', v.mood); v.honk = rand(5, 9); } }
+        if (!v.chase && ahead > 0 && ahead < 9 + v.len / 2 && lat < 2.6 + player.radius) { target = 0; if (v.honk <= 0 && rel.length() < 14) { say(line('traffic', v.mood), v.pos.clone().add(V(0, 2.5, 0)), v.mood === 'rude' ? 'rude' : 'talk', v.mood); v.honk = rand(5, 9); } }
         // keep a gap to the car in front
         for (const o of cars) {
-          if (o === v) continue;
+          if (o === v || o.off) continue;
           const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, a = dx * fwd.x + dz * fwd.z;
           if (a > 0 && a < 6 + (v.len + o.len) / 2 && Math.abs(dx * fwd.z - dz * fwd.x) < 2.2) { target = Math.min(target, o.speed * 0.8); }
         }
