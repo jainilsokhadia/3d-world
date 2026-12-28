@@ -106,17 +106,34 @@ export function createUI(host) {
     if (!state.playing) return;
     if (bubbles.length >= 5) { const old = bubbles.shift(); old.el.remove(); }
     const el = document.createElement('div'); el.className = 'bubble ' + kind; el.textContent = text; layer.appendChild(el);
-    bubbles.push({ el, pos: pos.clone().add(new THREE.Vector3(0, 2.1, 0)), t: 2.6 });
+    bubbles.push({ el, pos: pos.clone().add(new THREE.Vector3(0, 2.1, 0)), t: 3.2 });
   }
+  // Bubbles that land on the same spot stack: the newer one sits above the older, each fades on its own timer.
+  const placed = [];
   function updateBubbles(camera, dt) {
+    placed.length = 0;
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i]; b.t -= dt;
-      if (b.t <= 0) { b.el.remove(); bubbles.splice(i, 1); continue; }
+      if (b.t <= 0) { b.el.remove(); bubbles.splice(i, 1); }
+    }
+    for (const b of bubbles) {   // oldest first, so newer ones are pushed above
       tmp.copy(b.pos).project(camera);
       const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.2 && Math.abs(tmp.y) < 1.2 && camera.position.distanceTo(b.pos) < 60;
       b.el.style.display = vis ? '' : 'none';
-      if (vis) b.el.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * window.innerWidth}px, ${(-tmp.y * 0.5 + 0.5) * window.innerHeight}px) translate(-50%, -100%)`;
       b.el.style.opacity = Math.min(1, b.t * 2);
+      if (!vis) continue;
+      const w = b.el.offsetWidth || 140, h = b.el.offsetHeight || 30;
+      const x = (tmp.x * 0.5 + 0.5) * window.innerWidth;
+      let bottom = (-tmp.y * 0.5 + 0.5) * window.innerHeight;
+      for (let moved = true, n = 0; moved && n < 8; n++) {
+        moved = false;
+        for (const o of placed) {
+          if (Math.abs(x - o.x) < (w + o.w) / 2 + 4 && bottom > o.bottom - o.h - 6 && bottom - h < o.bottom + 6) { bottom = o.bottom - o.h - 8; moved = true; }
+        }
+      }
+      placed.push({ x, bottom, w, h });
+      b.y = bottom;
+      b.el.style.transform = `translate(${x}px, ${bottom}px) translate(-50%, -100%)`;
     }
   }
 
