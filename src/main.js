@@ -1,0 +1,291 @@
+// Desi Dhamaal: renderer, sky, lights, quality presets and the main loop.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { V, rand, gradientMap } from './core.js';
+import { buildWorld } from './world.js';
+import { createCrowd, createTraffic, createAnimals } from './npc.js';
+import { createPlayer } from './game.js';
+import { createUI } from './ui.js';
+
+const POST = !window.__TEST_NO_POST;
+const ui = createUI({
+  play: (sel) => startGame(sel), paused: (p) => { paused = p; }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
+  toMenu: () => { player.enabled = false; menuCam = true; }, bench: () => startBench(), cycleQuality: () => { const m = ['auto', 'high', 'medium', 'low']; setMode(m[(m.indexOf(mode) + 1) % m.length]); },
+  setQuality: (q) => setMode(q), changeRide: (sel) => { player.setRide(sel.ride, sel.char); }, teleport: (id) => { player.spawn(world.spawns[id]); ui.resume(); },
+});
+const LOW = ui.isTouch, DEV_DPR = window.devicePixelRatio || 1;
+
+// Quality presets. AUTO starts at MEDIUM on computers and HIGH on phones, then steps by one.
+const PRESETS = {
+  high:   { label: 'HIGH', dpr: Math.min(DEV_DPR, LOW ? 1.5 : 2), msaa: LOW ? 0 : 4, bloom: true, fxaa: LOW, post: true, far: 520, shadow: LOW ? 1024 : 2048, lines: true, kites: 1, crowd: 1 },
+  medium: { label: 'MED', dpr: Math.min(DEV_DPR, 1.25), msaa: 0, bloom: false, fxaa: true, post: true, far: 400, shadow: 1024, lines: true, kites: 0.6, crowd: 1 },
+  low:    { label: 'LOW', dpr: Math.min(DEV_DPR, 1), msaa: 0, bloom: false, fxaa: true, post: true, far: 300, shadow: 0, lines: false, kites: 0.3, crowd: 1 },
+  lowest: { label: 'MIN', dpr: Math.min(DEV_DPR, 0.75), msaa: 0, bloom: false, fxaa: false, post: false, far: 240, shadow: 0, lines: false, kites: 0, crowd: 1 },
+};
+const ORDER = ['high', 'medium', 'low', 'lowest'];
+let mode = ['auto', 'high', 'medium', 'low'].includes(ui.sel.quality) ? ui.sel.quality : 'auto';
+let cur = mode === 'auto' ? (LOW ? 'high' : 'medium') : mode;
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: !POST, powerPreference: 'high-performance' }); }
+catch (e) { window.__showErr('this browser has WebGL turned off or unavailable, so the 3D view can\'t run here.', true); throw e; }
+document.body.prepend(renderer.domElement);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+let gpuName = '';
+try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); gpuName = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { /* not available */ }
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpuName);
+if (SOFTWARE && mode === 'auto') cur = 'lowest';
+document.getElementById('gpu').textContent = gpuName ? 'Graphics: ' + gpuName : '';
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xffe9cf, 120, 520);
+scene.background = new THREE.Color(0x8fd3ff);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 2200);
+
+let composer = null, bloomPass = null, fxaaPass = null;
+if (POST) {
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PRESETS[cur].msaa }));
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.4, 0.93); composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+  fxaaPass = new ShaderPass(FXAAShader); composer.addPass(fxaaPass);
+}
+
+// ---------------- sky: warm Indian afternoon ----------------
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color(0x2f7dff) }, mid: { value: new THREE.Color(0x8fd3ff) }, bottom: { value: new THREE.Color(0xffe0b8) } },
+  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP;
+    void main(){ float h = vP.y; vec3 c = h > 0.08 ? mix(mid, top, smoothstep(0.08, 0.6, h)) : mix(bottom, mid, smoothstep(-0.05, 0.08, h));
+    gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+    }`,
+}));
+sky.frustumCulled = false; sky.renderOrder = -2; scene.add(sky);
+const skyBits = new THREE.Group(); scene.add(skyBits);
+{
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(48, 40), new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false, toneMapped: false }));
+  sun.position.set(520, 700, -900); sun.lookAt(0, 0, 0); skyBits.add(sun);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(52, 82, 48), new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false, toneMapped: false, transparent: true, opacity: 0.35 }));
+  halo.position.copy(sun.position); halo.lookAt(0, 0, 0); skyBits.add(halo);
+  const puffs = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = V();
+  for (let i = 0; i < 20; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(600, 1400), cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = rand(180, 360), n = 5 + Math.floor(Math.random() * 5);
+    for (let j = 0; j < n; j++) { const s2 = rand(16, 34); puffs.push(m4.clone().compose(sc.set(cx + j * 20 - n * 10 + rand(-6, 6), cy + rand(-4, 10) + (j % 2) * 7, cz + rand(-10, 10)), q, V(s2, s2 * 0.72, s2))); }
+  }
+  const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, emissive: 0xc9b8e8, emissiveIntensity: 0.35, fog: false }), puffs.length);
+  puffs.forEach((m, i) => clouds.setMatrixAt(i, m)); clouds.frustumCulled = false; skyBits.add(clouds);
+}
+// kites over the city (Uttarayan vibes): one instanced mesh
+const KITE_N = 60;
+const kites = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.6, 1.6).rotateZ(Math.PI / 4), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, color: 0xffffff, fog: true }), KITE_N);
+const kiteData = [];
+{
+  const cols = [0xff3d7f, 0xffd23f, 0x2ec4ff, 0x7ed957, 0xff9933, 0x9b5de5, 0xffffff], c = new THREE.Color();
+  for (let i = 0; i < KITE_N; i++) { kiteData.push({ x: rand(-420, 420), z: rand(-420, 420), y: rand(35, 85), p: rand(0, 6), s: rand(0.5, 1.2) }); kites.setColorAt(i, c.setHex(cols[i % cols.length])); }
+  kites.frustumCulled = false; scene.add(kites);
+}
+const km = new THREE.Matrix4(), kq = new THREE.Quaternion(), ke = new THREE.Euler(), kp = V(), ks = V(1, 1, 1);
+function updateKites(t) {
+  const n = Math.floor(KITE_N * PRESETS[cur].kites); kites.count = n;
+  for (let i = 0; i < n; i++) { const k = kiteData[i]; ke.set(0.3 + Math.sin(t * k.s + k.p) * 0.3, t * 0.1 + k.p, Math.sin(t * 1.7 * k.s + k.p) * 0.5); kp.set(k.x + Math.sin(t * 0.3 * k.s + k.p) * 6, k.y + Math.sin(t * 0.9 * k.s + k.p) * 2, k.z + Math.cos(t * 0.25 * k.s + k.p) * 6); kites.setMatrixAt(i, km.compose(kp, kq.setFromEuler(ke), ks)); }
+  kites.instanceMatrix.needsUpdate = true;
+}
+
+// marigold petals drifting through the air near the camera (anime-style ambient particles)
+const PETAL_N = 260;
+const petalTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#ff9f1c'; x.beginPath(); x.ellipse(16, 16, 12, 7, 0.5, 0, Math.PI * 2); x.fill(); x.fillStyle = '#ffd23f'; x.beginPath(); x.ellipse(14, 14, 6, 3, 0.5, 0, Math.PI * 2); x.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const petalPos = new Float32Array(PETAL_N * 3), petalVel = [];
+for (let i = 0; i < PETAL_N; i++) { petalPos.set([rand(-40, 40), rand(0, 30), rand(-40, 40)], i * 3); petalVel.push([rand(-0.6, 0.6), rand(-1.4, -0.5), rand(-0.6, 0.6), rand(0, 6)]); }
+const petals = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(petalPos, 3)), new THREE.PointsMaterial({ map: petalTex, size: 0.35, transparent: true, alphaTest: 0.4, depthWrite: false }));
+petals.frustumCulled = false; scene.add(petals);
+function updatePetals(dt, t) {
+  const n = Math.floor(PETAL_N * PRESETS[cur].kites); petals.geometry.setDrawRange(0, n); petals.visible = n > 0; if (!n) return;
+  const c = camera.position;
+  for (let i = 0; i < n; i++) {
+    const v = petalVel[i], k = i * 3;
+    petalPos[k] += (v[0] + Math.sin(t + v[3]) * 0.8) * dt; petalPos[k + 1] += v[1] * dt; petalPos[k + 2] += (v[2] + Math.cos(t * 0.8 + v[3]) * 0.8) * dt;
+    if (petalPos[k + 1] < c.y - 12 || Math.abs(petalPos[k] - c.x) > 40 || Math.abs(petalPos[k + 2] - c.z) > 40) { petalPos[k] = c.x + rand(-40, 40); petalPos[k + 1] = c.y + rand(4, 20); petalPos[k + 2] = c.z + rand(-40, 40); }
+  }
+  petals.geometry.attributes.position.needsUpdate = true;
+}
+
+// ---------------- lights: a real sun shadow that follows the player ----------------
+scene.add(new THREE.HemisphereLight(0xffffff, 0xc9a888, 1.3));
+const sunLight = new THREE.DirectionalLight(0xfff0d8, 2.2); sunLight.position.set(60, 120, -40); scene.add(sunLight); scene.add(sunLight.target);
+const SH = 70; Object.assign(sunLight.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 400 });
+sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.04;
+const rimLight = new THREE.DirectionalLight(0xbfe0ff, 0.5); rimLight.position.set(-80, 40, 90); scene.add(rimLight);
+
+// ---------------- world and people ----------------
+const world = buildWorld(scene, { shadows: true });
+const say = (t, p, k) => ui.say(t, p, k);
+const crowd = createCrowd(scene, world, LOW ? 260 : 420, say);
+const traffic = createTraffic(scene, world, LOW ? 34 : 56, say);
+const animals = createAnimals(scene, world, say);
+
+// ---------------- tiny sound effects (made on the fly, no files) ----------------
+const audio = (() => {
+  let ac = null;
+  const ctx = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = false; } } return ac || null; };
+  const tone = (f, d, type = 'square', vol = 0.06, slide = 0) => { const a = ctx(); if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; if (slide) o.frequency.linearRampToValueAtTime(f + slide, a.currentTime + d); g.gain.value = vol; g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + d); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + d); };
+  const noise = (d, vol = 0.08) => { const a = ctx(); if (!a) return; const b = a.createBuffer(1, a.sampleRate * d, a.sampleRate), ch = b.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length); const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g).connect(a.destination); s.start(); };
+  return {
+    unlock: () => { const a = ctx(); if (a && a.state === 'suspended') a.resume(); },
+    horn: (p = 1) => { tone(420 * p, 0.35, 'square', 0.05); tone(530 * p, 0.35, 'square', 0.04); },
+    thud: () => { tone(90, 0.18, 'sine', 0.12, -40); noise(0.08, 0.05); },
+    whoosh: () => noise(0.18, 0.03), skid: () => noise(0.35, 0.04), splash: () => noise(0.6, 0.08), grind: () => tone(1400, 0.25, 'sawtooth', 0.015, -300),
+  };
+})();
+const player = createPlayer(scene, world, ui, crowd, traffic, animals, audio);
+player.setRide(ui.sel.ride, ui.sel.char);
+player.spawn(world.spawns[ui.sel.spot] || world.spawns.amdavad);
+ui.buildMenus(world.spawns);
+
+// ---------------- quality ----------------
+let ready = false;
+function applyQuality(name) {
+  cur = name; const q = PRESETS[name];
+  renderer.setPixelRatio(q.dpr); renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) {
+    for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); }
+    composer.setPixelRatio(q.dpr); composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.enabled = q.bloom; fxaaPass.enabled = q.fxaa;
+    fxaaPass.material.uniforms.resolution.value.set(1 / (window.innerWidth * q.dpr), 1 / (window.innerHeight * q.dpr));
+  }
+  scene.fog.far = q.far; camera.far = q.far + 1800; camera.updateProjectionMatrix();
+  sunLight.castShadow = q.shadow > 0;
+  if (q.shadow && sunLight.shadow.mapSize.x !== q.shadow) { sunLight.shadow.mapSize.set(q.shadow, q.shadow); if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; } }
+  crowd.setShadowsVisible(!q.shadow);
+  updateQLabel();
+}
+function updateQLabel() { const t = mode === 'auto' ? `AUTO · ${PRESETS[cur].label}` : PRESETS[cur].label; document.getElementById('qLabel').textContent = t; }
+function setMode(m) {
+  mode = m; ui.sel.quality = m;
+  try { window.localStorage.setItem('desi-world', JSON.stringify(ui.sel)); } catch (e) { /* private mode */ }
+  if (m === 'auto') { ceilingIdx = 0; goodStreak = badStreak = 0; warm = 0; } else applyQuality(m);
+  updateQLabel();
+}
+applyQuality(cur);
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); applyQuality(cur); });
+
+const snapHz = (f) => [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240].reduce((a, b) => (Math.abs(b - f) < Math.abs(a - f) ? b : a));
+let hz = 60, fps = 60, fpsFrames = 0, fpsTime = 0, warm = 0, ceilingIdx = 0, goodStreak = 0, badStreak = 0;
+const dts = [];
+function autoTune() {
+  const idx = ORDER.indexOf(cur), target = Math.min(hz, 90);
+  if (fps < target * 0.85) { goodStreak = 0; if (++badStreak >= 2 && idx < ORDER.length - 1) { applyQuality(ORDER[idx + 1]); ceilingIdx = Math.max(ceilingIdx, idx + 1); badStreak = 0; warm = 1.5; } }
+  else { badStreak = 0; if (fps >= target * 0.97 && idx > ceilingIdx) { if (++goodStreak >= 4) { applyQuality(ORDER[idx - 1]); goodStreak = 0; warm = 1.5; } } else goodStreak = 0; }
+}
+
+// ---------------- speed test ----------------
+const benchEl = document.getElementById('bench');
+let bench = null;
+function startBench() {
+  if (bench) return;
+  if (!ui.state.playing) { document.getElementById('start').hidden = true; ui.state.playing = true; startGame(ui.sel); }
+  bench = { list: ['high', 'medium', 'low'], i: 0, t: 0, times: [], results: [], prevCur: cur };
+  beginBenchStep();
+}
+function beginBenchStep() {
+  bench.t = 0; bench.times = []; applyQuality(bench.list[bench.i]); player.spawn(world.spawns.amdavad);
+  benchEl.hidden = false; benchEl.innerHTML = `<b>Testing speed…</b><br>${PRESETS[bench.list[bench.i]].label} (${bench.i + 1} of ${bench.list.length}), about ${(bench.list.length - bench.i) * 6} s left`;
+}
+function benchFrame(dt, inp) {
+  bench.t += dt; inp.throttle = 1; inp.steer = -0.3;
+  if (bench.t > 1.5) bench.times.push(dt);
+  if (bench.t > 6.5) {
+    const s = [...bench.times].sort((a, b) => a - b), total = bench.times.reduce((a, b) => a + b, 0), p99 = s[Math.min(s.length - 1, Math.floor(s.length * 0.99))];
+    bench.results.push({ name: bench.list[bench.i], fps: Math.round(bench.times.length / total), worst: Math.round(1 / p99) });
+    if (++bench.i < bench.list.length) beginBenchStep(); else finishBench();
+  }
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function finishBench() {
+  player.spawn(world.spawns[ui.sel.spot] || world.spawns.amdavad);
+  const target = Math.min(hz, 90) * 0.9, best = bench.results.find((r) => r.fps >= target) || bench.results[bench.results.length - 1];
+  const using = mode === 'auto' ? best.name : bench.prevCur;
+  applyQuality(using); if (mode === 'auto') { ceilingIdx = ORDER.indexOf(best.name); warm = 0; }
+  window.__benchResult = { hz, gpu: gpuName, software: SOFTWARE, results: bench.results, using };
+  benchEl.innerHTML = `<b>Speed test</b><br>Screen: ${hz} Hz${gpuName ? `<br><small>${esc(gpuName)}</small>` : ''}<br>`
+    + bench.results.map((r) => `${PRESETS[r.name].label}: <b>${r.fps} FPS</b> <small>(slowest frames ${r.worst})</small>`).join('<br>')
+    + `<br>Now using <b>${PRESETS[using].label}</b>${mode === 'auto' ? '' : ' (your pick)'}<br><button id="benchClose">OK</button>`;
+  document.getElementById('benchClose').addEventListener('click', () => { benchEl.hidden = true; });
+  bench = null; updateQLabel();
+}
+
+// ---------------- speed lines overlay ----------------
+const fx = document.getElementById('fx'), fctx = fx.getContext('2d');
+let fxDirty = false;
+function drawSpeedLines(intensity) {
+  const w = Math.floor(window.innerWidth / 2), h = Math.floor(window.innerHeight / 2);
+  if (fx.width !== w || fx.height !== h) { fx.width = w; fx.height = h; }
+  if (intensity < 0.03) { if (fxDirty) { fctx.clearRect(0, 0, w, h); fxDirty = false; } return; }
+  fctx.clearRect(0, 0, w, h); fxDirty = true;
+  const cx = w / 2, cy = h * 0.45, R = Math.hypot(w, h) * 0.6, n = Math.floor(24 + 46 * Math.min(1, intensity));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, r1 = R * (0.55 + Math.random() * 0.3), wd = 0.004 + Math.random() * 0.01;
+    fctx.fillStyle = i % 4 === 0 ? `rgba(27,21,48,${0.35 * Math.min(1, intensity)})` : `rgba(255,255,255,${0.6 * Math.min(1, intensity)})`;
+    fctx.beginPath(); fctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    fctx.lineTo(cx + Math.cos(a - wd) * R * 1.2, cy + Math.sin(a - wd) * R * 1.2); fctx.lineTo(cx + Math.cos(a + wd) * R * 1.2, cy + Math.sin(a + wd) * R * 1.2); fctx.fill();
+  }
+}
+
+// ---------------- game flow ----------------
+let paused = false, menuCam = true, menuT = 0;
+function startGame(sel) {
+  audio.unlock();
+  player.setRide(sel.ride, sel.char);
+  player.spawn(world.spawns[sel.spot] || world.spawns.amdavad);
+  player.enabled = true; menuCam = false; paused = false;
+  ui.setScore(player.score); ui.flash(world.spawns[sel.spot]?.name.toUpperCase() || 'CHALO!', 'info');
+  if (ui.isTouch) ui.hint('Touch anywhere on the left to steer. Push all the way up to boost. Drag on the right to look.');
+  setTimeout(() => ui.hint(''), 5000);
+}
+
+let last = performance.now(), frames = 0, elapsed = 0;
+const blank = { throttle: 0, steer: 0, pitch: 0, boost: false, stunt: false, pressed: {}, lookX: 0, lookY: 0, zoom: 0 };
+function tick(now) {
+  now = now ?? performance.now();
+  const dt = Math.min(Math.max((now - last) / 1000, 0), 1 / 20); last = now; elapsed += dt;
+  const inp = ui.playing ? ui.readInput() : blank;
+  if (bench) benchFrame(dt, inp);
+  if (!paused) {
+    if (menuCam) {
+      menuT += dt; const sp = world.spawns[ui.sel.spot] || world.spawns.amdavad;
+      camera.position.set(sp.pos.x + Math.sin(menuT * 0.12) * 34, 16, sp.pos.z + Math.cos(menuT * 0.12) * 34); camera.lookAt(sp.pos.x, 3, sp.pos.z);
+    } else player.update(dt, inp, camera);
+    ui.clearPressed();
+    crowd.update(dt, player); traffic.update(dt, player); animals.update(dt, player);
+    for (const f of world.anim) f(dt);
+    updateKites(elapsed); updatePetals(dt, elapsed);
+    const z = world.zoneAt(player.pos.x, player.pos.z); if (z && !menuCam) ui.setZone(z.label);
+  }
+  sunLight.position.set(player.pos.x + 60, player.pos.y + 120, player.pos.z - 40); sunLight.target.position.copy(player.pos);
+  sky.position.copy(camera.position); skyBits.position.copy(camera.position);
+  ui.tick(dt); ui.updateBubbles(camera, dt);
+  drawSpeedLines(PRESETS[cur].lines && !paused && !menuCam ? Math.max((Math.abs(player.speed) - player.stats.max * 0.85) / 8, 0) : 0);
+  if (composer && PRESETS[cur].post) composer.render(dt); else renderer.render(scene, camera);
+  frames++; fpsFrames++; fpsTime += dt; warm += dt;
+  if (dts.length < 120) { dts.push(dt); if (dts.length === 120) { const s = [...dts].sort((a, b) => a - b); hz = Math.max(60, snapHz(1 / s[12])); } }
+  if (fpsTime >= 1) {
+    fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
+    if (!bench && mode === 'auto' && warm > 2.5 && !paused) autoTune();
+    ui.setFps(`${Math.round(fps)} FPS · ${hz} Hz · ${PRESETS[cur].label}`);
+  }
+}
+if (SOFTWARE) ui.hint('This browser is drawing 3D without the graphics card, so it will be slow. Turning on hardware acceleration in the browser settings fixes it.');
+renderer.setAnimationLoop(tick);
+ready = true; void ready;
+if (/[?&]bench/.test(window.location.search)) startBench();
+
+window.__game = {
+  player, crowd, traffic, animals, world, ui, renderer, scene, camera, startGame, startBench,
+  get fps() { return fps; }, get hz() { return hz; }, get quality() { return cur; }, get mode() { return mode; }, setMode, get benching() { return !!bench; },
+};

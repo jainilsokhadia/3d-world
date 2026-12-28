@@ -1,0 +1,404 @@
+// The player's ride: arcade physics, stunts, combos and the chase camera.
+import * as THREE from 'three';
+import { V, rand, pick, clamp, damp, angleDiff } from './core.js';
+import { VEHICLES, buildVehicle } from './vehicles.js';
+import { buildRider } from './characters.js';
+import { LINES } from './npc.js';
+
+const TAU = Math.PI * 2, G = 24;
+const nearestMul = (a, m) => Math.round(a / m) * m;
+
+// Named combos: the first one whose tricks are all in the chain wins.
+const COMBO_NAMES = [
+  { need: ['roll', 'spin', 'flip'], name: 'LORD TINKU SPECIAL' },
+  { need: ['roll', 'flip'], name: 'RIKSHA ROCKET', ride: ['riksha'] },
+  { need: ['roll', 'spin'], name: 'MARUTI MAGIC' },
+  { need: ['whip', 'flip', 'spin'], name: 'GULLY TORNADO' },
+  { need: ['flip', 'spin'], name: 'DESI TWISTER' },
+  { need: ['nohand', 'flip'], name: 'JUGAAD JUGGLER' },
+  { need: ['superman', 'flip'], name: 'SHAKTIMAAN DIVE' },
+  { need: ['manual', 'grind'], name: 'CUTTING CHAI GRIND' },
+  { need: ['grind', 'spin'], name: 'RAILWAY PLATFORM' },
+  { need: ['tilt', 'pivot'], name: 'AUTO WALA ATTITUDE' },
+  { need: ['drift', 'pivot'], name: 'HANDBRAKE HERO' },
+  { need: ['khudai', 'arm'], name: 'KHUDAI KAAND' },
+  { need: ['drift', 'drift'], name: 'TOKYO NAHI, TILAK NAGAR' },
+];
+
+export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
+  const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root);
+  const airG = new THREE.Group(); airG.rotation.order = 'YXZ'; root.add(airG);
+  const airIn = new THREE.Group(); airG.add(airIn);
+  const pitchG = new THREE.Group(); airIn.add(pitchG);
+  const pitchIn = new THREE.Group(); pitchG.add(pitchIn);
+  const tiltG = new THREE.Group(); pitchIn.add(tiltG);
+  const tiltIn = new THREE.Group(); tiltG.add(tiltIn);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2a2150, transparent: true, opacity: 0.35, depthWrite: false }));
+  scene.add(shadow);
+  // boost aura: soft glowing puffs that trail the ride, anime style
+  const auraMat = new THREE.SpriteMaterial({ color: 0xff7ad9, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const aura = []; for (let i = 0; i < 8; i++) { const sp = new THREE.Sprite(auraMat.clone()); sp.visible = false; scene.add(sp); aura.push({ sp, t: 0 }); }
+  let auraI = 0, auraT = 0;
+
+  const P = {
+    type: 'bmx', charId: 'raju', stats: VEHICLES.bmx, model: null, rig: null,
+    pos: V(), heading: 0, vHead: 0, speed: 0, vy: 0, grounded: true, groundVy: 0,
+    spin: 0, flip: 0, roll: 0, whip: 0, pitch: 0, tilt: 0, lean: 0, pivotT: 0, pivotDir: 1,
+    radius: 0.45, dir: V(0, 0, -1), crashed: false, crashT: 0, safe: V(), safeHeading: 0, safeT: 0,
+    grind: null, manualT: 0, driftT: 0, tiltT: 0, armT: 0, anim: { punch: 0, kick: 0, nohand: 0, superman: 0 },
+    punchT: 0, kickT: 0, nohandT: 0, superT: 0, hitAlt: false, specialT: 0, airT: 0, airTricks: [],
+    score: 0, chain: [], chainPts: 0, chainT: 0, enabled: false, hornT: 0, digT: 0, shake: 0,
+  };
+
+  function setRide(type, charId) {
+    if (P.model) tiltIn.remove(P.model.group);
+    if (P.rig) tiltIn.remove(P.rig.root);
+    P.type = type; P.charId = charId; P.stats = VEHICLES[type]; P.radius = P.stats.radius;
+    const m = buildVehicle(type); P.model = m;
+    m.group.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
+    tiltIn.add(m.group);
+    const rig = buildRider(charId); rig.setPose(m.pose); P.rig = rig;
+    rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    tiltIn.add(rig.root);
+    const hc = (m.height || 1) * 0.5; airG.position.y = hc; airIn.position.y = -hc;
+    shadow.scale.set((m.width || 0.7) * 0.9 + 0.3, 1, (m.length || 1.4) * 0.6);
+    ui.setRideLabels(P.stats);
+    resetTricks();
+  }
+  function resetTricks() {
+    Object.assign(P, { spin: 0, flip: 0, roll: 0, whip: 0, pitch: 0, tilt: 0, lean: 0, grind: null, pivotT: 0, specialT: 0, airTricks: [] });
+    if (P.model && P.model.framePivot) P.model.framePivot.rotation.set(0, 0, 0);
+  }
+  function spawn(sp) {
+    P.pos.copy(sp.pos); P.pos.y = W.heightAt(sp.pos.x, sp.pos.z, 50);
+    P.heading = P.vHead = sp.heading; P.speed = 0; P.vy = 0; P.grounded = true; P.crashed = false;
+    P.safe.copy(P.pos); P.safeHeading = P.heading; resetTricks();
+    cam.yawOff = 0; cam.init = false;
+  }
+  function respawn(msg) {
+    if (msg) ui.flash(msg, 'bad');
+    breakChain(false);
+    spawn({ pos: P.safe, heading: P.safeHeading });
+  }
+  function crash(msg) {
+    if (P.crashed) return;
+    P.crashed = true; P.crashT = 0; P.speed *= 0.3; P.shake = 0.6; breakChain(false);
+    ui.flash(msg || pick(['DHADAAM!', 'GIR GAYA!', 'BHAI SAMBHAL!', 'MOYE MOYE']), 'bad');
+    audio.thud();
+  }
+
+  // ---------------- tricks and combos ----------------
+  function addTrick(id, label, pts) {
+    P.chain.push(id); P.chainPts += pts; P.chainT = 2.5;
+    ui.trick(label, pts, P.chain.length);
+  }
+  function breakChain(bank = true) {
+    if (!P.chain.length) return;
+    if (bank) {
+      const mult = P.chain.length, total = Math.round(P.chainPts * mult);
+      let name = null;
+      for (const c of COMBO_NAMES) {
+        if (c.ride && !c.ride.includes(P.type)) continue;
+        const pool = [...P.chain]; if (c.need.every((n) => { const i = pool.indexOf(n); if (i < 0) return false; pool.splice(i, 1); return true; })) { name = c.name; break; }
+      }
+      P.score += total + (name ? 500 : 0);
+      if (mult > 1 || name) ui.combo(name, total + (name ? 500 : 0), mult);
+      if (name) ui.impact(true);
+      ui.setScore(P.score);
+    } else if (P.chain.length > 1) ui.flash('COMBO GAYA', 'bad');
+    P.chain = []; P.chainPts = 0; P.chainT = 0;
+  }
+
+  // ---------------- hitting people ----------------
+  P.onHitPed = (p) => {
+    P.score += 25; ui.setScore(P.score); audio.thud(); ui.impact(false);
+    if (P.stats.kind === 'two' && Math.abs(P.speed) > 12) crash('THOK DIYA!');
+    else P.speed *= P.stats.kind === 'two' ? 0.6 : 0.85;
+  };
+  P.onShoved = () => { P.speed *= 0.4; P.shake = 0.4; P.vy = Math.max(P.vy, 2); if (P.stats.kind === 'two') crash('DHAKKA MILA!'); };
+  function hitAction() {
+    const hit = P.stats.hit;
+    if (hit === 'punch') {
+      P.hitAlt = !P.hitAlt;
+      if (P.hitAlt) P.punchT = 0.35; else P.kickT = 0.4;
+      audio.whoosh();
+      const reach = 1.8 + P.radius, side = V(P.dir.z, 0, -P.dir.x);
+      for (const p of crowd.peds) {
+        if (p.state === 'down') continue;
+        const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d = Math.hypot(dx, dz);
+        if (d < reach && Math.abs(p.pos.y - P.pos.y) < 1.5) { const dir = V(dx, 0, dz).normalize(); crowd.knock(p, dir, 6 + Math.abs(P.speed) * 0.3); ui.impact(false); P.score += 15; ui.setScore(P.score); void side; addTrick('hit', P.hitAlt ? 'DHISHOOM' : 'LAAT', 40); return; }
+      }
+    } else if (hit === 'horn') {
+      if (P.hornT > 0) return; P.hornT = 0.6; audio.horn(P.type === 'tempo' ? 0.7 : 1);
+      crowd.scare(P.pos, 16); ui.flash('PEEP PEEP!', 'info');
+    } else if (hit === 'dig') {
+      if (P.digT > 0) return; P.digT = 1.0; audio.thud();
+      const f = P.pos.clone().addScaledVector(P.dir, 3);
+      for (const p of crowd.peds) { const d = p.pos.distanceTo(f); if (d < 3.5) { crowd.knock(p, V(p.pos.x - P.pos.x, 0, p.pos.z - P.pos.z).normalize(), 9); P.score += 20; } }
+      addTrick('khudai', 'KHUDAI', 60); ui.setScore(P.score);
+    }
+  }
+  function trickAction() {
+    const s = P.stats;
+    if (!P.grounded && !P.grind) {
+      if (P.specialT > 0) return;
+      P.specialT = s.special === 'whip' ? 0.45 : s.special === 'roll' ? 0.7 : s.special === 'spin' ? 0.8 : 0.9;
+      P.specialKind = s.special;
+      if (s.special === 'nohand') P.nohandT = 0.9;
+      if (s.special === 'superman') P.superT = 0.9;
+      P.airTricks.push(s.special);
+      audio.whoosh();
+    } else if (P.grounded) {
+      // ground: a quick 180 pivot (JCB does a full spin on the spot)
+      if (P.pivotT > 0) return;
+      P.pivotT = s.kind === 'jcb' ? 1.0 : 0.45; P.pivotDir = P.steerLast >= 0 ? -1 : 1; P.pivotTotal = s.kind === 'jcb' ? TAU : Math.PI;
+      P.pivotDone = 0; audio.skid();
+    }
+  }
+
+  // ---------------- physics step ----------------
+  const fwd = V(), tmp = V();
+  function step(dt, inp) {
+    const s = P.stats, kind = s.kind;
+    P.hornT -= dt; P.digT -= dt; P.punchT -= dt; P.kickT -= dt; P.nohandT -= dt; P.superT -= dt;
+    if (P.crashed) {
+      P.crashT += dt; P.speed = damp(P.speed, 0, 3, dt);
+      airG.rotation.z = damp(airG.rotation.z, kind === 'two' ? 1.4 : 0.4, 6, dt);
+      if (P.crashT > 1.6) { P.crashed = false; airG.rotation.set(0, 0, 0); resetTricks(); P.vy = 0; P.pos.y = W.heightAt(P.pos.x, P.pos.z, P.pos.y + 1); }
+      moveXZ(dt);
+      return;
+    }
+    if (inp.pressed.trick) trickAction();
+    if (inp.pressed.hit) hitAction();
+    if (inp.pressed.respawn) { respawn(); return; }
+    P.steerLast = inp.steer || P.steerLast || 0;
+
+    const boosting = inp.boost && inp.throttle > 0;
+    const top = boosting ? s.boost : s.max;
+    // throttle and brake
+    if (P.grounded || P.grind) {
+      if (inp.throttle > 0) { if (P.speed < top) P.speed = Math.min(top, P.speed + s.accel * inp.throttle * dt * (boosting ? 1.6 : 1)); else P.speed = damp(P.speed, top, 1.5, dt); }
+      else if (inp.throttle < 0) { if (P.speed > 0.5) P.speed = Math.max(0, P.speed - 26 * dt); else P.speed = Math.max(-s.max * 0.35, P.speed - s.accel * 0.6 * dt); }
+      else P.speed = damp(P.speed, 0, kind === 'two' ? 0.35 : 0.6, dt);
+    }
+    // steering
+    const sp = Math.abs(P.speed), sgn = P.speed >= 0 ? 1 : -1;
+    const stuntHeld = inp.stunt && P.grounded && !P.grind;
+    const drifting = stuntHeld && kind === 'car' && sp > 7;
+    if (P.grounded && !P.grind) {
+      let rate = s.turn * clamp(sp / 5, kind === 'jcb' ? 0.35 : 0, 1) * (sp > 20 ? 0.8 : 1);
+      if (drifting) rate *= 1.7;
+      P.heading -= inp.steer * rate * dt * (kind === 'jcb' && sp < 1 ? 1 : sgn);
+    }
+    // ground pivot trick
+    if (P.pivotT > 0) {
+      const d = P.pivotTotal / (kind === 'jcb' ? 1.0 : 0.45) * dt;
+      P.heading += d * P.pivotDir; P.vHead += d * P.pivotDir; P.pivotDone += d; P.pivotT -= dt;
+      if (P.pivotT <= 0) { if (kind !== 'jcb') { P.speed = -P.speed * 0.6; P.heading = P.vHead = P.heading; } addTrick('pivot', kind === 'jcb' ? 'KHUDAI SPIN' : kind === 'two' ? '180 GHUMAO' : 'HANDBRAKE 180', 80); }
+    }
+    // grip: the direction of travel catches up with the nose
+    P.vHead += angleDiff(P.heading, P.vHead) * Math.min(1, dt * (drifting ? 1.6 : kind === 'car' ? 10 : 30));
+    const slip = Math.abs(angleDiff(P.heading, P.vHead));
+    if (drifting && slip > 0.25) { P.driftT += dt; P.chainT = Math.max(P.chainT, 0.6); if (P.driftT > 0.8) { P.driftT = 0; addTrick('drift', 'DRIFT', Math.round(40 + slip * 60)); audio.skid(); } }
+    else P.driftT = 0;
+
+    // stunt hold: manual, tilt, arm
+    const two = kind === 'two';
+    if (stuntHeld && two && sp > 2) {
+      if (s.stoppie && inp.throttle < 0) { P.pitch = damp(P.pitch, -0.45, 6, dt); P.stoppie = true; }
+      else { P.pitch = damp(P.pitch, 0.5, 5, dt); P.stoppie = false; }
+      P.manualT += dt; P.chainT = Math.max(P.chainT, 0.6);
+      if (P.manualT > 1) { P.manualT = 0; addTrick('manual', P.stoppie ? 'STOPPIE' : kind === 'two' && P.type !== 'bmx' && P.type !== 'cycle' ? 'WHEELIE' : 'MANUAL', 60); }
+    } else if (stuntHeld && kind === 'riksha' && sp > 4) {
+      P.tilt = damp(P.tilt, (P.steerLast >= 0 ? 1 : -1) * 0.42, 5, dt); P.tiltT += dt; P.chainT = Math.max(P.chainT, 0.6);
+      if (P.tiltT > 1) { P.tiltT = 0; addTrick('tilt', 'DO PAHIYA', 80); }
+    } else if (stuntHeld && kind === 'jcb') {
+      P.pitch = damp(P.pitch, 0.3, 3, dt); P.armT += dt;
+      if (P.armT > 1.2) { P.armT = 0; addTrick('arm', 'BUCKET WHEELIE', 70); }
+    } else {
+      P.pitch = damp(P.pitch, 0, 7, dt); P.tilt = damp(P.tilt, 0, 7, dt); P.manualT = 0; P.tiltT = 0; P.armT = 0;
+    }
+    if (inp.pressed.jump && (P.grounded || P.grind)) {
+      P.vy = s.hop + (sp > 8 ? 1 : 0); P.grounded = false; P.airT = 0; P.airTricks = [];
+      if (P.grind) { P.grind = null; }
+      audio.whoosh();
+    }
+
+    // grind on rails
+    if (P.grind) {
+      const r = P.grind;
+      P.grindS += P.speed * P.grindDir * dt;
+      if (P.grindS < 0 || P.grindS > r.len) { P.grind = null; P.grounded = false; P.vy = 2; addTrick('grind', 'RAIL GRIND', Math.round(40 + P.grindT * 60)); }
+      else {
+        P.pos.set(r.ax + r.dx * P.grindS, r.top, r.az + r.dz * P.grindS); P.grindT += dt; P.chainT = Math.max(P.chainT, 0.6);
+        P.speed = Math.max(P.speed, 6);
+        P.lean = Math.sin(performance.now() * 0.01) * 0.08; return finishStep(dt);
+      }
+    }
+
+    moveXZ(dt);
+    // vertical
+    const gh = W.heightAt(P.pos.x, P.pos.z, P.pos.y);
+    if (P.grounded) {
+      if (gh < P.pos.y - 0.4) { P.grounded = false; P.vy = Math.max(0, P.groundVy); P.airT = 0; P.airTricks = []; }
+      else { const ny = damp(P.pos.y, gh, 30, dt); P.groundVy = (ny - P.pos.y) / dt; P.pos.y = ny; }
+    }
+    if (!P.grounded) {
+      P.airT += dt; P.vy -= G * dt; P.pos.y += P.vy * dt;
+      airControl(dt, inp);
+      // catch a rail
+      if (s.grind && P.vy < 0) for (const r of W.rails) {
+        if (Math.abs(P.pos.y - r.top) > 0.5) continue;
+        const ax = P.pos.x - r.ax, az = P.pos.z - r.az, t = ax * r.dx + az * r.dz;
+        if (t < 0.3 || t > r.len - 0.3) continue;
+        if (Math.abs(ax * r.dz - az * r.dx) > 0.7) continue;
+        const along = P.dir.x * r.dx + P.dir.z * r.dz; if (Math.abs(along) < 0.55) continue;
+        landTricks(); P.grind = r; P.grindS = t; P.grindDir = along > 0 ? 1 : -1; P.grindT = 0; P.vy = 0; P.grounded = true;
+        P.heading = Math.atan2(-r.dx * P.grindDir, -r.dz * P.grindDir); P.vHead = P.heading; ui.flash('GRIND!', 'info'); audio.grind();
+        break;
+      }
+      if (!P.grind && P.pos.y <= gh) land(gh);
+    }
+    if (W.inWater(P.pos.x, P.pos.z) && P.pos.y < 0.6) { audio.splash(); respawn('PAANI MEIN GAYA!'); return; }
+    // traffic and animals
+    for (const c of traffic.cars) {
+      const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, rr = P.radius + c.radius + 0.4;
+      if (dx * dx + dz * dz > rr * rr || P.pos.y > 2.2) continue;
+      const rel = Math.abs(P.speed - c.speed * Math.cos(c.heading - P.heading));
+      const n = V(dx, 0, dz).normalize();
+      P.pos.addScaledVector(n, -0.5); c.spinV = (Math.random() < 0.5 ? -1 : 1) * Math.min(6, rel * 0.4); c.wait = 2;
+      ui.say(pick(LINES.traffic), c.pos.clone().add(V(0, 2.4, 0)), 'rude');
+      if (kind === 'two' && rel > 9) crash('GAADI SE THOK!'); else { P.speed *= -0.3; P.shake = 0.4; audio.thud(); }
+    }
+    for (const a of animals.list) {
+      const dx = a.pos.x - P.pos.x, dz = a.pos.z - P.pos.z, rr = P.radius + a.radius;
+      if (dx * dx + dz * dz > rr * rr || P.pos.y > a.pos.y + 1.6) continue;
+      P.pos.addScaledVector(V(dx, 0, dz).normalize(), -0.4);
+      if (kind === 'two' && Math.abs(P.speed) > 8) crash(a.kind === 'cow' ? 'GAI KA RIGHT OF WAY HAI!' : 'UNT SE PANGA!'); else P.speed *= -0.25;
+    }
+    finishStep(dt);
+  }
+  function moveXZ(dt) {
+    fwd.set(-Math.sin(P.vHead), 0, -Math.cos(P.vHead));
+    const nx = P.pos.x + fwd.x * P.speed * dt, nz = P.pos.z + fwd.z * P.speed * dt;
+    const bx = W.blocked(nx, P.pos.z, P.pos.y, P.radius), bz = W.blocked(P.pos.x, nz, P.pos.y, P.radius);
+    if (!bx) P.pos.x = nx; if (!bz) P.pos.z = nz;
+    if (bx && bz) {
+      if (Math.abs(P.speed) > 14 && P.grounded && P.stats.kind === 'two') crash('DEEWAR SE PYAAR!');
+      P.speed *= -0.25; P.shake = Math.max(P.shake, 0.25);
+    } else if (bx || bz) P.speed *= 1 - 2.5 * dt;
+  }
+  function airControl(dt, inp) {
+    const s = P.stats;
+    if (Math.abs(inp.steer) > 0.2) { P.spin -= inp.steer * 7 * dt; P.spinning = true; }
+    else P.spin = damp(P.spin, nearestMul(P.spin, Math.PI), 4, dt);
+    if (Math.abs(inp.pitch) > 0.3 && s.kind !== 'jcb' && P.airT > 0.12) P.flip -= inp.pitch * 6.5 * dt;
+    else P.flip = damp(P.flip, nearestMul(P.flip, TAU), 4, dt);
+    if (P.specialT > 0) {
+      const k = P.specialKind, dur = k === 'whip' ? 0.45 : k === 'roll' ? 0.7 : k === 'spin' ? 0.8 : 0.9;
+      if (k === 'whip' && P.model.framePivot) P.whip += TAU / dur * dt;
+      if (k === 'roll') P.roll += TAU / dur * dt;
+      if (k === 'spin') P.spin += TAU * 1.0 / dur * dt * (P.steerLast >= 0 ? -1 : 1);
+      P.specialT -= dt;
+      if (P.specialT <= 0) { P.whip = 0; P.roll = nearestMul(P.roll, TAU); }
+    } else P.roll = damp(P.roll, nearestMul(P.roll, TAU), 5, dt);
+  }
+  function landTricks() {
+    const spins = Math.round(Math.abs(nearestMul(P.spin, Math.PI)) / Math.PI);
+    const flips = Math.round(Math.abs(nearestMul(P.flip, TAU)) / TAU);
+    const fRoll = Math.round(Math.abs(nearestMul(P.roll, TAU)) / TAU);
+    const NAMES = { whip: 'TAILWHIP', nohand: 'NO HANDER', superman: 'SUPERMAN', roll: 'BARREL ROLL', spin: 'KHUDAI TORNADO' };
+    if (spins) addTrick('spin', `${spins * 180}`, 60 * spins);
+    if (flips) addTrick('flip', P.flip < 0 ? (flips > 1 ? `${flips}x FRONTFLIP` : 'FRONTFLIP') : (flips > 1 ? `${flips}x BACKFLIP` : 'BACKFLIP'), 180 * flips);
+    for (const t of P.airTricks) if (t !== 'roll' || fRoll) addTrick(t, NAMES[t], t === 'roll' ? 200 : t === 'spin' ? 150 : 120);
+    if (P.airT > 1.2 && !spins && !flips && !P.airTricks.length) addTrick('air', 'BIG AIR', Math.round(P.airT * 40));
+    P.airTricks = [];
+    // land facing the way you spun to
+    const sp = nearestMul(P.spin, Math.PI);
+    P.heading += sp; P.vHead = P.heading;
+    if (Math.round(sp / Math.PI) % 2) P.speed = -P.speed * 0.8;
+    P.spin = 0; P.flip = 0; P.roll = 0; P.whip = 0; P.specialT = 0;
+  }
+  function land(gh) {
+    const flipErr = Math.abs(P.flip - nearestMul(P.flip, TAU)), rollErr = Math.abs(P.roll - nearestMul(P.roll, TAU)), spinErr = Math.abs(P.spin - nearestMul(P.spin, Math.PI));
+    const hard = P.vy < -26;
+    P.pos.y = gh; P.grounded = true; P.groundVy = 0;
+    if (flipErr > 0.75 || rollErr > 0.75 || spinErr > 0.9 || P.specialT > 0.15 || (hard && P.stats.kind === 'two')) { P.spin = P.flip = P.roll = P.whip = 0; P.airTricks = []; crash(); }
+    else { landTricks(); if (P.vy < -10) { P.shake = 0.2; audio.thud(); } }
+    P.vy = 0;
+  }
+  function finishStep(dt) {
+    fwd.set(-Math.sin(P.heading), 0, -Math.cos(P.heading)); P.dir.copy(fwd);
+    if (P.chainT > 0 && P.grounded) { P.chainT -= dt; if (P.chainT <= 0) breakChain(true); }
+    if (P.grounded && !P.grind && !P.crashed) { P.safeT += dt; if (P.safeT > 1 && Math.abs(P.speed) < 25 && !W.inWater(P.pos.x, P.pos.z)) { P.safeT = 0; P.safe.copy(P.pos); P.safeHeading = P.heading; } }
+  }
+
+  // ---------------- visuals ----------------
+  function visuals(dt, inp) {
+    const m = P.model, s = P.stats;
+    root.position.copy(P.pos); root.rotation.y = P.heading;
+    airG.rotation.y = P.spin; airG.rotation.x = P.flip; if (!P.crashed) airG.rotation.z = P.roll;
+    // wheelie pivots at the back wheel, stoppie at the front
+    const half = (m.length || 1.3) * 0.38, pv = P.pitch >= 0 ? half : -half;
+    pitchG.position.z = pv; pitchIn.position.z = -pv; pitchG.rotation.x = P.pitch;
+    // lean into turns on two wheels; two-wheel tilt on autos and cars
+    const two = s.kind === 'two';
+    const leanT = two && P.grounded ? -P.steerLast * clamp(Math.abs(P.speed) / 12, 0, 1) * 0.35 * (Math.abs(inp.steer) > 0.1 ? 1 : 0) : 0;
+    P.lean = damp(P.lean, leanT, 8, dt);
+    const tw = (m.width || 1) * 0.5, side = P.tilt >= 0 ? tw : -tw;
+    tiltG.position.x = two ? 0 : side; tiltIn.position.x = two ? 0 : -side; tiltG.rotation.z = two ? P.lean : P.tilt;
+    if (m.framePivot) m.framePivot.rotation.y = P.whip;
+    if (m.frontPivot) m.frontPivot.rotation.y = clamp(inp.steer, -1, 1) * -0.35;
+    for (const w of m.wheels) { w.rotation.x -= P.speed / (w.userData.r || 0.3) * dt; if (w.userData.front !== undefined) w.rotation.y = w.userData.front ? inp.steer * -0.4 : 0; }
+    if (m.loader) m.loader.rotation.x = damp(m.loader.rotation.x, P.digT > 0.5 ? 0.5 : inp.stunt ? -0.6 : 0, 6, dt);
+    if (m.boom) m.boom.rotation.x = Math.sin(performance.now() * 0.0015) * 0.1 + (P.digT > 0 ? -0.4 : 0);
+    // rider animation
+    const A = P.anim;
+    A.punch = damp(A.punch, P.punchT > 0 ? 1 : 0, 18, dt); A.kick = damp(A.kick, P.kickT > 0 ? 1 : 0, 16, dt);
+    A.nohand = damp(A.nohand, P.nohandT > 0 ? 1 : 0, 12, dt); A.superman = damp(A.superman, P.superT > 0 ? 1 : 0, 10, dt);
+    P.rig.update(A);
+    auraT -= dt;
+    if (inp.boost && inp.throttle > 0 && Math.abs(P.speed) > s.max * 0.9 && auraT <= 0) {
+      auraT = 0.05; const a = aura[auraI++ % aura.length]; a.t = 0.45; a.sp.visible = true;
+      a.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 1.3) * 0.6).add(V(rand(-0.3, 0.3), (m.height || 1) * 0.6, rand(-0.3, 0.3)));
+      a.sp.material.color.setHex(pick([0xff7ad9, 0x7ae0ff, 0xffe07a]));
+    }
+    for (const a of aura) { if (a.t <= 0) continue; a.t -= dt; a.sp.material.opacity = Math.max(0, a.t / 0.45) * 0.55; a.sp.scale.setScalar(1 + (0.45 - a.t) * 4); if (a.t <= 0) a.sp.visible = false; }
+    const gh = W.heightAt(P.pos.x, P.pos.z, P.pos.y + 0.2);
+    shadow.position.set(P.pos.x, gh + 0.06, P.pos.z); shadow.rotation.y = P.heading; shadow.material.opacity = 0.35 * clamp(1 - (P.pos.y - gh) / 10, 0.2, 1);
+  }
+
+  // ---------------- camera ----------------
+  const cam = { yawOff: 0, pitchOff: 0, dist: 1, init: false, pos: V(), look: V() };
+  function camera(camObj, dt, inp) {
+    const m = P.model, h = m.height || 1, big = Math.max(1, (m.length || 1.3) / 2);
+    if (Math.abs(inp.lookX) > 0) { cam.yawOff -= inp.lookX * 0.006; cam.lookIdle = 0; } else { cam.lookIdle = (cam.lookIdle || 0) + dt; if (cam.lookIdle > 1.2) cam.yawOff = damp(cam.yawOff, 0, 2, dt); }
+    if (Math.abs(inp.lookY) > 0) cam.pitchOff = clamp(cam.pitchOff + inp.lookY * 0.004, -0.3, 0.6);
+    cam.dist = clamp(cam.dist * (1 + (inp.zoom || 0) * 0.001), 0.6, 2.2);
+    const yaw = P.heading + cam.yawOff + (P.grounded ? 0 : 0) , d = (4.6 + big * 1.8 + Math.abs(P.speed) * 0.06) * cam.dist, up = (1.8 + h * 0.9 + cam.pitchOff * 5) * cam.dist;
+    const tgt = V(P.pos.x + Math.sin(yaw) * d, P.pos.y + up, P.pos.z + Math.cos(yaw) * d);
+    // keep the camera out of the ground and buildings a little
+    const gh = W.heightAt(tgt.x, tgt.z, tgt.y); if (tgt.y < gh + 1.2) tgt.y = gh + 1.2;
+    const look = V(P.pos.x, P.pos.y + h * 0.8 + 0.4, P.pos.z).addScaledVector(P.dir, 2 + Math.abs(P.speed) * 0.05);
+    if (!cam.init) { cam.pos.copy(tgt); cam.look.copy(look); cam.init = true; }
+    cam.pos.x = damp(cam.pos.x, tgt.x, 7, dt); cam.pos.z = damp(cam.pos.z, tgt.z, 7, dt); cam.pos.y = damp(cam.pos.y, tgt.y, 5, dt);
+    cam.look.lerp(look, 1 - Math.exp(-12 * dt));
+    camObj.position.copy(cam.pos);
+    if (P.shake > 0) { P.shake -= dt; camObj.position.add(V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(P.shake * 0.5)); }
+    camObj.lookAt(cam.look);
+    const fov = 62 + clamp((Math.abs(P.speed) - 14) * 0.5, 0, 12);
+    if (Math.abs(camObj.fov - fov) > 0.2) { camObj.fov = damp(camObj.fov, fov, 3, dt); camObj.updateProjectionMatrix(); }
+  }
+
+  let acc = 0;
+  P.update = (dt, inp, camObj) => {
+    if (!P.enabled) { visuals(dt, inp); camera(camObj, dt, inp); return; }
+    acc += Math.min(dt, 0.1);
+    let first = true;
+    while (acc >= 1 / 120) { step(1 / 120, first ? inp : { ...inp, pressed: {} }); first = false; acc -= 1 / 120; }
+    visuals(dt, inp); camera(camObj, dt, inp);
+    ui.setSpeed(Math.abs(P.speed) * 3.6, P.chainT > 0 ? P.chain.length : 0, P.chainT / 2.5);
+  };
+  P.setRide = setRide; P.spawn = spawn; P.respawn = respawn; P.crash = crash; P.root = root; P.cam = cam;
+  return P;
+}

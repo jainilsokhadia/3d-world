@@ -1,64 +1,38 @@
-# 3D World: BMX City
+# 3D World: Desi Dhamaal
 
-A small open-world BMX stunt game in one HTML file, built with [Three.js](https://threejs.org/).
-Ride a BMX through a bright, anime-style city laid out like a Manhattan grid, hit ramps and rails in the stunt
-plaza, pull spins, flips and tailwhips, and bump into (or brawl with) the crowd on the sidewalks.
+An anime-style open-world stunt game set in an India-inspired city, built with [Three.js](https://threejs.org/). Pick a hero, a ride and a starting spot, then pull stunts, chain combos and annoy the locals.
 
-Everything is original: low-poly buildings, characters and bike, with cel shading, ink outlines, pastel
-towers, puffy clouds, cherry blossom trees, drifting sakura petals, shop signs and comic-style hit text.
+Play it: https://jainilsokhadia.github.io/3d-world/
 
-## Play
+## What's in it
 
-- Open `index.html` in a modern browser (Chrome, Edge, Firefox or Safari). It loads Three.js from a CDN,
-  so it needs an internet connection.
-- Or serve the folder locally, for example `npx serve .` or `python3 -m http.server`, and open the address it prints.
-- If GitHub Pages is turned on for this repo, play it at `https://<your-user>.github.io/3d-world/`.
-
-It works on phones and tablets too: touch controls appear automatically.
+- **Nine districts**, original takes inspired by real places: an Amdavad pol with a stunt plaza, Dharavi gullies with a cricket ground, a Jantar Mantar mega ramp, the India Gate boulevard, a Motera-style stadium, a Statue of Unity riverside, a Goa beach, Jaisalmer dunes and fort, and a construction site.
+- **Ten rides** (made-up names, no real brands): BMX, Desi Cycle, Thunder Bike, Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
+- **Four heroes**: Raju, Pinky, Bunty and Golu.
+- **Busy streets**: hundreds of people, left-hand traffic of cars, autos, scooters, bikes, tempos, buses and trucks, plus wandering cows and desert camels.
+- **People talk back**: friendly lines and meme-style catchphrases when you roll up slowly, comic gaali when you cut past fast or knock them over, and some will chase you.
+- **Stunts per ride**: flips, spins, tailwhips, no-handers, superman, barrel rolls, wheelies, stoppies, two-wheel tilts, drifts, 180s, rail grinds and JCB digging. Chain them for a multiplier and named combos.
+- **Anime look**: cel shading, ink outlines, big-eyed characters, speech bubbles, impact frames, speed lines, boost aura, kites and marigold petals.
+- **Menus**: a start screen to pick hero, ride, spot and graphics; a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs.
 
 ## Controls
 
-| Action | Keyboard | Touch |
-| --- | --- | --- |
-| Pedal / brake | W / S or ↑ / ↓ | Stick up / down |
-| Steer | A / D or ← / → | Stick left / right |
-| Boost | Shift (hold) | Boost (hold) |
-| Jump, or hop off a rail | Space | Jump |
-| Manual (wheelie) | E (hold) | Manual (hold) |
-| Spin in the air | A / D | Stick left / right |
-| Flip in the air | W / S | Stick up / down |
-| Tailwhip | Q | Whip |
-| Punch / kick | F / G | Punch / Kick |
-| Look around / zoom | Drag / mouse wheel | Drag the screen |
-| Respawn | R | ⟲ |
-| Quality (Auto, High, Medium, Low) | O, or the button under the FPS counter | Same button |
-| Speed test | B, or Test speed in the help panel | Test speed in the ? panel |
-| Show or hide help | H | ? |
+Keyboard: W/S go and brake (flip in the air), A/D steer (spin in the air), Shift boost, Space jump, E hold for the ride's stunt, Q trick, F hit/horn/dig, R respawn, Esc pause. The full list is in the pause menu's Controls tab.
 
-Tips: let go of the direction you were holding when you take off, then press it in the air to start a trick.
-Land a trick straight to score it; land mid-rotation and you bail. Land on a rail to grind it.
-String several tricks in one jump for a multiplier.
+Phone: put your left thumb down anywhere on the left half and a see-through stick appears under it; push all the way up to boost. Drag on the right to look. Four buttons: Jump, Stunt (hold), Trick and Hit, and their labels change with the ride.
 
-## What's in the city
+## Graphics
 
-- A 7 × 7 grid of blocks with avenues, lane markings and zebra crossings
-- A stunt plaza in the middle: kickers, a funbox, a ledge, a manual pad and two rails
-- Street kickers, a big launcher on the south street and street rails
-- A crowd of pedestrians who walk their blocks, get knocked over, get back up, then run away or come after you
+Auto picks a preset and adjusts to your screen. High has real sun shadows, bloom and multisampling; Medium and Low trade detail for speed. Settings has a speed test that measures each preset on your device.
 
-## Smoothness and quality
+## Code
 
-- **Auto** (the default) checks your screen's refresh rate, starts at Medium on computers and High on phones,
-  steps down when the frame rate drops and steps up when there's room.
-- **High**: full resolution, 4x antialiasing, soft glow. **Medium**: lighter resolution, fast edge smoothing, no glow.
-  **Low**: plain resolution and fewer effects. Your choice is remembered.
-- **Speed test** rides a loop on High, Medium and Low and shows the real frames per second for each in your browser,
-  then picks the best one that keeps up with your screen.
-- If the browser is drawing 3D without the graphics card (hardware acceleration off), the game says so.
+`index.html` holds the page and menus; the game is in `src/`:
 
-## Tech
-
-- Three.js r160 (ES module via import map), no build step
-- The static city is merged into a handful of meshes and the crowd is fully instanced: about a hundred draw calls a frame
-- Physics runs in fixed 1/120 s steps, so motion stays even on 60, 90, 120 and 144 Hz screens
-- If the game can't start (for example WebGL is off), a message at the bottom says why
+- `core.js` helpers, toon materials, ink outlines and geometry baking
+- `world.js` the map, landmarks and collision
+- `vehicles.js` and `characters.js` the rides and heroes
+- `npc.js` crowd, traffic, animals and their lines
+- `game.js` player physics, stunts, combos and camera
+- `ui.js` menus, HUD, speech bubbles and input
+- `main.js` renderer, sky, lights, quality presets and the main loop

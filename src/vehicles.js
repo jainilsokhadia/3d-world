@@ -1,0 +1,249 @@
+// Rideable vehicles and traffic models. Generic Indian-street lookalikes with made-up names, no real brands.
+import * as THREE from 'three';
+import { V, pick, toon, glow, mesh, box, cyl, ball, limb, outlineThin, outlineMid, bakeGroupColored, bakeColored, canvasTex, texMat } from './core.js';
+
+// kind: two (two-wheelers), riksha, car, jcb. tricks: what the stunt buttons do for this ride.
+export const VEHICLES = {
+  bmx:     { name: 'BMX', blurb: 'Flips, whips, grinds', kind: 'two', max: 15, boost: 22, accel: 10, turn: 2.6, hop: 6.6, radius: 0.45, grind: true, special: 'whip', stunt: 'manual', hit: 'punch' },
+  cycle:   { name: 'Desi Cycle', blurb: 'Heavy, steady, no-hander king', kind: 'two', max: 12, boost: 17, accel: 8, turn: 2.4, hop: 5.2, radius: 0.5, grind: true, special: 'nohand', stunt: 'manual', hit: 'punch' },
+  moto:    { name: 'Thunder Bike', blurb: 'Fast, wheelies, superman', kind: 'two', max: 30, boost: 40, accel: 14, turn: 2.0, hop: 5.0, radius: 0.6, special: 'superman', stunt: 'manual', stoppie: true, hit: 'punch' },
+  scooter: { name: 'Rani Scooter', blurb: 'Zippy, selfie no-hander', kind: 'two', max: 22, boost: 28, accel: 11, turn: 2.4, hop: 4.4, radius: 0.55, special: 'nohand', stunt: 'manual', hit: 'punch' },
+  riksha:  { name: 'Tuk-Tuk Riksha', blurb: 'Two-wheel tilts, barrel rolls', kind: 'riksha', max: 20, boost: 26, accel: 9, turn: 2.1, hop: 3.8, radius: 1.1, special: 'roll', stunt: 'tilt', hit: 'horn' },
+  car800:  { name: 'Chhotu 800', blurb: 'Small, light, drifts easy', kind: 'car', max: 30, boost: 40, accel: 11, turn: 1.9, hop: 4.2, radius: 1.4, special: 'roll', stunt: 'drift', hit: 'horn' },
+  lord:    { name: 'Lord Tinku', blurb: 'The legend. Barrel rolls', kind: 'car', max: 33, boost: 44, accel: 12, turn: 1.9, hop: 4.2, radius: 1.5, special: 'roll', stunt: 'drift', hit: 'horn' },
+  dabba:   { name: 'Dabba-R', blurb: 'Tall box, two-wheel tilts', kind: 'car', max: 28, boost: 38, accel: 10, turn: 1.8, hop: 4.0, radius: 1.5, special: 'roll', stunt: 'drift', hit: 'horn' },
+  tempo:   { name: 'Bhaari Tempo', blurb: 'Heavy, horn OK please', kind: 'car', max: 24, boost: 30, accel: 7, turn: 1.6, hop: 3.4, radius: 1.9, special: 'roll', stunt: 'drift', hit: 'horn' },
+  jcb:     { name: 'Khudai Machine', blurb: 'Digs, scoops, spins in place', kind: 'jcb', max: 12, boost: 16, accel: 6, turn: 1.8, hop: 5.5, radius: 2.1, special: 'spin', stunt: 'arm', hit: 'dig' },
+};
+export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb'];
+
+const glass = new THREE.MeshToonMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.45, depthWrite: false });
+const hornTex = canvasTex(256, 96, (x, w, h) => {
+  x.fillStyle = '#ffd23f'; x.fillRect(0, 0, w, h); x.fillStyle = '#c0392b'; x.fillRect(0, 0, w, 10); x.fillRect(0, h - 10, w, 10);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '40px "Bangers", "Arial Black", sans-serif'; x.fillStyle = '#1b1530'; x.fillText('HORN OK PLEASE', w / 2, h / 2 + 2);
+});
+const hornMat = texMat(hornTex, THREE.DoubleSide);
+
+// ---------- wheels ----------
+function bikeWheel(r, w, tire = 0x23203a, rim = 0xe6ecff, spokes = 8) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.TorusGeometry(r, w, 8, 26).rotateY(Math.PI / 2), tire));
+  g.add(mesh(new THREE.TorusGeometry(r - w, 0.015, 6, 24).rotateY(Math.PI / 2), rim, { outline: false }));
+  for (let i = 0; i < spokes / 2; i++) { const s = mesh(new THREE.BoxGeometry(0.01, (r - w) * 2, 0.012), rim, { outline: false }); s.rotation.x = i * Math.PI / (spokes / 2); g.add(s); }
+  g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8).rotateZ(Math.PI / 2), 0x2a2540, { outline: false }));
+  const baked = bakeColored(g); const out = new THREE.Group(); out.add(baked); out.userData.r = r; return out;
+}
+function carWheel(r, w, hub = 0xcfd6e6) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(r, r, w, 16).rotateZ(Math.PI / 2), 0x23203a));
+  g.add(mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 12).rotateZ(Math.PI / 2), hub, { outline: false }));
+  for (let i = 0; i < 3; i++) { const s = mesh(new THREE.BoxGeometry(w + 0.04, 0.05, r * 1.1), 0x8a90a6, { outline: false }); s.rotation.x = i * Math.PI / 3; g.add(s); }
+  const baked = bakeColored(g); const out = new THREE.Group(); out.add(baked); out.userData.r = r; return out;
+}
+function finish(model) { model.statics.forEach((grp) => bakeGroupColored(grp)); return model; }
+
+// Every builder returns: group (y=0 at ground, forward is -z), wheels, pivots used by tricks, and the rider pose.
+// pose: hip, lean, hands and feet in vehicle space (null rider when the driver sits hidden).
+const BUILDERS = {
+  bmx(color = 0xff3d7f) {
+    const group = new THREE.Group(), HT = V(0, 0, -0.41);
+    const framePivot = new THREE.Group(); framePivot.position.copy(HT); group.add(framePivot);
+    const frame = new THREE.Group(); frame.position.copy(HT).negate(); framePivot.add(frame);
+    const frontPivot = new THREE.Group(); frontPivot.position.copy(HT); group.add(frontPivot);
+    const front = new THREE.Group(); front.position.copy(HT).negate(); frontPivot.add(front);
+    const R = V(0, 0.34, 0.5), BB = V(0, 0.3, 0.06), S = V(0, 0.74, 0.3), H1 = V(0, 0.84, -0.38), H2 = V(0, 0.64, -0.43), F = V(0, 0.34, -0.52), FR = toon(color), CH = toon(0xe6ecff);
+    for (const sx of [-0.06, 0.06]) { frame.add(limb(R.clone().setX(sx), BB.clone().setX(sx * 0.6), 0.024, FR)); frame.add(limb(R.clone().setX(sx), S.clone().setX(sx * 0.3), 0.022, FR)); front.add(limb(H2.clone().setX(sx), F.clone().setX(sx), 0.024, FR)); }
+    frame.add(limb(BB, S, 0.03, FR)); frame.add(limb(S, H1, 0.032, FR)); frame.add(limb(BB, H2, 0.034, FR)); frame.add(limb(H2, H1, 0.042, FR));
+    frame.add(limb(S, V(0, 0.8, 0.33), 0.018, CH, false)); frame.add(box(0.12, 0.05, 0.26, 0x2a2540, 0, 0.82, 0.36));
+    frame.add(limb(V(0.07, 0.3, 0.06), V(0.07, 0.3, -0.11), 0.016, CH, false)); frame.add(limb(V(-0.07, 0.3, 0.06), V(-0.07, 0.3, 0.23), 0.016, CH, false));
+    frame.add(box(0.1, 0.025, 0.08, 0x2a2540, 0.12, 0.3, -0.11)); frame.add(box(0.1, 0.025, 0.08, 0x2a2540, -0.12, 0.3, 0.23));
+    for (const sx of [-0.14, 0.14]) frame.add(limb(V(sx * 0.4, 0.34, 0.5), V(sx, 0.34, 0.5), 0.03, CH));
+    front.add(limb(H1, V(0, 0.94, -0.36), 0.03, CH)); front.add(limb(V(-0.3, 1.04, -0.34), V(0.3, 1.04, -0.34), 0.017, CH));
+    for (const sx of [-1, 1]) { front.add(limb(V(sx * 0.06, 0.93, -0.36), V(sx * 0.22, 1.04, -0.34), 0.016, CH)); front.add(limb(V(sx * 0.24, 1.04, -0.34), V(sx * 0.34, 1.04, -0.34), 0.028, toon(0x2a2540))); }
+    const rw = bikeWheel(0.3, 0.045, 0x23203a, 0xffe14d); rw.position.copy(R); frame.add(rw);
+    const fw = bikeWheel(0.3, 0.045, 0x23203a, 0xffe14d); fw.position.copy(F); front.add(fw);
+    return finish({ group, wheels: [rw, fw], framePivot, frontPivot, statics: [frame, front], height: 1.0, length: 1.3,
+      pose: { hip: V(0, 1.0, 0.16), lean: 0.45, handL: V(-0.28, 1.05, -0.34), handR: V(0.28, 1.05, -0.34), footL: V(-0.12, 0.34, 0.23), footR: V(0.12, 0.34, -0.11), stand: true } });
+  },
+  cycle(color = 0x23202e) {
+    const group = new THREE.Group(), HT = V(0, 0, -0.5);
+    const frame = new THREE.Group(); group.add(frame);
+    const frontPivot = new THREE.Group(); frontPivot.position.copy(HT); group.add(frontPivot);
+    const front = new THREE.Group(); front.position.copy(HT).negate(); frontPivot.add(front);
+    const R = V(0, 0.4, 0.55), BB = V(0, 0.32, 0.02), S = V(0, 0.95, 0.25), H1 = V(0, 1.0, -0.48), H2 = V(0, 0.8, -0.52), F = V(0, 0.4, -0.64), FR = toon(color), CH = toon(0xe6ecff);
+    for (const sx of [-0.06, 0.06]) { frame.add(limb(R.clone().setX(sx), BB.clone().setX(sx * 0.6), 0.02, FR)); frame.add(limb(R.clone().setX(sx), S.clone().setX(sx * 0.3), 0.02, FR)); front.add(limb(H2.clone().setX(sx), F.clone().setX(sx), 0.02, FR)); }
+    frame.add(limb(BB, S, 0.026, FR)); frame.add(limb(S, H1, 0.026, FR)); frame.add(limb(BB, H2, 0.028, FR)); frame.add(limb(H2, H1, 0.032, FR));
+    frame.add(box(0.36, 0.03, 0.4, 0x3b3550, 0, 0.98, 0.62)); frame.add(limb(V(0, 0.78, 0.45), V(0, 0.98, 0.45), 0.012, CH, false));   // rear carrier
+    frame.add(box(0.16, 0.08, 0.28, 0x6b4a36, 0, 1.0, 0.24));
+    frame.add(mesh(new THREE.TorusGeometry(0.46, 0.02, 4, 20, Math.PI * 0.6).rotateY(Math.PI / 2).rotateX(-Math.PI * 0.05), CH, { outline: false }).translateY(0.4).translateZ(0.55));
+    front.add(limb(H1, V(0, 1.12, -0.46), 0.024, CH)); front.add(limb(V(-0.32, 1.14, -0.3), V(0.32, 1.14, -0.3), 0.018, CH));
+    for (const sx of [-1, 1]) front.add(limb(V(sx * 0.02, 1.12, -0.46), V(sx * 0.3, 1.14, -0.3), 0.016, CH));
+    front.add(ball(0.04, 0xffe14d, 0.22, 1.18, -0.32));   // bell
+    const rw = bikeWheel(0.38, 0.03, 0x23203a, 0xe6ecff, 12); rw.position.copy(R); frame.add(rw);
+    const fw = bikeWheel(0.38, 0.03, 0x23203a, 0xe6ecff, 12); fw.position.copy(F); front.add(fw);
+    return finish({ group, wheels: [rw, fw], frontPivot, statics: [frame, front], height: 1.2, length: 1.6,
+      pose: { hip: V(0, 1.04, 0.24), lean: 0.2, handL: V(-0.3, 1.14, -0.3), handR: V(0.3, 1.14, -0.3), footL: V(-0.14, 0.42, 0.1), footR: V(0.14, 0.22, -0.05) } });
+  },
+  moto(color = 0xc0392b) {
+    const group = new THREE.Group(), HT = V(0, 0, -0.62);
+    const body = new THREE.Group(); group.add(body);
+    const frontPivot = new THREE.Group(); frontPivot.position.copy(HT); group.add(frontPivot);
+    const front = new THREE.Group(); front.position.copy(HT).negate(); frontPivot.add(front);
+    body.add(box(0.36, 0.28, 0.6, color, 0, 0.88, -0.25));               // tank
+    body.add(box(0.3, 0.12, 0.6, 0x23202e, 0, 0.86, 0.3));              // seat
+    body.add(box(0.34, 0.34, 0.42, 0x5a6080, 0, 0.55, -0.05));          // engine
+    body.add(limb(V(0.18, 0.45, 0.1), V(0.2, 0.55, 0.8), 0.05, toon(0xcfd6e6)));   // exhaust
+    body.add(box(0.28, 0.08, 0.5, color, 0, 0.74, 0.75)); body.add(box(0.2, 0.08, 0.08, 0xff4040, 0, 0.78, 1.0));
+    for (const sx of [-0.12, 0.12]) body.add(limb(V(sx, 0.45, 0.82), V(sx * 0.6, 0.7, 0.1), 0.03, toon(0x5a6080)));
+    front.add(limb(V(0, 1.02, -0.6), V(0, 0.45, -0.95), 0.04, toon(0xcfd6e6)));
+    front.add(limb(V(-0.36, 1.06, -0.55), V(0.36, 1.06, -0.55), 0.02, toon(0x23202e)));
+    front.add(cyl(0.11, 0.11, 0.1, 0xe6ecff, 0, 0.95, -0.72).rotateX(Math.PI / 2)); front.add(cyl(0.085, 0.085, 0.11, 0xfffbe6, 0, 0.95, -0.73, 12, false).rotateX(Math.PI / 2));
+    front.add(box(0.2, 0.05, 0.4, color, 0, 0.72, -0.95));
+    const rw = carWheel(0.32, 0.18); rw.position.set(0, 0.32, 0.82); body.add(rw);
+    const fw = carWheel(0.32, 0.14); fw.position.set(0, 0.32, -0.98); front.add(fw);
+    return finish({ group, wheels: [rw, fw], frontPivot, statics: [body, front], height: 1.1, length: 2.1,
+      pose: { hip: V(0, 0.98, 0.25), lean: 0.55, handL: V(-0.34, 1.06, -0.55), handR: V(0.34, 1.06, -0.55), footL: V(-0.2, 0.45, 0.1), footR: V(0.2, 0.45, 0.1) } });
+  },
+  scooter(color = 0x2ec4ff) {
+    const group = new THREE.Group(), HT = V(0, 0, -0.52);
+    const body = new THREE.Group(); group.add(body);
+    const frontPivot = new THREE.Group(); frontPivot.position.copy(HT); group.add(frontPivot);
+    const front = new THREE.Group(); front.position.copy(HT).negate(); frontPivot.add(front);
+    body.add(box(0.42, 0.06, 0.6, 0x2a2540, 0, 0.3, -0.05));            // floorboard
+    body.add(box(0.46, 0.85, 0.12, color, 0, 0.72, -0.42));             // front shield
+    body.add(box(0.44, 0.45, 0.7, color, 0, 0.55, 0.45));               // rear body
+    body.add(box(0.34, 0.1, 0.62, 0x23202e, 0, 0.83, 0.42));            // seat
+    body.add(box(0.12, 0.06, 0.06, 0xff4040, 0, 0.62, 0.81));
+    front.add(limb(V(0, 1.05, -0.47), V(0, 0.25, -0.62), 0.035, toon(0x5a6080)));
+    front.add(box(0.56, 0.12, 0.12, color, 0, 1.08, -0.47)); front.add(box(0.14, 0.1, 0.04, 0xfffbe6, 0, 1.06, -0.54, false));
+    front.add(box(0.2, 0.05, 0.36, color, 0, 0.42, -0.62));
+    const rw = carWheel(0.22, 0.14); rw.position.set(0, 0.22, 0.55); body.add(rw);
+    const fw = carWheel(0.22, 0.12); fw.position.set(0, 0.22, -0.62); front.add(fw);
+    return finish({ group, wheels: [rw, fw], frontPivot, statics: [body, front], height: 1.1, length: 1.7,
+      pose: { hip: V(0, 0.92, 0.3), lean: 0.05, handL: V(-0.26, 1.08, -0.47), handR: V(0.26, 1.08, -0.47), footL: V(-0.12, 0.33, -0.15), footR: V(0.12, 0.33, -0.15) } });
+  },
+  riksha(color = 0x2e9e5b) {
+    const group = new THREE.Group();
+    const body = new THREE.Group(); group.add(body);
+    const frontPivot = new THREE.Group(); frontPivot.position.set(0, 0, -1.2); group.add(frontPivot);
+    body.add(box(1.3, 0.55, 1.6, color, 0, 0.55, 0.35));                // passenger tub
+    body.add(box(0.8, 0.5, 0.9, color, 0, 0.5, -0.85));                 // front fascia
+    body.add(box(0.5, 0.25, 0.08, 0xfffbe6, 0, 0.82, -1.31, false));
+    body.add(box(1.36, 0.08, 2.5, 0xffd23f, 0, 1.85, -0.05));           // canopy roof
+    body.add(mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), 0xffd23f).translateY(1.2).translateZ(1.15));
+    for (const [x, z] of [[-0.62, -0.75], [0.62, -0.75], [-0.62, 1.12], [0.62, 1.12]]) body.add(cyl(0.03, 0.03, 1.2, 0x2a2540, x, 1.25, z, 6, false));
+    body.add(box(0.7, 0.12, 0.4, 0x23202e, 0, 0.88, -0.35)); body.add(box(1.1, 0.14, 0.5, 0x23202e, 0, 0.88, 0.75)); body.add(box(1.1, 0.5, 0.1, 0x23202e, 0, 1.1, 1.05));
+    body.add(box(0.06, 0.5, 0.5, 0xffd23f, -0.66, 0.6, 0.2, false)); body.add(box(0.06, 0.5, 0.5, 0xffd23f, 0.66, 0.6, 0.2, false));
+    const fw = carWheel(0.24, 0.14); fw.position.set(0, 0.24, 0); frontPivot.add(fw);
+    frontPivot.add(limb(V(0, 1.15, 0.1), V(0, 0.24, 0), 0.03, toon(0x5a6080), false));
+    frontPivot.add(limb(V(-0.32, 1.12, 0.3), V(0.32, 1.12, 0.3), 0.02, toon(0x23202e)));
+    const rl = carWheel(0.26, 0.16); rl.position.set(-0.6, 0.26, 0.75); body.add(rl);
+    const rr = carWheel(0.26, 0.16); rr.position.set(0.6, 0.26, 0.75); body.add(rr);
+    return finish({ group, wheels: [fw, rl, rr], frontPivot, statics: [body], height: 1.9, length: 2.6, width: 1.4,
+      pose: { hip: V(0, 0.98, -0.35), lean: 0.05, handL: V(-0.3, 1.12, -0.9), handR: V(0.3, 1.12, -0.9), footL: V(-0.15, 0.32, -0.8), footR: V(0.15, 0.32, -0.8) } });
+  },
+  car800(color = 0xffffff) { return car({ len: 3.4, wid: 1.45, bodyH: 0.62, cabH: 0.6, cabLen: 1.7, cabZ: 0.15, color }); },
+  lord(color = 0xc0392b) { return car({ len: 3.6, wid: 1.5, bodyH: 0.6, cabH: 0.62, cabLen: 1.9, cabZ: 0.2, color, spoiler: true }); },
+  dabba(color = 0x2a6fd1) { return car({ len: 3.6, wid: 1.5, bodyH: 0.62, cabH: 0.95, cabLen: 2.3, cabZ: 0.3, color }); },
+  tempo(color = 0xff9f1c) {
+    const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+    body.add(box(1.8, 0.35, 4.6, 0x3b3550, 0, 0.55, 0.2));                // chassis
+    body.add(box(1.8, 1.3, 1.4, color, 0, 1.35, -1.6));                   // cabin
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 0.05), glass); ws.position.set(0, 1.65, -2.31); ws.userData.keep = true; body.add(ws);
+    body.add(box(1.84, 0.12, 1.44, 0x2e9e5b, 0, 2.05, -1.6, false));
+    body.add(box(1.8, 0.1, 3.0, 0x6b4a36, 0, 0.78, 0.75));                // bed
+    for (const sx of [-0.88, 0.88]) body.add(box(0.06, 0.7, 3.0, 0xffd23f, sx, 1.15, 0.75));
+    body.add(box(1.8, 0.7, 0.06, 0xffd23f, 0, 1.15, 2.25));
+    for (const sx of [-0.92, 0.92]) for (let k = 0; k < 5; k++) body.add(box(0.02, 0.18, 0.4, k % 2 ? 0xc0392b : 0x2e9e5b, sx, 1.15, -0.3 + k * 0.55, false));
+    body.add(box(0.5, 0.2, 0.06, 0xfffbe6, -0.6, 0.95, -2.31, false)); body.add(box(0.5, 0.2, 0.06, 0xfffbe6, 0.6, 0.95, -2.31, false));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), hornMat); sign.position.set(0, 1.15, 2.29); sign.userData.keep = true; body.add(sign);
+    const wheels = [];
+    for (const [x, z] of [[-0.85, -1.5], [0.85, -1.5], [-0.85, 1.4], [0.85, 1.4]]) { const w = carWheel(0.4, 0.28); w.position.set(x, 0.4, z); w.userData.front = z < 0; body.add(w); wheels.push(w); }
+    return finish({ group, wheels, statics: [body], height: 2.1, length: 4.8, width: 1.9, driver: V(0, 1.2, -1.6),
+      pose: { hip: V(0.35, 1.05, -1.5), lean: 0.05, handL: V(0.15, 1.35, -2.0), handR: V(0.55, 1.35, -2.0), footL: V(0.25, 0.75, -2.0), footR: V(0.45, 0.75, -2.0), seated: true } });
+  },
+  jcb(color = 0xffc21a) {
+    const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+    body.add(box(2.0, 0.9, 3.2, color, 0, 1.2, 0.2));
+    body.add(box(1.6, 0.6, 1.4, color, 0, 1.95, -0.9));
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 1.5), glass); cab.position.set(0, 2.4, 0.5); cab.userData.keep = true; body.add(cab);
+    for (const [x, z] of [[-0.75, -0.25], [0.75, -0.25], [-0.75, 1.25], [0.75, 1.25]]) body.add(box(0.1, 1.3, 0.1, 0x23202e, x, 2.4, z, false));
+    body.add(box(1.6, 0.12, 1.6, color, 0, 3.1, 0.5));
+    body.add(cyl(0.06, 0.06, 0.8, 0x3b3550, 0.7, 2.6, -1.2, 6, false));
+    // front loader arm and bucket
+    const loader = new THREE.Group(); loader.position.set(0, 1.4, -0.8); body.add(loader);
+    for (const sx of [-0.85, 0.85]) loader.add(limb(V(sx, 0, 0), V(sx, -0.6, -1.8), 0.1, toon(color)));
+    loader.add(box(2.2, 0.7, 0.7, 0x5a6080, 0, -0.8, -2.1));
+    // rear backhoe: boom, stick, bucket
+    const boom = new THREE.Group(); boom.position.set(0, 1.6, 1.8); body.add(boom);
+    boom.add(limb(V(0, 0, 0), V(0, 1.6, 1.6), 0.14, toon(color)));
+    const stick = new THREE.Group(); stick.position.set(0, 1.6, 1.6); boom.add(stick);
+    stick.add(limb(V(0, 0, 0), V(0, -1.6, 0.8), 0.1, toon(color)));
+    stick.add(box(0.6, 0.5, 0.5, 0x5a6080, 0, -1.8, 0.9));
+    const wheels = [];
+    for (const [x, z, r] of [[-1.0, -0.9, 0.5], [1.0, -0.9, 0.5], [-1.0, 1.0, 0.75], [1.0, 1.0, 0.75]]) { const w = carWheel(r, 0.45); w.position.set(x, r, z); w.userData.front = z < 0; body.add(w); wheels.push(w); }
+    return finish({ group, wheels, statics: [body, loader, boom, stick], loader, boom, stick, height: 3.2, length: 4.5, width: 2.2,
+      pose: { hip: V(0, 2.05, 0.6), lean: 0.05, handL: V(-0.3, 2.3, 0.0), handR: V(0.3, 2.3, 0.0), footL: V(-0.2, 1.75, 0.0), footR: V(0.2, 1.75, 0.0), seated: true } });
+  },
+  // traffic-only
+  bus(color = 0xd9332b) {
+    const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+    body.add(box(2.4, 2.2, 10, color, 0, 1.6, 0)); body.add(box(2.42, 0.4, 10.02, 0xfff3e0, 0, 2.2, 0, false));
+    const win = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.7, 9.2), glass); win.position.set(0, 2.2, 0); win.userData.keep = true; body.add(win);
+    body.add(box(2.42, 0.3, 10.02, 0x23202e, 0, 0.6, 0, false));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.6), hornMat); sign.position.set(0, 1.4, 5.02); sign.userData.keep = true; body.add(sign);
+    const wheels = [];
+    for (const [x, z] of [[-1.1, -3.4], [1.1, -3.4], [-1.1, 3.4], [1.1, 3.4]]) { const w = carWheel(0.5, 0.35); w.position.set(x, 0.5, z); body.add(w); wheels.push(w); }
+    return finish({ group, wheels, statics: [body], height: 2.8, length: 10, width: 2.4, driver: V(0.7, 1.9, -4.3) });
+  },
+  truck(color = 0xff7a1a) {
+    const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+    body.add(box(2.3, 2.1, 1.8, color, 0, 1.75, -3.0)); body.add(box(2.34, 0.5, 1.84, 0x2e9e5b, 0, 2.95, -3.0, false));
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 0.05), glass); ws.position.set(0, 2.2, -3.92); ws.userData.keep = true; body.add(ws);
+    body.add(box(2.4, 2.4, 5.2, 0x40c4b0, 0, 2.0, 0.8));
+    for (let k = 0; k < 6; k++) body.add(box(2.42, 0.18, 0.5, [0xff4f6d, 0xffd23f, 0x2e9e5b][k % 3], 0, 1.0, -1.4 + k * 0.85, false));
+    body.add(box(2.3, 0.3, 7.2, 0x3b3550, 0, 0.65, -0.2));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.7), hornMat); sign.position.set(0, 1.8, 3.42); sign.userData.keep = true; body.add(sign);
+    const wheels = [];
+    for (const [x, z] of [[-1.05, -2.8], [1.05, -2.8], [-1.05, 2.2], [1.05, 2.2]]) { const w = carWheel(0.5, 0.35); w.position.set(x, 0.5, z); body.add(w); wheels.push(w); }
+    return finish({ group, wheels, statics: [body], height: 3.2, length: 7.4, width: 2.4, driver: V(0.6, 2.1, -3.0) });
+  },
+};
+
+function car({ len, wid, bodyH, cabH, cabLen, cabZ, color, spoiler }) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  const y0 = 0.32;
+  body.add(box(wid, bodyH, len, color, 0, y0 + bodyH / 2, 0));
+  const cabY = y0 + bodyH + cabH / 2;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(wid - 0.14, cabH, cabLen), glass); cab.position.set(0, cabY, cabZ); cab.userData.keep = true; body.add(cab);
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) body.add(box(0.07, cabH, 0.08, color, x * (wid / 2 - 0.1), cabY, cabZ + z * (cabLen / 2 - 0.04), false));
+  body.add(box(wid - 0.1, 0.07, cabLen + 0.04, color, 0, y0 + bodyH + cabH + 0.03, cabZ));
+  body.add(box(wid + 0.04, 0.18, 0.12, 0xb8bcc8, 0, y0 + 0.12, -len / 2 - 0.02, false)); body.add(box(wid + 0.04, 0.18, 0.12, 0xb8bcc8, 0, y0 + 0.12, len / 2 + 0.02, false));
+  for (const sx of [-1, 1]) { body.add(box(0.3, 0.14, 0.04, 0xfffbe6, sx * (wid / 2 - 0.25), y0 + bodyH * 0.65, -len / 2 - 0.02, false)); body.add(box(0.26, 0.12, 0.04, 0xff3030, sx * (wid / 2 - 0.22), y0 + bodyH * 0.65, len / 2 + 0.02, false)); }
+  if (spoiler) body.add(box(wid - 0.2, 0.06, 0.3, 0x23202e, 0, y0 + bodyH + cabH + 0.15, cabZ + cabLen / 2 + 0.05, false));
+  const wheels = [];
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const w = carWheel(0.3, 0.22); w.position.set(x * (wid / 2 - 0.02), 0.3, z * (len / 2 - 0.62)); w.userData.front = z < 0; body.add(w); wheels.push(w); }
+  return finish({ group, wheels, statics: [body], height: y0 + bodyH + cabH, length: len, width: wid, driver: V(-0.32, y0 + bodyH + 0.1, cabZ - 0.1),
+    pose: { hip: V(-0.32, y0 + bodyH - 0.05, cabZ + 0.15), lean: 0.1, handL: V(-0.5, y0 + bodyH + 0.25, cabZ - 0.45), handR: V(-0.14, y0 + bodyH + 0.25, cabZ - 0.45), footL: V(-0.42, y0 + 0.2, cabZ - 0.7), footR: V(-0.22, y0 + 0.2, cabZ - 0.7), seated: true } });
+}
+
+export function buildVehicle(type, color) {
+  const m = BUILDERS[type](color);
+  m.type = type;
+  return m;
+}
+// A tiny baked driver for traffic: head and shoulders only.
+export function driverBust(skin, shirt, hair) {
+  const g = new THREE.Group();
+  g.add(box(0.42, 0.4, 0.26, shirt, 0, 0.2, 0));
+  g.add(ball(0.15, skin, 0, 0.55, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), hair).translateY(0.58));
+  return bakeColored(g);
+}
+export const TRAFFIC_TYPES = [
+  ['car800', [0xffffff, 0xe8e0d0, 0xc0392b, 0x2a6fd1]], ['lord', [0xc0392b, 0xffffff, 0x9aa3ad, 0xffd23f]], ['dabba', [0x2a6fd1, 0xffffff, 0x2e9e5b, 0x9aa3ad]],
+  ['riksha', [0x2e9e5b]], ['scooter', [0x2ec4ff, 0xff5fa2, 0xffffff, 0xffd23f]], ['moto', [0xc0392b, 0x23202e, 0x2a6fd1]], ['tempo', [0xff9f1c, 0x40c4b0]],
+  ['bus', [0xd9332b, 0x2a6fd1]], ['truck', [0xff7a1a, 0xc0392b, 0x2e9e5b]],
+];
+export const TRAFFIC_WEIGHTS = [5, 5, 4, 6, 4, 3, 2, 1, 1];
+export { pick };

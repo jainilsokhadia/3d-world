@@ -3,124 +3,185 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#4aa8ff">
-<title>3D World: BMX City</title>
+<meta name="theme-color" content="#ff9933">
+<title>3D World: Desi Dhamaal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Orbitron:wght@700;900&family=Noto+Sans+JP:wght@900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #8ec5ff; overscroll-behavior: none; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; color: #fff;
+  :root { --ink: #1b1530; --saffron: #ff9933; --pink: #ff3d7f; --sky: #2ec4ff; --sun: #ffd23f; --leaf: #2e9e5b; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8fd3ff; overscroll-behavior: none; }
+  body { font-family: "Baloo 2", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: none; color: #fff;
          -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   canvas { display: block; touch-action: none; }
+  button { font-family: inherit; cursor: pointer; }
   #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .neon { font-family: "Orbitron", "Arial Black", sans-serif; font-weight: 900; letter-spacing: 1px;
-          -webkit-text-stroke: 1.5px #1b1530; paint-order: stroke fill; text-shadow: 2px 2px 0 #1b1530; }
-  .comic { font-family: "Bangers", Impact, "Arial Black", sans-serif; letter-spacing: 1.5px;
-           -webkit-text-stroke: 2px #1b1530; paint-order: stroke fill; text-shadow: 3px 3px 0 #1b1530; }
+  #look { position: fixed; inset: 0; touch-action: none; }
+  .comic { font-family: "Bangers", Impact, "Arial Black", sans-serif; letter-spacing: 1.5px; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--ink); }
+  /* HUD */
   #hud { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); pointer-events: none; }
-  #hud .score { font-size: 26px; color: #ffffff; }
-  #hud .speed { font-size: 16px; color: #ffe14d; margin-top: 2px; }
-  #hud .fps { font-size: 11px; color: #1b1530; margin-top: 4px; font-weight: 700; }
-  #trick { position: fixed; top: 20%; left: 50%; transform: translateX(-50%); font-size: 42px; text-align: center;
-           color: #ffe14d; pointer-events: none; white-space: pre-line; opacity: 0; transition: opacity .25s; width: 92vw; }
-  #trick.show { opacity: 1; animation: punch .35s ease-out; }
+  #hud .score { font-size: 28px; color: #fff; } #hud .speed { font-size: 18px; color: var(--sun); }
+  #chain { width: 120px; height: 6px; background: rgba(27, 21, 48, .35); border-radius: 4px; margin-top: 4px; opacity: 0; transition: opacity .2s; overflow: hidden; }
+  #chainBar { height: 100%; background: var(--pink); transform-origin: left; }
+  #fps { font-size: 11px; color: var(--ink); font-weight: 800; margin-top: 4px; }
+  #zone { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 22px; color: var(--saffron); pointer-events: none; opacity: 0; white-space: nowrap; }
+  #zone.show { animation: zone 3.2s ease-out forwards; }
+  @keyframes zone { 0% { opacity: 0; transform: translate(-50%, -10px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+  #trick, #combo, #flash { position: fixed; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s; width: 92vw; }
+  #trick { top: 18%; font-size: 40px; color: var(--sun); } #trick small { display: block; font-size: 22px; color: #fff; }
+  #combo { top: 30%; font-size: 26px; color: #fff; } #combo b { display: block; font-size: 46px; color: var(--pink); font-weight: normal; } #combo small { font-size: 22px; color: var(--sun); }
+  #flash { top: 42%; font-size: 44px; color: #fff; } #flash.bad { color: #ff5a5a; } #flash.info { color: var(--sky); }
+  #trick.show, #combo.show, #flash.show { opacity: 1; animation: punch .35s ease-out; }
   @keyframes punch { 0% { transform: translateX(-50%) scale(1.6) rotate(-4deg); } 100% { transform: translateX(-50%) scale(1) rotate(0); } }
-  #title { position: fixed; top: 36%; left: 50%; transform: translateX(-50%); font-size: 60px; text-align: center; pointer-events: none;
-           color: #ff5fa2; transition: opacity 1s; white-space: nowrap; }
-  #title small { display: block; font-size: 24px; color: #ffffff; margin-top: 4px; }
-  @keyframes flicker { 0%, 18%, 22%, 62%, 64%, 100% { opacity: 1; } 20%, 63% { opacity: .55; } }
-  .pop { position: fixed; left: 0; top: 0; font-size: 32px; color: #fff200; pointer-events: none; white-space: nowrap; will-change: transform; }
-  #help { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top));
-          background: rgba(10, 4, 24, .8); padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.6;
-          max-width: 290px; border: 1px solid #ff2bd6; box-shadow: 0 0 14px rgba(255, 43, 214, .5), inset 0 0 14px rgba(0, 240, 255, .15); }
-  #help b { color: #00f0ff; }
-  #help h3 { margin: 0 0 4px; font-size: 16px; color: #ff2bd6; }
-  #help.hidden { display: none; }
-  #helpBtn, #resetBtn { position: fixed; top: calc(12px + env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 50%;
-          border: 1px solid #00f0ff; background: rgba(10, 4, 24, .6); color: #00f0ff; font-size: 18px; font-weight: 700; display: none;
-          box-shadow: 0 0 10px rgba(0, 240, 255, .6); }
-  #helpBtn { right: calc(12px + env(safe-area-inset-right)); }
-  #resetBtn { right: calc(60px + env(safe-area-inset-right)); }
-  #touch { position: fixed; left: 0; right: 0; bottom: 0; display: none; justify-content: space-between; align-items: flex-end;
-           padding: 0 calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
-           pointer-events: none; }
-  #stick { width: 130px; height: 130px; border-radius: 50%; background: rgba(0, 240, 255, .08); border: 2px solid rgba(0, 240, 255, .7);
-           box-shadow: 0 0 16px rgba(0, 240, 255, .45), inset 0 0 16px rgba(0, 240, 255, .25); position: relative; pointer-events: auto; touch-action: none; }
-  #knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255, 43, 214, .85); border: 2px solid #fff;
-          box-shadow: 0 0 16px #ff2bd6; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-  #btns { display: grid; grid-template-columns: repeat(3, 62px); gap: 10px; pointer-events: auto; }
-  #btns button { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #00f0ff; background: rgba(10, 4, 24, .5); color: #00f0ff;
-          font-family: "Orbitron", sans-serif; font-weight: 700; font-size: 10px; letter-spacing: .5px; touch-action: none; padding: 0;
-          box-shadow: 0 0 10px rgba(0, 240, 255, .5); }
-  #btns button.on { background: rgba(0, 240, 255, .85); color: #0a0418; }
-  #btns button.big { border-color: #ff2bd6; color: #ff2bd6; box-shadow: 0 0 12px rgba(255, 43, 214, .7); }
-  #btns button.big.on { background: rgba(255, 43, 214, .9); color: #fff; }
-  body.touch #touch { display: flex; }
-  body.touch #helpBtn, body.touch #resetBtn { display: block; }
-  body.touch #help { top: calc(60px + env(safe-area-inset-top)); }
-  #qBtn { pointer-events: auto; margin-left: 8px; font: 700 10px "Orbitron", sans-serif; color: #00f0ff; background: rgba(10, 4, 24, .6);
-          border: 1px solid #00f0ff; border-radius: 10px; padding: 3px 8px; cursor: pointer; box-shadow: 0 0 8px rgba(0, 240, 255, .5); }
-  #benchBtn, #benchClose { margin-top: 8px; font: 700 11px "Orbitron", sans-serif; color: #0a0418; background: #00f0ff; border: 0;
-          border-radius: 10px; padding: 6px 10px; cursor: pointer; box-shadow: 0 0 10px rgba(0, 240, 255, .7); }
-  #gpu { margin-top: 6px; font-size: 10px; color: #9a8cff; }
-  #bench { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(10, 4, 24, .9); border: 1px solid #00f0ff;
-           box-shadow: 0 0 18px rgba(0, 240, 255, .5); padding: 14px 18px; border-radius: 12px; font-size: 14px; line-height: 1.7; text-align: center; z-index: 5; max-width: 86vw; }
-  #bench b { color: #00f0ff; } #bench small { color: #b9b0ff; }
-  #hint { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); max-width: 86vw; background: rgba(40, 20, 0, .92);
-          border: 1px solid #fff200; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 13px; z-index: 6; }
-  #err { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 86vw; background: rgba(40, 0, 20, .92);
-         border: 1px solid #ff2bd6; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 14px; z-index: 10; }
+  #bubbles { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .bubble { position: absolute; left: 0; top: 0; background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 16px; padding: 4px 10px; font-weight: 800; font-size: 15px; white-space: nowrap; will-change: transform; }
+  .bubble::after { content: ''; position: absolute; left: 50%; bottom: -10px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--ink); }
+  .bubble.rude { background: #ffe1e1; color: #b0002a; } .bubble.hit { background: var(--sun); }
+  .bubble.rude::before { content: '💢'; position: absolute; right: -12px; top: -14px; font-size: 18px; }
+  .bubble.hit::before { content: '★'; position: absolute; left: -10px; top: -14px; font-size: 20px; color: #ff3d7f; -webkit-text-stroke: 1px var(--ink); }
+  /* anime impact frame: a white burst with ink rays for a split second */
+  #impact { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+            background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(27, 21, 48, .0) 0deg 7deg, rgba(27, 21, 48, .22) 7deg 9deg), radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 45%); }
+  #impact.go { animation: impact .22s ease-out; } #impact.big.go { animation: impact .4s ease-out; }
+  @keyframes impact { 0% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1); } }
+  #pauseBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%;
+              border: 3px solid var(--ink); background: #fff; color: var(--ink); font-size: 18px; font-weight: 800; box-shadow: 3px 3px 0 var(--ink); }
+  /* touch: a see-through stick that appears under the thumb, and four buttons */
+  #stick { position: fixed; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .45);
+           background: rgba(255, 255, 255, .08); pointer-events: none; opacity: 0; transition: opacity .12s; }
+  #stick.on { opacity: 1; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border-radius: 50%; background: rgba(255, 255, 255, .35); border: 2px solid rgba(255, 255, 255, .7); transform: translate(-50%, -50%); }
+  #btns { position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: none; grid-template-columns: 64px 64px; gap: 10px; }
+  #btns button { width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .8); background: rgba(27, 21, 48, .28); color: #fff;
+                 font-family: "Bangers", sans-serif; font-size: 14px; letter-spacing: 1px; touch-action: none; padding: 0; }
+  #btns button.on { background: rgba(255, 61, 127, .75); }
+  #btns button.big { width: 76px; height: 76px; font-size: 18px; border-color: var(--sun); }
+  body.touch #btns { display: grid; }
+  #hint, #err, #bench { position: fixed; left: 50%; transform: translateX(-50%); max-width: 86vw; padding: 10px 14px; border-radius: 12px; font-size: 14px; z-index: 30; border: 3px solid var(--ink); }
+  #hint { top: calc(64px + env(safe-area-inset-top)); background: #fff8e1; color: var(--ink); }
+  #err { bottom: 24px; background: #ffe1e1; color: #8a0020; }
+  #bench { top: 50%; transform: translate(-50%, -50%); background: #fff; color: var(--ink); text-align: center; line-height: 1.7; }
+  #bench button { margin-top: 8px; }
+  /* menus */
+  .screen { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, rgba(255, 153, 51, .55), rgba(255, 61, 127, .45) 50%, rgba(46, 196, 255, .5)); }
+  .screen[hidden] { display: none; }
+  .panel { background: #fffaf0; color: var(--ink); border: 4px solid var(--ink); border-radius: 22px; box-shadow: 6px 6px 0 var(--ink); width: min(980px, 94vw); max-height: 92vh; overflow: auto; padding: 16px 18px; box-sizing: border-box; }
+  .logo { font-size: 54px; color: var(--saffron); text-align: center; line-height: 1; margin: 2px 0 2px; }
+  .logo small { display: block; font-size: 22px; color: var(--pink); margin-top: 4px; }
+  h4 { margin: 12px 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: #6a4bd1; }
+  .row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
+  .card { flex: 0 0 auto; min-width: 112px; max-width: 150px; scroll-snap-align: start; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); padding: 8px; text-align: left; display: flex; flex-direction: column; gap: 2px; }
+  .card b { font-size: 15px; } .card small { font-size: 12px; line-height: 1.2; color: #5a5470; }
+  .card.on { background: var(--sun); box-shadow: 3px 3px 0 var(--ink); transform: translateY(-2px); }
+  .card .ico { font-size: 28px; line-height: 1.1; }
+  .face { width: 34px; height: 34px; border-radius: 50%; border: 4px solid; position: relative; overflow: hidden; }
+  .face i { position: absolute; left: 0; right: 0; top: 0; height: 12px; }
+  #sSpots .card, #pSpots .card { min-width: 130px; }
+  .go { display: block; margin: 14px auto 4px; font-family: "Bangers", sans-serif; font-size: 34px; letter-spacing: 2px; color: #fff; background: var(--pink); border: 4px solid var(--ink); border-radius: 18px; padding: 6px 48px; box-shadow: 4px 4px 0 var(--ink); }
+  .go:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .tabs button { border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font-weight: 800; font-size: 15px; padding: 6px 14px; }
+  .tabs button.on { background: var(--saffron); color: #fff; }
+  .menuBtns { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 10px 0; }
+  .menuBtns button, .small { border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font-weight: 800; font-size: 17px; padding: 8px 22px; min-width: 200px; }
+  .menuBtns button.primary { background: var(--pink); color: #fff; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 15px; }
+  .keys kbd { font-family: inherit; font-weight: 800; background: #fff; border: 2px solid var(--ink); border-radius: 7px; padding: 0 6px; white-space: nowrap; }
+  .note { font-size: 13px; color: #5a5470; margin-top: 8px; }
+  #gpu { font-size: 12px; color: #6a4bd1; margin-top: 6px; }
   @media (max-width: 600px), (max-height: 500px) {
-    #hud .score { font-size: 20px; } #hud .speed { font-size: 13px; }
-    #trick { font-size: 30px; top: 16%; } #title { font-size: 38px; } #title small { font-size: 15px; }
-    #stick { width: 112px; height: 112px; } #knob { width: 48px; height: 48px; }
-    #btns { grid-template-columns: repeat(3, 54px); gap: 8px; } #btns button { width: 54px; height: 54px; font-size: 9px; }
+    #hud .score { font-size: 21px; } #hud .speed { font-size: 14px; }
+    #trick { font-size: 30px; top: 14%; } #combo b { font-size: 32px; } #flash { font-size: 32px; }
+    .logo { font-size: 36px; } .logo small { font-size: 16px; } .card { min-width: 96px; padding: 6px; } .card small { display: none; }
+    .go { font-size: 26px; padding: 4px 36px; } .bubble { font-size: 13px; }
+    #btns { grid-template-columns: 58px 58px; gap: 8px; } #btns button { width: 58px; height: 58px; font-size: 13px; } #btns button.big { width: 66px; height: 66px; }
   }
 </style>
 <script>
   // Shows a readable message if the game can't start (no WebGL, a blocked download, a script error).
   window.__errs = [];
-  function __showErr(msg, keep) { var e = document.getElementById('err'); if (!e || window.__errLocked) return; e.hidden = false; e.textContent = 'The game could not start: ' + msg; if (keep) window.__errLocked = true; }
+  window.__showErr = function (msg, keep) { var e = document.getElementById('err'); if (!e || window.__errLocked) return; e.hidden = false; e.textContent = 'The game could not start: ' + msg; if (keep) window.__errLocked = true; };
   window.addEventListener('error', function (e) {
     var t = e.target, msg = e.message || (t && (t.src || t.href) ? 'could not load ' + (t.src || t.href) : 'unknown error');
-    window.__errs.push(msg); if (!window.__game) __showErr(msg);
+    window.__errs.push(msg); if (!window.__game) window.__showErr(msg);
   }, true);
-  window.addEventListener('unhandledrejection', function (e) { var m = String(e.reason); window.__errs.push(m); if (!window.__game) __showErr(m); });
-  setTimeout(function () { if (!window.__game) __showErr(window.__errs[0] || 'it did not load in time. Check that WebGL is on and cdn.jsdelivr.net can be reached.'); }, 9000);
+  window.addEventListener('unhandledrejection', function (e) { var m = String(e.reason); window.__errs.push(m); if (!window.__game) window.__showErr(m); });
+  setTimeout(function () { if (!window.__game) window.__showErr(window.__errs[0] || 'it did not load in time. Check that WebGL is on and cdn.jsdelivr.net can be reached.'); }, 15000);
 </script>
 </head>
 <body>
 <canvas id="fx"></canvas>
-<div id="hud"><div class="score neon">SCORE <span id="score">0</span></div><div class="speed neon"><span id="speed">0</span> KM/H</div><div class="fps"><span id="fps"></span><button id="qBtn" title="Quality (O)">AUTO</button></div></div>
+<div id="look"></div>
+<div id="bubbles"></div>
+<div id="impact"></div>
+<div id="hud"><div class="score comic">₹ <span id="score">0</span></div><div class="speed comic"><span id="speed">0</span> KM/H</div><div id="chain"><div id="chainBar"></div></div><div id="fps" hidden></div></div>
+<div id="zone" class="comic"></div>
 <div id="trick" class="comic"></div>
-<div id="title" class="comic">3D WORLD<small>BMX CITY · じてんしゃ</small></div>
-<div id="help">
-  <h3 class="neon">CONTROLS</h3>
-  <b>W / ↑</b> pedal &nbsp; <b>S / ↓</b> brake<br>
-  <b>A D / ← →</b> steer &nbsp; <b>Shift</b> boost<br>
-  <b>Space</b> jump, or hop off a rail<br>
-  <b>E</b> (hold) manual / wheelie<br>
-  In the air: <b>A D</b> spin, <b>W S</b> flip, <b>Q</b> tailwhip<br>
-  Land on a rail to grind<br>
-  <b>F</b> punch &nbsp; <b>G</b> kick<br>
-  Drag to look around, wheel to zoom<br>
-  <b>R</b> respawn &nbsp; <b>H</b> hide this panel<br>
-  <b>O</b> quality (Auto, High, Medium, Low)<br>
-  <button id="benchBtn">TEST SPEED (B)</button>
-  <div id="gpu"></div>
+<div id="combo" class="comic"></div>
+<div id="flash" class="comic"></div>
+<button id="pauseBtn" aria-label="Pause">II</button>
+<div id="stick"><div id="knob"></div></div>
+<div id="btns">
+  <button data-k="trick" id="bTrick">TRICK</button><button data-k="stunt" data-hold="1" id="bStunt">STUNT</button>
+  <button data-k="hit" id="bHit">HIT</button><button data-k="jump" class="big">JUMP</button>
+</div>
+
+<div id="start" class="screen">
+  <div class="panel">
+    <div class="logo comic">3D WORLD<small>DESI DHAMAAL · デシ・ダマール · Jugaad Zindabad</small></div>
+    <h4>Pick your hero</h4><div class="row" id="sChars"></div>
+    <h4>Pick your ride</h4><div class="row" id="sRides"></div>
+    <h4>Where to start</h4><div class="row" id="sSpots"></div>
+    <h4>Graphics</h4><div class="row" id="sQual"></div>
+    <button class="go" id="playBtn">CHALO!</button>
+  </div>
+</div>
+
+<div id="pause" class="screen" hidden>
+  <div class="panel">
+    <div class="logo comic" style="font-size:40px">PAUSED<small>Chai break</small></div>
+    <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="settings">Settings</button></div>
+    <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="menuBtn">Main menu</button></div></div>
+    <div class="tab" data-tab="controls" hidden>
+      <div id="ctrlKeys" class="keys">
+        <kbd>W / ↑</kbd><span>Go. In the air: front flip</span>
+        <kbd>S / ↓</kbd><span>Brake, reverse. In the air: back flip</span>
+        <kbd>A D / ← →</kbd><span>Steer. In the air: spin</span>
+        <kbd>Shift</kbd><span>Boost</span>
+        <kbd>Space</kbd><span>Jump, or hop off a rail</span>
+        <kbd>E</kbd><span>Hold for the ride's stunt: wheelie, stoppie (with S), two-wheel tilt, drift, JCB arm</span>
+        <kbd>Q</kbd><span>Trick. In the air: tailwhip, no-hander, superman, barrel roll or spin. On the ground: 180 turn</span>
+        <kbd>F</kbd><span>Hit and kick on two wheels, horn in autos and cars, dig with the JCB</span>
+        <kbd>Mouse</kbd><span>Drag to look, wheel to zoom</span>
+        <kbd>R</kbd><span>Respawn</span>
+        <kbd>Esc / P</kbd><span>Pause</span>
+        <kbd>O / B</kbd><span>Change graphics / speed test</span>
+      </div>
+      <div id="ctrlTouch" class="keys" hidden>
+        <kbd>Left thumb</kbd><span>Put it down anywhere on the left half. Push up to go, down to brake, sideways to steer. All the way up boosts. In the air it spins and flips.</span>
+        <kbd>Right side</kbd><span>Drag to look around</span>
+        <kbd>JUMP</kbd><span>Jump, or hop off a rail</span>
+        <kbd>Stunt</kbd><span>Hold: wheelie, tilt, drift or JCB arm (the label changes with the ride)</span>
+        <kbd>Trick</kbd><span>In the air: whip, no hand, superman, roll or spin. On the ground: 180</span>
+        <kbd>Hit</kbd><span>Hit, horn or dig</span>
+      </div>
+      <div class="note">Chain tricks within 2.5 seconds to build a multiplier. Some mixes have names: try a flip with a spin, or a roll with a flip in the riksha.</div>
+    </div>
+    <div class="tab" data-tab="ride" hidden>
+      <h4>Hero</h4><div class="row" id="pChars"></div>
+      <h4>Ride</h4><div class="row" id="pRides"></div>
+      <h4>Go to</h4><div class="row" id="pSpots"></div>
+    </div>
+    <div class="tab" data-tab="settings" hidden>
+      <h4>Graphics <span id="qLabel" style="color:#ff3d7f"></span></h4><div class="row" id="pQual"></div>
+      <label style="display:block;margin:8px 0;font-weight:800"><input type="checkbox" id="fpsToggle"> Show FPS</label>
+      <button class="small" id="benchBtn">Test speed</button>
+      <div id="gpu"></div>
+    </div>
+  </div>
 </div>
 <div id="bench" hidden></div>
 <div id="hint" hidden></div>
-<button id="helpBtn" aria-label="Help">?</button>
-<button id="resetBtn" aria-label="Respawn">⟲</button>
-<div id="touch">
-  <div id="stick"><div id="knob"></div></div>
-  <div id="btns">
-    <button data-k="trick">WHIP</button><button data-k="manual" data-hold="1">MANUAL</button><button data-k="boost" data-hold="1">BOOST</button>
-    <button data-k="kick">KICK</button><button data-k="punch">PUNCH</button><button data-k="jump" class="big">JUMP</button>
-  </div>
-</div>
 <div id="err" hidden></div>
 
 <script type="importmap">
@@ -129,1347 +190,6 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
-<script type="module">
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
-
-// ------------------------------------------------------------------
-// Setup and adaptive quality
-// ------------------------------------------------------------------
-const isTouch = window.matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !window.matchMedia('(pointer: fine)').matches);
-if (isTouch) document.body.classList.add('touch');
-const LOW = isTouch;
-const DEV_DPR = window.devicePixelRatio || 1;
-const POST = !window.__TEST_NO_POST;
-// Quality presets. AUTO starts at MEDIUM on computers (HIGH on phones) and moves one step at a time.
-const PRESETS = {
-  high:   { label: 'HIGH', dpr: Math.min(DEV_DPR, LOW ? 1.5 : 2), msaa: LOW ? 0 : 4, bloom: true, fxaa: LOW, post: true, rain: 1, far: 420, lines: true, light: 35 },
-  medium: { label: 'MED', dpr: Math.min(DEV_DPR, 1.25), msaa: 0, bloom: false, fxaa: true, post: true, rain: 0.6, far: 320, lines: true, light: 35 },
-  low:    { label: 'LOW', dpr: Math.min(DEV_DPR, 1), msaa: 0, bloom: false, fxaa: true, post: true, rain: 0.3, far: 240, lines: false, light: 0 },
-  lowest: { label: 'MIN', dpr: Math.min(DEV_DPR, 0.75), msaa: 0, bloom: false, fxaa: false, post: false, rain: 0, far: 200, lines: false, light: 0 },
-};
-const ORDER = ['high', 'medium', 'low', 'lowest'];
-const SAVED = (() => { try { return window.localStorage.getItem('bmx-quality') || 'auto'; } catch (e) { return 'auto'; } })();
-let mode = ['auto', 'high', 'medium', 'low'].includes(SAVED) ? SAVED : 'auto';
-let cur = mode === 'auto' ? (LOW ? 'high' : 'medium') : mode;
-let ready = false;
-
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ antialias: !POST, powerPreference: 'high-performance' });
-} catch (e) {
-  __showErr('this browser has WebGL turned off or unavailable, so the 3D view can\'t run here.', true);
-  throw e;
-}
-document.body.prepend(renderer.domElement);
-let gpuName = '';
-try {
-  const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
-  gpuName = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-} catch (e) { /* not available */ }
-const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpuName);
-if (SOFTWARE && mode === 'auto') cur = 'lowest';
-
-const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xcfe8ff, 90, 420);
-scene.background = new THREE.Color(0x9fd8ff);
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1600);
-
-let composer = null, bloomPass = null, fxaaPass = null;
-if (POST) {
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PRESETS[cur].msaa });
-  composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
-  bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.4, 0.93);
-  composer.addPass(bloomPass);
-  composer.addPass(new OutputPass());
-  fxaaPass = new ShaderPass(FXAAShader);   // smooths jagged edges when multisampling is off
-  composer.addPass(fxaaPass);
-}
-function applyQuality(name) {
-  cur = name; const q = PRESETS[name];
-  renderer.setPixelRatio(q.dpr);
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  if (composer) {
-    for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); }
-    composer.setPixelRatio(q.dpr);
-    composer.setSize(window.innerWidth, window.innerHeight);
-    bloomPass.enabled = q.bloom; fxaaPass.enabled = q.fxaa;
-    fxaaPass.material.uniforms.resolution.value.set(1 / (window.innerWidth * q.dpr), 1 / (window.innerHeight * q.dpr));
-  }
-  scene.fog.far = q.far;
-  if (ready) onQualityChange(q);
-}
-applyQuality(cur);
-
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0), ZAX = V(0, 0, 1);
-const rand = (a, b) => a + Math.random() * (b - a);
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
-const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-
-// ------------------------------------------------------------------
-// Anime look: cel shading, ink outlines, bright colors
-// ------------------------------------------------------------------
-const gradientMap = (() => {
-  const d = new Uint8Array([150, 150, 150, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
-  const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
-  t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
-  return t;
-})();
-const matCache = new Map();
-function toon(color, emissive = 0, ei = 1) {
-  const key = `t${color}-${emissive}-${ei}`;
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshToonMaterial({ color, gradientMap, emissive, emissiveIntensity: ei }));
-  return matCache.get(key);
-}
-function glow(color) {
-  const key = `g${color}`;
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-  return matCache.get(key);
-}
-const lineCache = new Map();
-function lineMat(color) {
-  if (!lineCache.has(color)) lineCache.set(color, new THREE.LineBasicMaterial({ color, toneMapped: false }));
-  return lineCache.get(color);
-}
-const INK = 0x1b1530;
-function makeOutline(width) {
-  const m = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${width.toFixed(3)};`); };
-  m.customProgramCacheKey = () => 'ink' + width;
-  return m;
-}
-const outlineThin = makeOutline(0.022);
-const outlineMid = makeOutline(0.06);
-
-function mesh(geo, mat, opts = {}) {
-  const { outline = outlineThin } = opts;
-  const m = new THREE.Mesh(geo, typeof mat === 'number' ? toon(mat) : mat);
-  if (outline) m.add(new THREE.Mesh(geo, outline));
-  return m;
-}
-function limb(a, b, r, mat, outline = outlineThin) {
-  const dir = b.clone().sub(a); const len = dir.length();
-  const m = mesh(new THREE.CylinderGeometry(r, r, len, 10), mat, { outline });
-  m.position.copy(a).add(b).multiplyScalar(0.5);
-  m.quaternion.setFromUnitVectors(UP, dir.normalize());
-  return m;
-}
-
-// ---- geometry baking: merges static parts into a few draw calls ----
-function prepGeo(geo, matrix, isLine) {
-  let g = geo.clone();
-  if (g.index) g = g.toNonIndexed();
-  g.applyMatrix4(matrix);
-  const keep = isLine ? ['position'] : ['position', 'normal', 'uv'];
-  for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
-  if (!isLine && !g.attributes.normal) g.computeVertexNormals();
-  if (!isLine && !g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-  g.morphAttributes = {};
-  return g;
-}
-function addToBucket(buckets, obj, matrix) {
-  const isLine = !!obj.isLineSegments;
-  const key = obj.material.uuid + (isLine ? 'L' : 'M');
-  if (!buckets.has(key)) buckets.set(key, { mat: obj.material, isLine, geos: [] });
-  buckets.get(key).geos.push(prepGeo(obj.geometry, matrix, isLine));
-}
-function buildBuckets(buckets, target) {
-  for (const b of buckets.values()) {
-    const merged = mergeGeometries(b.geos, false);
-    const o = b.isLine ? new THREE.LineSegments(merged, b.mat) : new THREE.Mesh(merged, b.mat);
-    target.add(o);
-  }
-}
-function bakeWorld(root, target) {
-  root.updateMatrixWorld(true);
-  const buckets = new Map();
-  root.traverse((o) => { if ((o.isMesh && !o.isInstancedMesh) || o.isLineSegments) addToBucket(buckets, o, o.matrixWorld); });
-  buildBuckets(buckets, target);
-}
-function bakeChildren(group) {
-  const buckets = new Map(), gone = [];
-  for (const c of group.children) {
-    if (!c.isMesh) continue;
-    c.updateMatrix(); addToBucket(buckets, c, c.matrix);
-    for (const cc of c.children) if (cc.isMesh) { cc.updateMatrix(); addToBucket(buckets, cc, c.matrix.clone().multiply(cc.matrix)); }
-    gone.push(c);
-  }
-  gone.forEach((c) => group.remove(c));
-  buildBuckets(buckets, group);
-}
-
-// ---- sky: bright gradient and the sun ----
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color(0x1a63ff) }, mid: { value: new THREE.Color(0x6fbcff) }, bottom: { value: new THREE.Color(0xfff2e2) } },
-  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP;
-    void main(){ float h = vP.y; vec3 c = h > 0.1 ? mix(mid, top, smoothstep(0.1, 0.6, h)) : mix(bottom, mid, smoothstep(-0.05, 0.1, h));
-    gl_FragColor = vec4(c, 1.0);
-    #include <colorspace_fragment>
-    }`,
-}));
-sky.frustumCulled = false; sky.renderOrder = -2;
-scene.add(sky);
-const skyBits = new THREE.Group(); scene.add(skyBits);
-{
-  const n = 900, pos = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, y = rand(0.12, 1), r = Math.sqrt(1 - y * y);
-    pos.set([Math.cos(a) * r * 1300, y * 1300, Math.sin(a) * r * 1300], i * 3);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(42, 40), new THREE.MeshBasicMaterial({ color: 0xfffbe8, fog: false, toneMapped: false }));
-  sunDisc.position.set(420, 640, -820); sunDisc.lookAt(0, 0, 0); skyBits.add(sunDisc);
-  const halo = new THREE.Mesh(new THREE.RingGeometry(46, 70, 48), new THREE.MeshBasicMaterial({ color: 0xfff6c8, fog: false, toneMapped: false, transparent: true, opacity: 0.35 }));
-  halo.position.copy(sunDisc.position); halo.lookAt(0, 0, 0); skyBits.add(halo);
-}
-// big puffy anime clouds: one instanced mesh, one draw call
-{
-  const puffs = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-  for (let i = 0; i < 18; i++) {
-    const a = rand(0, Math.PI * 2), r = rand(420, 1000), cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = rand(140, 300), n = 5 + Math.floor(Math.random() * 5);
-    for (let j = 0; j < n; j++) { const s2 = rand(14, 30); puffs.push(m4.clone().compose(sc.set(cx + j * 18 - n * 9 + rand(-6, 6), cy + rand(-4, 10) + (j % 2) * 6, cz + rand(-10, 10)), q, new THREE.Vector3(s2, s2 * 0.75, s2))); }
-  }
-  const cloudMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, emissive: 0x8fb8e8, emissiveIntensity: 0.35, fog: false });
-  const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), cloudMat, puffs.length);
-  puffs.forEach((m, i) => clouds.setMatrixAt(i, m)); clouds.frustumCulled = false;
-  scene.add(clouds);
-}
-
-// ---- lights ----
-scene.add(new THREE.HemisphereLight(0xffffff, 0xa8b8d8, 1.35));
-const sunLight = new THREE.DirectionalLight(0xfff2dd, 2.1); sunLight.position.set(80, 140, -60); scene.add(sunLight);
-const rimLight = new THREE.DirectionalLight(0x9fd0ff, 0.6); rimLight.position.set(-80, 40, 90); scene.add(rimLight);
-
-// ------------------------------------------------------------------
-// City layout
-// ------------------------------------------------------------------
-const P = 50, B = 36, N = 3, HALF_IN = 15;
-const LIM = N * P + 30;
-const solids = [], boxes = [], ramps = [], rails = [], trees = [], poles = [], loops = [];
-const city = new THREE.Group();
-
-city.add(new THREE.Mesh(new THREE.PlaneGeometry(LIM * 2 + 120, LIM * 2 + 120).rotateX(-Math.PI / 2), toon(0x5d6480)));
-function streetDist(v) { const m = (((v + P / 2) % P) + P) % P; return Math.min(m, P - m); }
-const STREETS = []; for (let k = -N - 1; k <= N; k++) STREETS.push((k + 0.5) * P);
-{
-  const m4 = new THREE.Matrix4(), dashes = [], zebra = [];
-  for (const s of STREETS) for (let t = -LIM; t <= LIM; t += 6) {
-    if (streetDist(t) < 8) continue;
-    dashes.push(m4.clone().makeTranslation(s, 0.02, t));
-    dashes.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(t, 0.02, s));
-  }
-  for (const sx of STREETS) for (const sz of STREETS) for (let i = -3; i <= 3; i++) {
-    zebra.push(m4.clone().makeTranslation(sx + i * 1.7, 0.021, sz - 8.6));
-    zebra.push(m4.clone().makeTranslation(sx + i * 1.7, 0.021, sz + 8.6));
-    zebra.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(sx - 8.6, 0.021, sz + i * 1.7));
-    zebra.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(sx + 8.6, 0.021, sz + i * 1.7));
-  }
-  const d = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.22, 3).rotateX(-Math.PI / 2), glow(0xfff3c4), dashes.length);
-  dashes.forEach((m, i) => d.setMatrixAt(i, m));
-  const z = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 3).rotateX(-Math.PI / 2), toon(0xffffff), zebra.length);
-  zebra.forEach((m, i) => z.setMatrixAt(i, m));
-  scene.add(d, z);
-}
-
-// ---- facades: pastel walls, sky-blue glass ----
-const WALLS = [0xff8a80, 0x7fdbca, 0xb39ddb, 0x81d4fa, 0xffe082, 0xfff3e0, 0xf8bbd0, 0xa5d6a7];
-const FACADES = WALLS.map((wall) => {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-  x.fillStyle = hex(wall); x.fillRect(0, 0, 256, 256);
-  x.fillStyle = 'rgba(27,21,48,0.16)'; for (let r = 0; r < 8; r++) x.fillRect(0, r * 32 + 29, 256, 3);
-  for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) {
-    const warm = Math.random() < 0.12;
-    x.fillStyle = '#1b1530'; x.fillRect(q * 32 + 5, r * 32 + 4, 22, 22);
-    const g = x.createLinearGradient(0, r * 32 + 6, 0, r * 32 + 24);
-    if (warm) { g.addColorStop(0, '#fff7c2'); g.addColorStop(1, '#ffc977'); } else { g.addColorStop(0, '#e3f6ff'); g.addColorStop(1, '#5fb0ff'); }
-    x.fillStyle = g; x.fillRect(q * 32 + 7, r * 32 + 6, 18, 18);
-    x.fillStyle = 'rgba(255,255,255,0.85)';
-    x.beginPath(); x.moveTo(q * 32 + 9, r * 32 + 20); x.lineTo(q * 32 + 17, r * 32 + 8); x.lineTo(q * 32 + 20, r * 32 + 8); x.lineTo(q * 32 + 12, r * 32 + 20); x.fill();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  return new THREE.MeshToonMaterial({ map: t, gradientMap });
-});
-const roofMat = toon(0x8a8fb0);
-const TEX_M = 25.6;
-function boxGeo(w, h, d) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  const uv = g.attributes.uv;
-  for (let f = 0; f < 6; f++) {
-    const [su, sv] = f < 2 ? [d, h] : f < 4 ? [w, d] : [w, h];
-    for (let i = 0; i < 4; i++) { const k = f * 4 + i; uv.setXY(k, uv.getX(k) * su / TEX_M, uv.getY(k) * sv / TEX_M); }
-  }
-  return g;
-}
-const DIM_EDGE = INK;
-function addTier(cx, cz, w, h, d, y0, fac, edge) {
-  const geo = boxGeo(w, h, d);
-  const m = new THREE.Mesh(geo, fac); m.position.set(cx, y0 + h / 2, cz); city.add(m);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.4, d + 0.3), roofMat); cap.position.set(cx, y0 + h + 0.2, cz); city.add(cap);
-  const lines = new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(edge)); lines.position.copy(m.position); city.add(lines);
-}
-function waterTower(x, y, z) {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.6, 12), 0x9c6b4a, { outline: outlineMid }).translateY(2.9));
-  g.add(mesh(new THREE.ConeGeometry(1.7, 1.2, 12), 0x6b4a36, { outline: outlineMid }).translateY(4.8));
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.05, 4, 24).rotateX(Math.PI / 2), toon(0x5a4a3a)).translateY(2.2));
-  for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.6, 6), toon(0x3b3550)).translateX(a).translateZ(b).translateY(0.8));
-  g.position.set(x, y, z); city.add(g);
-}
-
-// ---- shop signs (generic words, original designs) ----
-const signMats = [];
-const SIGN_WIDE = ['RAMEN', 'ARCADE', 'HOTEL', 'CAFE', 'MANGA', 'BAKERY', 'DANCE', 'BMX', '24/7', 'SUSHI', 'KARAOKE', 'GARAGE'];
-const SIGN_TALL = ['ラーメン', 'カフェ', 'ホテル', 'まんが', 'ゲーム', 'すし', 'ダンス', 'パン'];
-const SIGN_BG = ['#ff4f6d', '#2ec4ff', '#ffb627', '#7ed957', '#9b5de5', '#ff7a3d', '#f15bb5', '#00bbf9'];
-const signCanvases = [];
-function drawSign(entry) {
-  const { c, text, wide, col } = entry; const x = c.getContext('2d');
-  x.clearRect(0, 0, c.width, c.height);
-  x.fillStyle = col; x.fillRect(0, 0, c.width, c.height);
-  x.strokeStyle = '#ffffff'; x.lineWidth = 10; x.strokeRect(10, 10, c.width - 20, c.height - 20);
-  x.strokeStyle = '#1b1530'; x.lineWidth = 6; x.strokeRect(3, 3, c.width - 6, c.height - 6);
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  const draw = (t, px, py) => { x.lineWidth = 10; x.strokeStyle = '#1b1530'; x.strokeText(t, px, py); x.fillStyle = '#ffffff'; x.fillText(t, px, py); };
-  if (wide) { x.font = `900 ${text.length > 6 ? 62 : 80}px "Bangers", "Arial Black", sans-serif`; draw(text, c.width / 2, c.height / 2 + 4); }
-  else {
-    x.font = '900 76px "Noto Sans JP", sans-serif';
-    const chars = [...text]; const step = (c.height - 60) / chars.length;
-    chars.forEach((ch, i) => draw(ch, c.width / 2, 30 + step * (i + 0.5)));
-  }
-  if (entry.tex) entry.tex.needsUpdate = true;
-}
-for (const [list, wide] of [[SIGN_WIDE, true], [SIGN_TALL, false]]) for (const text of list) {
-  const c = document.createElement('canvas'); c.width = wide ? 512 : 128; c.height = wide ? 128 : 512;
-  const entry = { c, text, wide, col: pick(SIGN_BG) };
-  drawSign(entry);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; entry.tex = tex;
-  const m = new THREE.MeshToonMaterial({ map: tex, gradientMap, side: THREE.DoubleSide }); m.userData.wide = wide;
-  signMats.push(m); signCanvases.push(entry);
-}
-if (document.fonts && document.fonts.load) {
-  Promise.all([document.fonts.load('80px "Bangers"'), document.fonts.load('900 76px "Noto Sans JP"', 'ラーメンカフェホテルまんがゲームすしダンスパン')])
-    .then(() => signCanvases.forEach(drawSign)).catch(() => {});
-}
-function addSign(x, y, z, rotY, wide) {
-  const mats = signMats.filter((m) => m.userData.wide === wide);
-  const s = new THREE.Mesh(wide ? new THREE.PlaneGeometry(6, 1.5) : new THREE.PlaneGeometry(1.5, 6), pick(mats));
-  s.position.set(x, y, z); s.rotation.y = rotY; city.add(s);
-  const back = new THREE.Mesh(wide ? new THREE.BoxGeometry(6.2, 1.7, 0.15) : new THREE.BoxGeometry(1.7, 6.2, 0.15), toon(0x3b3550));
-  back.position.copy(s.position); back.rotation.y = rotY; back.translateZ(-0.1); city.add(back);
-}
-
-function building(minX, maxX, minZ, maxZ) {
-  const w = maxX - minX - 0.8, d = maxZ - minZ - 0.8, cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
-  const central = 1 - Math.min(1, Math.hypot(cx, cz) / 190);
-  const h = 16 + Math.pow(Math.random(), 1.4) * 60 + central * 35;
-  const fac = pick(FACADES);
-  const edge = INK;
-  addTier(cx, cz, w, h, d, 0, fac, edge);
-  if (h > 42 && Math.random() < 0.85) {
-    const h2 = h * rand(0.25, 0.4);
-    addTier(cx, cz, w * 0.72, h2, d * 0.72, h, Math.random() < 0.5 ? fac : pick(FACADES), edge);
-    if (h > 65) {
-      const h3 = h * 0.16;
-      addTier(cx, cz, w * 0.42, h3, d * 0.42, h + h2, fac, edge);
-      const top = h + h2 + h3;
-      city.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.35, 12, 6), toon(0xe8eeff)).translateX(cx).translateY(top + 6).translateZ(cz));
-      city.add(new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), toon(0xff5f5f)).translateX(cx).translateY(top + 12.2).translateZ(cz));
-    }
-  } else if (Math.random() < 0.5) {
-    waterTower(cx + rand(-w / 4, w / 4), h + 0.4, cz + rand(-d / 4, d / 4));
-  } else {
-    // rooftop hologram billboard
-    const size = Math.min(w, 14), rot = Math.floor(Math.random() * 4) * Math.PI / 2;
-    const bb = new THREE.Mesh(new THREE.PlaneGeometry(size, size / 4), pick(signMats.filter((m) => m.userData.wide)));
-    bb.position.set(cx, h + 2.2 + size / 8, cz); bb.rotation.y = rot; city.add(bb);
-    for (const sx of [-0.4, 0.4]) city.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 5), toon(0x3b3550)).translateX(cx + sx * size * Math.cos(rot)).translateY(h + 1.3).translateZ(cz - sx * size * Math.sin(rot)));
-  }
-  return h;
-}
-
-// ---- skate features ----
-const RAMP_EDGE = [0xff9f1c, 0x2ec4b6, 0xff5fa2];
-function addRamp(minX, maxX, minZ, maxZ, axis, dir, h, edge = pick(RAMP_EDGE)) {
-  const L = axis === 'x' ? maxX - minX : maxZ - minZ;
-  const W = axis === 'x' ? maxZ - minZ : maxX - minX;
-  const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(L, 0); shape.lineTo(L, h); shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: W, bevelEnabled: false });
-  const m = new THREE.Mesh(geo, toon(edge));
-  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(INK)));
-  if (axis === 'x' && dir > 0) m.position.set(minX, 0, minZ);
-  else if (axis === 'x') { m.rotation.y = Math.PI; m.position.set(maxX, 0, maxZ); }
-  else if (dir > 0) { m.rotation.y = -Math.PI / 2; m.position.set(maxX, 0, minZ); }
-  else { m.rotation.y = Math.PI / 2; m.position.set(minX, 0, maxZ); }
-  city.add(m);
-  ramps.push({ minX, maxX, minZ, maxZ, axis, dir, h });
-}
-function rampH(r, x, z) {
-  let t = r.axis === 'x' ? (x - r.minX) / (r.maxX - r.minX) : (z - r.minZ) / (r.maxZ - r.minZ);
-  if (r.dir < 0) t = 1 - t;
-  return r.h * t;
-}
-function addBox(minX, maxX, minZ, maxZ, top, edge = 0x9b5de5) {
-  const geo = new THREE.BoxGeometry(maxX - minX, top, maxZ - minZ);
-  const m = new THREE.Mesh(geo, toon(edge));
-  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(INK)));
-  m.position.set((minX + maxX) / 2, top / 2, (minZ + maxZ) / 2); city.add(m);
-  boxes.push({ minX, maxX, minZ, maxZ, top });
-}
-function addRail(ax, az, bx, bz, top) {
-  const a = V(ax, top, az), b = V(bx, top, bz);
-  city.add(limb(a, b, 0.06, toon(0xe8eeff), outlineMid));
-  const len = a.distanceTo(b);
-  const posts = Math.max(2, Math.round(len / 2.5) + 1);
-  for (let i = 0; i < posts; i++) {
-    const t = i / (posts - 1), p = V(ax + (bx - ax) * t, 0, az + (bz - az) * t);
-    city.add(limb(p, p.clone().setY(top), 0.05, toon(0x3b3550), false));
-  }
-  rails.push({ ax, az, top, len, dx: (bx - ax) / len, dz: (bz - az) / len });
-}
-
-// ---- street lights ----
-function streetLight(x, z, nx, nz) {
-  city.add(mesh(new THREE.CylinderGeometry(0.08, 0.12, 6, 6), 0x4a5070).translateX(x).translateY(3).translateZ(z));
-  city.add(limb(V(x, 5.9, z), V(x + nx * 1.6, 5.9, z + nz * 1.6), 0.05, toon(0x4a5070)));
-  const head = mesh(new THREE.BoxGeometry(0.9, 0.16, 0.5), 0xfffbe6); head.position.set(x + nx * 1.8, 5.85, z + nz * 1.8); city.add(head);
-  poles.push({ x, z });
-}
-
-// ---- blocks ----
-{
-  const swGeo = new THREE.BoxGeometry(B, 0.06, B);
-  for (let bi = -N; bi <= N; bi++) for (let bj = -N; bj <= N; bj++) {
-    const cx = bi * P, cz = bj * P;
-    const sw = new THREE.Mesh(swGeo, toon(0xeadfd2)); sw.position.set(cx, 0.03, cz); city.add(sw);
-    const curb = 0xffffff;
-    for (const [ox, oz, w, d] of [[0, -B / 2, B, 0.12], [0, B / 2, B, 0.12], [-B / 2, 0, 0.12, B], [B / 2, 0, 0.12, B]]) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), toon(curb)); s.position.set(cx + ox, 0.06, cz + oz); city.add(s);
-    }
-    loops.push({ cx, cz, o: 16.4, w: Math.abs(bi) <= 1 && Math.abs(bj) <= 1 ? 3 : 1 });
-    for (const [sx, sz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      for (const t of [-11, 11]) {
-        if (Math.abs(bi + bj + sx + sz + (t > 0 ? 1 : 0)) % 2 !== 0) continue;
-        const px = sx ? cx + sx * 17.6 : cx + t, pz = sz ? cz + sz * 17.6 : cz + t;
-        streetLight(px, pz, sx, sz);
-      }
-    }
-    if (bi === 0 && bj === 0) continue;   // the plaza
-    for (const t of [-6, 6]) for (const [tx, tz] of [[t, -17.3], [t, 17.3], [-17.3, t], [17.3, t]]) trees.push({ x: cx + tx, z: cz + tz });
-    solids.push({ minX: cx - HALF_IN, maxX: cx + HALF_IN, minZ: cz - HALF_IN, maxZ: cz + HALF_IN });
-    const r = Math.random(), lo = -HALF_IN, hi = HALF_IN, hs = [];
-    if (r < 0.25) hs.push(building(cx + lo, cx + hi, cz + lo, cz + hi));
-    else if (r < 0.6) {
-      const s = rand(-5, 5);
-      if (Math.random() < 0.5) hs.push(building(cx + lo, cx + s, cz + lo, cz + hi), building(cx + s, cx + hi, cz + lo, cz + hi));
-      else hs.push(building(cx + lo, cx + hi, cz + lo, cz + s), building(cx + lo, cx + hi, cz + s, cz + hi));
-    } else {
-      const sx2 = rand(-4, 4), sz2 = rand(-4, 4);
-      hs.push(building(cx + lo, cx + sx2, cz + lo, cz + sz2), building(cx + sx2, cx + hi, cz + lo, cz + sz2),
-        building(cx + lo, cx + sx2, cz + sz2, cz + hi), building(cx + sx2, cx + hi, cz + sz2, cz + hi));
-    }
-    const minH = Math.min(...hs), F = HALF_IN - 0.4 + 0.12;
-    for (const [nx, nz, rot] of [[0, -1, Math.PI], [0, 1, 0], [1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2]]) {
-      const count = Math.random() < 0.7 ? 2 : 1;
-      for (let k = 0; k < count; k++) {
-        const along = (k === 0 ? -1 : 1) * rand(2, 10), wide = Math.random() < 0.5;
-        const y = rand(4.5, Math.max(5, Math.min(minH - 4, 22)));
-        addSign(cx + (nx ? nx * F : along), y, cz + (nz ? nz * F : along), rot, wide);
-      }
-    }
-  }
-  // stunt plaza
-  addRamp(-2.5, 2.5, 7, 11, 'z', -1, 1.6, 0xff5fa2);      // entry kicker, launches north
-  addRamp(-5, 5, -15, -12, 'z', -1, 1.3, 0x2ec4b6);       // north kicker, out over the street
-  addBox(-12, -8, -4, 4, 1.2);                            // funbox deck
-  addRamp(-8, -4, -4, 4, 'x', -1, 1.2, 0xff9f1c);
-  addRamp(-15, -12, -4, 4, 'x', 1, 1.2, 0xff9f1c);
-  addBox(8, 13, -2, 2, 0.6, 0x5bc0eb);                    // ledge
-  addRamp(6, 10, 5, 9, 'z', 1, 1.4, 0x7ed957);
-  addBox(-13, -8, 8, 13, 0.45, 0xfde74c);                 // manual pad
-  addRail(10.5, -12, 10.5, -5, 0.85);
-  addRail(4, 12.5, 13, 12.5, 0.85);
-  // street features
-  addRail(-10, -26, 10, -26, 0.75);
-  addRamp(22, 28, -60, -55, 'z', -1, 1.6, 0xffd166);
-  addRamp(-60, -55, 22, 28, 'x', -1, 1.6, 0xffd166);
-  addRamp(36, 41, 21, 29, 'x', 1, 2.6, 0xff5fa2);         // big launcher along the south street
-  addRail(-25, -60, -25, -40, 0.8);
-}
-bakeWorld(city, scene);
-
-// plaza floor with a glowing grid (kept separate so its texture can repeat)
-{
-  const gc = document.createElement('canvas'); gc.width = gc.height = 128; const gx = gc.getContext('2d');
-  gx.fillStyle = '#f6eee4'; gx.fillRect(0, 0, 128, 128); gx.strokeStyle = '#c6d4ff'; gx.lineWidth = 3; gx.strokeRect(0, 0, 128, 128);
-  const gt = new THREE.CanvasTexture(gc); gt.colorSpace = THREE.SRGBColorSpace; gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(9, 9); gt.anisotropy = 4;
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(B - 0.4, 0.08, B - 0.4), new THREE.MeshToonMaterial({ map: gt, gradientMap }));
-  floor.position.y = 0.04; scene.add(floor);
-}
-
-// cherry blossom and green trees, instanced
-{
-  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.18, 2.2, 6).translate(0, 1.1, 0);
-  const crownGeo = new THREE.IcosahedronGeometry(1.3, 1).translate(0, 3.1, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, toon(0x8d5a3b), trees.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap }), trees.length);
-  const ink = new THREE.InstancedMesh(crownGeo, outlineMid, trees.length);
-  const m4 = new THREE.Matrix4(), col = new THREE.Color();
-  trees.forEach((t, i) => {
-    m4.makeRotationY(Math.random() * 6).setPosition(t.x, 0, t.z);
-    trunks.setMatrixAt(i, m4); crowns.setMatrixAt(i, m4); ink.setMatrixAt(i, m4);
-    crowns.setColorAt(i, col.setHex(Math.random() < 0.6 ? 0xffb7d0 : 0x7ed957));
-  });
-  scene.add(trunks, crowns, ink);
-}
-
-// drifting sakura petals around the camera
-const RAIN_N = LOW ? 260 : 520;
-const rainPos = new Float32Array(RAIN_N * 3);
-const petalTex = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d');
-  x.fillStyle = '#ffc4dc'; x.beginPath(); x.ellipse(16, 16, 13, 8, 0.6, 0, Math.PI * 2); x.fill();
-  x.fillStyle = '#ff8fbf'; x.beginPath(); x.ellipse(13, 18, 5, 3, 0.6, 0, Math.PI * 2); x.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
-const rain = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: petalTex, size: 0.32, transparent: true, alphaTest: 0.4, depthWrite: false }));
-rain.geometry.setAttribute('position', new THREE.BufferAttribute(rainPos, 3).setUsage(THREE.DynamicDrawUsage));
-rain.frustumCulled = false; scene.add(rain);
-const rainSeed = []; for (let i = 0; i < RAIN_N; i++) rainSeed.push({ p: V(rand(-28, 28), rand(0, 18), rand(-28, 28)), ph: rand(0, 6), sp: rand(0.8, 1.6) });
-
-// ------------------------------------------------------------------
-// Collision helpers
-// ------------------------------------------------------------------
-const STEP = 0.25, CLIMB = 0.35, BR = 0.45, G = 18;
-function heightAt(x, z, y) {
-  let h = 0;
-  for (const b of boxes) if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && b.top <= y + STEP) h = Math.max(h, b.top);
-  for (const r of ramps) if (x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) { const rh = rampH(r, x, z); if (rh <= y + CLIMB) h = Math.max(h, rh); }
-  return h;
-}
-function blockedSolid(x, z, pad) {
-  if (Math.abs(x) > LIM || Math.abs(z) > LIM) return true;
-  for (const s of solids) if (x > s.minX - pad && x < s.maxX + pad && z > s.minZ - pad && z < s.maxZ + pad) return true;
-  return false;
-}
-function blocked(x, z, y) {
-  if (blockedSolid(x, z, BR)) return true;
-  for (const b of boxes) if (b.top > y + STEP && x > b.minX - 0.2 && x < b.maxX + 0.2 && z > b.minZ - 0.2 && z < b.maxZ + 0.2) return true;
-  for (const r of ramps) if (x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ && rampH(r, x, z) > y + CLIMB) return true;
-  if (y < 3) for (const t of trees) { const dx = x - t.x, dz = z - t.z; if (dx * dx + dz * dz < 0.36) return true; }
-  if (y < 5.5) for (const t of poles) { const dx = x - t.x, dz = z - t.z; if (dx * dx + dz * dz < 0.25) return true; }
-  return false;
-}
-
-// ------------------------------------------------------------------
-// The BMX and its rider (original design)
-// ------------------------------------------------------------------
-const FRAME = toon(0xff3d7f), CHROME = toon(0xe6ecff), TIRE = toon(0x23203a), DARK = toon(0x2a2540);
-const RIM = toon(0xffe14d);
-const tireGeo = new THREE.TorusGeometry(0.3, 0.045, 8, 26).rotateY(Math.PI / 2);
-const rimGeo = new THREE.TorusGeometry(0.26, 0.016, 6, 24).rotateY(Math.PI / 2);
-const spokeGeo = new THREE.BoxGeometry(0.01, 0.52, 0.012);
-function wheel(c) {
-  const g = new THREE.Group(); g.position.copy(c);
-  g.add(mesh(tireGeo, TIRE)); g.add(new THREE.Mesh(rimGeo, RIM));
-  for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(spokeGeo, CHROME); s.rotation.x = i * Math.PI / 6; g.add(s); }
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8).rotateZ(Math.PI / 2), DARK));
-  bakeChildren(g);
-  return g;
-}
-const bikeRoot = new THREE.Group(); scene.add(bikeRoot);
-bikeRoot.rotation.order = 'YXZ';
-const inner = new THREE.Group(); inner.position.y = -0.6; bikeRoot.add(inner);
-const HT = V(0, 0, -0.41);
-const framePivot = new THREE.Group(); framePivot.position.copy(HT); inner.add(framePivot);
-const frame = new THREE.Group(); frame.position.copy(HT).negate(); framePivot.add(frame);
-const frontPivot = new THREE.Group(); frontPivot.position.copy(HT); inner.add(frontPivot);
-const front = new THREE.Group(); front.position.copy(HT).negate(); frontPivot.add(front);
-let rearWheel, frontWheel;
-{
-  const R = V(0, 0.34, 0.5), BB = V(0, 0.3, 0.06), S = V(0, 0.74, 0.3), H1 = V(0, 0.84, -0.38), H2 = V(0, 0.64, -0.43), F = V(0, 0.34, -0.52);
-  for (const sx of [-0.06, 0.06]) {
-    frame.add(limb(R.clone().setX(sx), BB.clone().setX(sx * 0.6), 0.024, FRAME));
-    frame.add(limb(R.clone().setX(sx), S.clone().setX(sx * 0.3), 0.022, FRAME));
-    front.add(limb(H2.clone().setX(sx), F.clone().setX(sx), 0.024, FRAME));
-  }
-  frame.add(limb(BB, S, 0.03, FRAME));
-  frame.add(limb(S, H1, 0.032, FRAME));
-  frame.add(limb(BB, H2, 0.034, FRAME));
-  frame.add(limb(H2, H1, 0.042, FRAME));
-    frame.add(limb(S, V(0, 0.8, 0.33), 0.018, CHROME, false));
-  frame.add(mesh(new THREE.BoxGeometry(0.12, 0.05, 0.26), DARK).translateY(0.82).translateZ(0.36));
-  frame.add(limb(V(0.07, 0.3, 0.06), V(0.07, 0.3, -0.11), 0.016, CHROME, false));
-  frame.add(limb(V(-0.07, 0.3, 0.06), V(-0.07, 0.3, 0.23), 0.016, CHROME, false));
-  frame.add(mesh(new THREE.BoxGeometry(0.1, 0.025, 0.08), DARK).translateX(0.12).translateY(0.3).translateZ(-0.11));
-  frame.add(mesh(new THREE.BoxGeometry(0.1, 0.025, 0.08), DARK).translateX(-0.12).translateY(0.3).translateZ(0.23));
-  frame.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 14).rotateZ(Math.PI / 2), CHROME).translateY(0.3).translateZ(0.06).translateX(0.05));
-  for (const sx of [-0.14, 0.14]) frame.add(limb(V(sx * 0.4, 0.34, 0.5), V(sx, 0.34, 0.5), 0.03, CHROME));
-  front.add(limb(H1, V(0, 0.94, -0.36), 0.03, CHROME));
-  front.add(limb(V(-0.3, 1.04, -0.34), V(0.3, 1.04, -0.34), 0.017, CHROME));
-  for (const sx of [-1, 1]) {
-    front.add(limb(V(sx * 0.06, 0.93, -0.36), V(sx * 0.22, 1.04, -0.34), 0.016, CHROME));
-    front.add(limb(V(sx * 0.24, 1.04, -0.34), V(sx * 0.34, 1.04, -0.34), 0.028, DARK));
-    front.add(limb(V(sx * 0.06, 0.34, -0.52), V(sx * 0.14, 0.34, -0.52), 0.03, CHROME));
-  }
-  front.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), glow(0xffffff)).translateY(0.9).translateZ(-0.45));  // headlamp
-  rearWheel = wheel(R); frame.add(rearWheel);
-  frontWheel = wheel(F); front.add(frontWheel);
-  bakeChildren(frame); bakeChildren(front);
-}
-const headlight = new THREE.SpotLight(0xbff4ff, 35, 32, 0.55, 0.6, 1);
-headlight.position.set(0, 0.95, -0.5); inner.add(headlight);
-const headTarget = new THREE.Object3D(); headTarget.position.set(0, 0, -10); inner.add(headTarget); headlight.target = headTarget;
-
-// rider
-const HOODIE = toon(0x2ec4ff), PANTS = toon(0x3b2f7a), HELMET = toon(0xffd23f), SKIN = toon(0xffd6b8), SHOE = toon(0xffffff);
-const rider = new THREE.Group(); inner.add(rider);
-const armR = new THREE.Group(), legR = new THREE.Group();
-const ARM_DEFAULT = V(0.07, -0.38, -0.28).normalize(), ARM_PUNCH = V(0.3, 0.05, -1).normalize();
-const LEG_DEFAULT = V(0.01, -0.67, -0.27).normalize(), LEG_KICK = V(1, -0.3, -0.25).normalize();
-{
-  const hip = V(0, 1.0, 0.16), chest = V(0, 1.44, -0.08), head = V(0, 1.68, -0.16);
-  rider.add(limb(V(-0.11, 1.0, 0.16), V(-0.12, 0.34, 0.23), 0.065, PANTS));
-  rider.add(mesh(new THREE.BoxGeometry(0.11, 0.08, 0.2), SHOE).translateX(-0.12).translateY(0.35).translateZ(0.23));
-  rider.add(limb(hip, chest, 0.16, HOODIE));
-  rider.add(limb(V(-0.1, 1.42, -0.12), V(-0.06, 1.05, 0.0), 0.014, toon(0xffffff), false));  // jacket stripes
-  rider.add(limb(V(0.1, 1.42, -0.12), V(0.06, 1.05, 0.0), 0.014, toon(0xffffff), false));
-  rider.add(mesh(new THREE.SphereGeometry(0.15, 16, 12), SKIN).translateX(head.x).translateY(head.y).translateZ(head.z));
-  rider.add(mesh(new THREE.SphereGeometry(0.17, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), HELMET).translateY(head.y + 0.02).translateZ(head.z + 0.02));
-  for (const sx of [-0.055, 0.055]) {   // big anime eyes with a shine
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), toon(INK)); eye.scale.set(1, 1.45, 0.6); eye.position.set(sx, head.y + 0.01, head.z - 0.135); rider.add(eye);
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), glow(0xffffff)); shine.position.set(sx + 0.01, head.y + 0.03, head.z - 0.155); rider.add(shine);
-  }
-  for (const [sx, sy] of [[-0.07, 0], [0.07, 0], [0, 0.05]]) {
-    const spike = mesh(new THREE.ConeGeometry(0.05, 0.2, 6), toon(0xff5fa2)); spike.rotation.x = Math.PI / 2 + 0.3; spike.position.set(sx, head.y - 0.02 + sy, head.z + 0.18); rider.add(spike);
-  }
-  rider.add(limb(V(-0.2, 1.42, -0.06), V(-0.3, 1.22, -0.24), 0.05, HOODIE));
-  rider.add(limb(V(-0.3, 1.22, -0.24), V(-0.27, 1.05, -0.34), 0.045, SKIN));
-  armR.position.set(0.2, 1.42, -0.06); rider.add(armR);
-  armR.add(mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.48, 10).rotateX(Math.PI / 2).translate(0, 0, 0.24), HOODIE));
-  armR.add(mesh(new THREE.SphereGeometry(0.06, 10, 8), SKIN).translateZ(0.5));
-  legR.position.set(0.11, 1.0, 0.16); rider.add(legR);
-  legR.add(mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.72, 10).rotateX(Math.PI / 2).translate(0, 0, 0.36), PANTS));
-  legR.add(mesh(new THREE.BoxGeometry(0.11, 0.2, 0.08), SHOE).translateZ(0.72));
-  bakeChildren(rider); bakeChildren(armR); bakeChildren(legR);
-}
-
-// light trail behind the bike
-const TRAIL_N = 46;
-const trailPts = []; for (let i = 0; i < TRAIL_N; i++) trailPts.push(V(0, 0, 24));
-const trailPos = new Float32Array(TRAIL_N * 2 * 3), trailCol = new Float32Array(TRAIL_N * 2 * 3);
-const trailGeo = new THREE.BufferGeometry();
-trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3).setUsage(THREE.DynamicDrawUsage));
-trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3).setUsage(THREE.DynamicDrawUsage));
-{
-  const idx = []; for (let i = 0; i < TRAIL_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  trailGeo.setIndex(idx);
-}
-const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
-trail.frustumCulled = false; scene.add(trail);
-let trailStrength = 0;
-
-// ------------------------------------------------------------------
-// Pedestrians: all instanced (a dozen draw calls for the whole crowd)
-// ------------------------------------------------------------------
-const PED_N = LOW ? 48 : 90;
-const PG = {
-  body: new THREE.BoxGeometry(0.46, 0.6, 0.28), head: new THREE.SphereGeometry(0.16, 12, 8),
-  hair: new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  leg: new THREE.BoxGeometry(0.16, 0.86, 0.18).translate(0, -0.43, 0), arm: new THREE.BoxGeometry(0.12, 0.6, 0.12).translate(0, -0.3, 0),
-  visor: new THREE.SphereGeometry(0.03, 6, 6), shadow: new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2),
-};
-const pedMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap });
-function IM(geo, mat, count, shareWith) {
-  const m = new THREE.InstancedMesh(geo, mat, count);
-  m.frustumCulled = false;
-  if (shareWith) m.instanceMatrix = shareWith.instanceMatrix; else m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  scene.add(m); return m;
-}
-const PI_ = {};
-for (const [k, mult] of [['body', 1], ['head', 1], ['hair', 1], ['leg', 2], ['arm', 2]]) {
-  PI_[k] = IM(PG[k], pedMat, PED_N * mult);
-  IM(PG[k], outlineThin, PED_N * mult, PI_[k]);
-}
-PI_.visor = IM(PG.visor, toon(INK), PED_N * 2);
-const shadows = IM(PG.shadow, new THREE.MeshBasicMaterial({ color: 0x2a2150, transparent: true, opacity: 0.35, depthWrite: false }), PED_N + 1);
-const SKINS = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffe0cc];
-const HAIRS = [0xff7eb6, 0x5ab9ff, 0x9b6bff, 0x2a2238, 0xffd166, 0x5fe3a1, 0xff9f43, 0xf2f2f7];
-const SHIRTS = [0xff5fa2, 0x2ec4ff, 0xffd23f, 0x7ed957, 0x9b5de5, 0xff8a5c, 0xffffff, 0x00bbf9, 0xf15bb5];
-const PANTS_C = [0x3b2f7a, 0x2a2540, 0x4a6fa5, 0x6b4a36, 0x1f4e5f];
-function buildPed(i) {
-  const g = new THREE.Object3D(); g.rotation.order = 'YXZ';
-  const a = (x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); g.add(o); return o; };
-  const p = { g, body: a(0, 1.2, 0), head: a(0, 1.68, 0), hair: a(0, 1.71, -0.02), eyeL: a(-0.06, 1.69, 0.145), eyeR: a(0.06, 1.69, 0.145),
-    legL: a(-0.12, 0.9, 0), legR: a(0.12, 0.9, 0), armL: a(-0.31, 1.46, 0), armR: a(0.31, 1.46, 0) };
-  p.hair.rotation.x = -0.25; p.eyeL.scale.set(1, 1.5, 0.6); p.eyeR.scale.set(1, 1.5, 0.6);
-  const c = new THREE.Color(), shirt = pick(SHIRTS), pants = pick(PANTS_C);
-  PI_.body.setColorAt(i, c.setHex(shirt)); PI_.head.setColorAt(i, c.setHex(pick(SKINS))); PI_.hair.setColorAt(i, c.setHex(pick(HAIRS)));
-  PI_.leg.setColorAt(i * 2, c.setHex(pants)); PI_.leg.setColorAt(i * 2 + 1, c);
-  PI_.arm.setColorAt(i * 2, c.setHex(shirt)); PI_.arm.setColorAt(i * 2 + 1, c);
-  return p;
-}
-function loopCorners(l) { const { cx, cz, o } = l; return [V(cx - o, 0, cz - o), V(cx + o, 0, cz - o), V(cx + o, 0, cz + o), V(cx - o, 0, cz + o)]; }
-const peds = [];
-{
-  const weighted = []; for (const l of loops) for (let i = 0; i < l.w; i++) weighted.push(l);
-  for (let i = 0; i < PED_N; i++) {
-    const loop = pick(weighted), corners = loopCorners(loop);
-    const edge = Math.floor(Math.random() * 4), dir = Math.random() < 0.5 ? 1 : -1;
-    const a = corners[edge], b = corners[(edge + 1) % 4];
-    peds.push({ ...buildPed(i), corners, dir, target: dir > 0 ? (edge + 1) % 4 : edge,
-      pos: a.clone().lerp(b, Math.random()), vel: V(0, 0, 0), state: 'walk', t: 0, phase: Math.random() * 6, speed: rand(1.1, 1.7), fall: 0 });
-  }
-  for (const k of ['body', 'head', 'hair', 'leg', 'arm']) PI_[k].instanceColor.needsUpdate = true;
-}
-const sm4 = new THREE.Matrix4(), sQ = new THREE.Quaternion(), sS = V(1, 1, 1), sP = V(0, 0, 0);
-function syncPeds() {
-  peds.forEach((p, i) => {
-    p.g.position.copy(p.pos);
-    p.g.rotation.x = -p.fall * Math.PI / 2;
-    if (p.fall > 0.02) p.g.position.y += 0.15 * p.fall;
-    p.g.updateMatrixWorld(true);
-    PI_.body.setMatrixAt(i, p.body.matrixWorld); PI_.head.setMatrixAt(i, p.head.matrixWorld); PI_.hair.setMatrixAt(i, p.hair.matrixWorld);
-    PI_.visor.setMatrixAt(i * 2, p.eyeL.matrixWorld); PI_.visor.setMatrixAt(i * 2 + 1, p.eyeR.matrixWorld);
-    PI_.leg.setMatrixAt(i * 2, p.legL.matrixWorld); PI_.leg.setMatrixAt(i * 2 + 1, p.legR.matrixWorld);
-    PI_.arm.setMatrixAt(i * 2, p.armL.matrixWorld); PI_.arm.setMatrixAt(i * 2 + 1, p.armR.matrixWorld);
-    sS.setScalar(p.fall > 0.5 ? 1.6 : 1);
-    shadows.setMatrixAt(i, sm4.compose(sP.set(p.pos.x, heightAt(p.pos.x, p.pos.z, p.pos.y + 0.2) + 0.05, p.pos.z), sQ, sS));
-  });
-  for (const k of ['body', 'head', 'hair', 'leg', 'arm', 'visor']) PI_[k].instanceMatrix.needsUpdate = true;
-}
-
-// ------------------------------------------------------------------
-// Input: keyboard, mouse, touch
-// ------------------------------------------------------------------
-const held = { up: false, down: false, left: false, right: false, boost: false, manual: false };
-const pressed = new Set();
-const joy = { x: 0, y: 0 };
-const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'boost', ShiftRight: 'boost', KeyE: 'manual' };
-const EDGEMAP = { Space: 'jump', KeyQ: 'trick', KeyF: 'punch', KeyG: 'kick', KeyR: 'reset', KeyH: 'help', KeyC: 'cam', KeyO: 'quality', KeyB: 'bench' };
-window.addEventListener('keydown', (e) => {
-  if (KEYMAP[e.code]) { held[KEYMAP[e.code]] = true; e.preventDefault(); }
-  if (EDGEMAP[e.code] && !e.repeat) { pressed.add(EDGEMAP[e.code]); e.preventDefault(); }
-  hideTitle();
-});
-window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) held[KEYMAP[e.code]] = false; });
-window.addEventListener('blur', () => { for (const k in held) held[k] = false; });
-
-const cam = { yaw: 0, pitch: 0.28, dist: 7.5, dragging: false, lastX: 0, lastY: 0, id: null };
-const canvas = renderer.domElement;
-canvas.addEventListener('pointerdown', (e) => { cam.dragging = true; cam.id = e.pointerId; cam.lastX = e.clientX; cam.lastY = e.clientY; canvas.setPointerCapture(e.pointerId); hideTitle(); });
-canvas.addEventListener('pointermove', (e) => {
-  if (!cam.dragging || e.pointerId !== cam.id) return;
-  cam.yaw -= (e.clientX - cam.lastX) * 0.006; cam.pitch = clamp(cam.pitch + (e.clientY - cam.lastY) * 0.004, 0.05, 1.2);
-  cam.lastX = e.clientX; cam.lastY = e.clientY;
-});
-const endDrag = (e) => { if (e.pointerId === cam.id) cam.dragging = false; };
-canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
-canvas.addEventListener('wheel', (e) => { cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.001), 4, 18); e.preventDefault(); }, { passive: false });
-
-const stick = document.getElementById('stick'), knob = document.getElementById('knob');
-let stickId = null;
-function stickMove(e) {
-  const r = stick.getBoundingClientRect(), R = r.width / 2 || 65;
-  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
-  const len = Math.hypot(dx, dy); if (len > R) { dx *= R / len; dy *= R / len; }
-  joy.x = dx / R; joy.y = dy / R;
-  knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-}
-stick.addEventListener('pointerdown', (e) => { stickId = e.pointerId; stick.setPointerCapture(e.pointerId); stickMove(e); hideTitle(); e.preventDefault(); });
-stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickMove(e); });
-const stickEnd = (e) => { if (e.pointerId !== stickId) return; stickId = null; joy.x = joy.y = 0; knob.style.transform = 'translate(-50%, -50%)'; };
-stick.addEventListener('pointerup', stickEnd); stick.addEventListener('pointercancel', stickEnd);
-for (const btn of document.querySelectorAll('#btns button')) {
-  const k = btn.dataset.k, hold = !!btn.dataset.hold;
-  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); btn.setPointerCapture(e.pointerId); btn.classList.add('on'); if (hold) held[k] = true; else pressed.add(k); hideTitle(); });
-  const up = () => { btn.classList.remove('on'); if (hold) held[k] = false; };
-  btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up); btn.addEventListener('lostpointercapture', up);
-}
-const helpEl = document.getElementById('help');
-if (isTouch) helpEl.classList.add('hidden');
-document.getElementById('helpBtn').addEventListener('click', () => helpEl.classList.toggle('hidden'));
-document.getElementById('resetBtn').addEventListener('click', () => pressed.add('reset'));
-document.addEventListener('gesturestart', (e) => e.preventDefault());
-document.addEventListener('contextmenu', (e) => e.preventDefault());
-
-// ------------------------------------------------------------------
-// HUD and effects
-// ------------------------------------------------------------------
-const scoreEl = document.getElementById('score'), speedEl = document.getElementById('speed'), trickEl = document.getElementById('trick'),
-  titleEl = document.getElementById('title'), fpsEl = document.getElementById('fps');
-let score = 0, trickTimer = 0, titleHidden = false;
-function hideTitle() { if (!titleHidden) { titleHidden = true; titleEl.style.opacity = 0; } }
-setTimeout(hideTitle, 3500);
-function showTrick(text, color = '#ffe14d') {
-  trickEl.textContent = text; trickEl.style.color = color;
-  trickEl.classList.remove('show'); void trickEl.offsetWidth; trickEl.classList.add('show');
-  trickTimer = 1.8;
-}
-const pops = [];
-function pop(text, at, color = '#ffe14d') {
-  const el = document.createElement('div'); el.className = 'pop comic'; el.textContent = text; el.style.color = color;
-  document.body.appendChild(el);
-  pops.push({ el, at: at.clone(), t: 0 });
-}
-const popV = new THREE.Vector3();
-function updatePops(dt) {
-  for (let i = pops.length - 1; i >= 0; i--) {
-    const o = pops[i]; o.t += dt; o.at.y += dt * 1.5;
-    popV.copy(o.at).project(camera);
-    const s = 1 + Math.max(0, 0.3 - o.t) * 3;
-    o.el.style.transform = `translate(${(popV.x * 0.5 + 0.5) * window.innerWidth}px, ${(-popV.y * 0.5 + 0.5) * window.innerHeight}px) translate(-50%, -50%) scale(${s}) rotate(${-8 + o.t * 10}deg)`;
-    o.el.style.opacity = popV.z < 1 ? String(clamp(1.6 - o.t * 1.6, 0, 1)) : '0';
-    if (o.t > 1) { o.el.remove(); pops.splice(i, 1); }
-  }
-}
-const fx = document.getElementById('fx'), fctx = fx.getContext('2d');
-let lineBurst = 0, fxDirty = false;
-function drawSpeedLines(intensity) {
-  const w = Math.floor(window.innerWidth / 2), h = Math.floor(window.innerHeight / 2);
-  if (fx.width !== w || fx.height !== h) { fx.width = w; fx.height = h; }
-  if (intensity < 0.03) { if (fxDirty) { fctx.clearRect(0, 0, w, h); fxDirty = false; } return; }
-  fctx.clearRect(0, 0, w, h); fxDirty = true;
-  const cx = w / 2, cy = h * 0.45, R = Math.hypot(w, h) * 0.6;
-  const n = Math.floor(24 + 46 * Math.min(1, intensity));
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, r1 = R * (0.55 + Math.random() * 0.3), wd = 0.004 + Math.random() * 0.01;
-    fctx.fillStyle = i % 4 === 0 ? `rgba(27,21,48,${0.35 * Math.min(1, intensity)})` : `rgba(255,255,255,${0.6 * Math.min(1, intensity)})`;
-    fctx.beginPath();
-    fctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-    fctx.lineTo(cx + Math.cos(a - wd) * R * 1.2, cy + Math.sin(a - wd) * R * 1.2);
-    fctx.lineTo(cx + Math.cos(a + wd) * R * 1.2, cy + Math.sin(a + wd) * R * 1.2);
-    fctx.fill();
-  }
-}
-
-// ------------------------------------------------------------------
-// Bike physics and tricks
-// ------------------------------------------------------------------
-const START = V(0, 0, 24);
-const bike = {
-  pos: START.clone(), heading: 0, speed: 0, vy: 0, onGround: true, slope: 0, steer: 0, lean: 0, pitch: 0,
-  trickYaw: 0, trickPitch: 0, whip: 0, whipping: false, whips: 0, air: 0, grind: null, grindTime: 0,
-  manual: 0, manualTime: 0, crashed: 0, punchT: 0, kickT: 0, shove: 0, spinLock: false, flipLock: false, crashSide: 1,
-};
-const fwd = V(0, 0, -1);
-let curSteer = 0, curUp = false, curDown = false;
-function takeoff(vy) {
-  bike.onGround = false; bike.vy = vy; bike.air = 0;
-  // a direction already held at takeoff doesn't start a trick until it's let go
-  bike.spinLock = Math.abs(curSteer) > 0.3; bike.flipLock = curUp || curDown;
-}
-function setFwd() { fwd.set(-Math.sin(bike.heading), 0, -Math.cos(bike.heading)); }
-function respawn() {
-  Object.assign(bike, { heading: 0, speed: 0, vy: 0, onGround: true, trickYaw: 0, trickPitch: 0, whip: 0, whipping: false, whips: 0,
-    air: 0, grind: null, grindTime: 0, manual: 0, manualTime: 0, crashed: 0, lean: 0, pitch: 0 });
-  bike.pos.copy(START);
-  bikeRoot.rotation.z = 0; rider.rotation.set(0, 0, 0); rider.position.set(0, 0, 0);
-}
-function crash(label = 'Bail!') {
-  if (bike.crashed > 0) return;
-  bike.crashed = 1.8; bike.grind = null; bike.whipping = false;
-  showTrick(label, '#ff5fa2');
-  bike.crashSide = Math.random() < 0.5 ? 1 : -1;
-}
-function award(parts, pts) {
-  if (!parts.length || pts <= 0) return;
-  const mult = parts.length;
-  pts = Math.round(pts * mult);
-  score += pts; lineBurst = 1.2;
-  showTrick(`${parts.join(' + ')}\n+${pts}${mult > 1 ? `  x${mult}` : ''}`);
-}
-function land() {
-  const yawK = Math.round(bike.trickYaw / Math.PI), yawErr = Math.abs(bike.trickYaw - yawK * Math.PI);
-  const flipK = Math.round(bike.trickPitch / (Math.PI * 2)), pitchErr = Math.abs(bike.trickPitch - flipK * Math.PI * 2);
-  bike.onGround = true; bike.vy = 0;
-  if (bike.whipping || yawErr > 0.75 || pitchErr > 0.8) { crash(); return; }
-  const parts = []; let pts = 0;
-  const halves = Math.abs(yawK);
-  if (halves) { parts.push(`${halves * 180}`); pts += halves * 120; }
-  if (flipK) { parts.push(`${Math.abs(flipK) > 1 ? Math.abs(flipK) + 'x ' : ''}${flipK > 0 ? 'Backflip' : 'Frontflip'}`); pts += Math.abs(flipK) * 500; }
-  if (bike.whips) { parts.push(`${bike.whips > 1 ? bike.whips + 'x ' : ''}Tailwhip`); pts += bike.whips * 300; }
-  if (bike.air > 0.9) { parts.push('Big air'); pts += Math.round(bike.air * 80); }
-  award(parts, pts);
-  const rest = bike.trickYaw - yawK * Math.PI;
-  bike.trickYaw = (yawK % 2 !== 0 ? Math.sign(yawK) * Math.PI : 0) + rest;
-  bike.trickPitch = 0; bike.whips = 0; bike.air = 0;
-  bike.speed *= 0.93;
-}
-function tryGrind() {
-  for (const r of rails) {
-    const rx = bike.pos.x - r.ax, rz = bike.pos.z - r.az;
-    const t = rx * r.dx + rz * r.dz;
-    if (t < 0.2 || t > r.len - 0.2) continue;
-    const px = r.ax + r.dx * t, pz = r.az + r.dz * t;
-    if (Math.hypot(bike.pos.x - px, bike.pos.z - pz) > 0.55) continue;
-    if (bike.pos.y > r.top + 0.45 || bike.pos.y < r.top - 0.5) continue;
-    const align = fwd.x * r.dx + fwd.z * r.dz;
-    if (Math.abs(align) < 0.5) continue;
-    const flipK = Math.round(bike.trickPitch / (Math.PI * 2));
-    if (Math.abs(bike.trickPitch - flipK * Math.PI * 2) > 0.8 || bike.whipping) continue;
-    land();
-    if (bike.crashed > 0) return;
-    bike.trickYaw = 0;
-    bike.grind = { r, t, dir: Math.sign(align) };
-    bike.onGround = false; bike.grindTime = 0;
-    bike.speed = Math.max(Math.abs(bike.speed), 6);
-    bike.heading = Math.atan2(-r.dx * bike.grind.dir, -r.dz * bike.grind.dir);
-    return;
-  }
-}
-function endGrind(vy) {
-  const g = bike.grind; bike.grind = null; takeoff(vy);
-  bike.pos.y = g.r.top + 0.02;
-  if (bike.grindTime > 0.3) award(['Grind'], Math.round(bike.grindTime * 250));
-}
-function moveFlat(dt) {
-  const vx = fwd.x * bike.speed, vz = fwd.z * bike.speed;
-  let bx = false, bz = false;
-  const nx = bike.pos.x + vx * dt; if (!blocked(nx, bike.pos.z, bike.pos.y)) bike.pos.x = nx; else bx = true;
-  const nz = bike.pos.z + vz * dt; if (!blocked(bike.pos.x, nz, bike.pos.y)) bike.pos.z = nz; else bz = true;
-  if (!bx && !bz) return;
-  const impact = Math.hypot(bx ? vx : 0, bz ? vz : 0);
-  if (impact > 14) { crash('Wall slam!'); bike.speed = 0; return; }
-  const rvx = bx ? 0 : vx, rvz = bz ? 0 : vz, rs = Math.hypot(rvx, rvz);
-  if (rs > 1.5 && bike.onGround) {
-    bike.heading = bike.speed > 0 ? Math.atan2(-rvx, -rvz) : Math.atan2(rvx, rvz);
-    bike.speed = Math.sign(bike.speed) * rs * 0.9; setFwd();
-  } else bike.speed *= -0.3;
-}
-function updateBike(dt) {
-  setFwd();
-  const steerIn = clamp((held.left ? 1 : 0) - (held.right ? 1 : 0) - joy.x, -1, 1);
-  const upIn = held.up || joy.y < -0.35, downIn = held.down || joy.y > 0.45;
-  bike.steer = damp(bike.steer, steerIn, 10, dt);
-  curSteer = steerIn; curUp = upIn; curDown = downIn;
-  if (pressed.has('reset')) { respawn(); return; }
-
-  if (bike.crashed > 0) {
-    bike.crashed -= dt;
-    bike.speed = damp(bike.speed, 0, 3, dt);
-    moveFlat(dt);
-    if (!bike.onGround) {
-      bike.vy -= G * dt; bike.pos.y += bike.vy * dt;
-      const gh = heightAt(bike.pos.x, bike.pos.z, bike.pos.y);
-      if (bike.pos.y <= gh) { bike.pos.y = gh; bike.onGround = true; bike.vy = 0; }
-    }
-    bikeRoot.rotation.z = damp(bikeRoot.rotation.z, 1.35 * bike.crashSide, 8, dt);
-    bike.trickPitch = damp(bike.trickPitch, Math.round(bike.trickPitch / (Math.PI * 2)) * Math.PI * 2, 6, dt);
-    rider.rotation.x = damp(rider.rotation.x, -1.1, 6, dt);
-    rider.position.x = damp(rider.position.x, -0.5 * bike.crashSide, 6, dt);
-    if (bike.crashed <= 0) {
-      const keep = bike.pos.clone(), h = bike.heading;
-      respawn(); bike.pos.copy(keep); bike.heading = h;
-      bike.pos.y = heightAt(bike.pos.x, bike.pos.z, bike.pos.y + 0.1);
-    }
-    return;
-  }
-
-  if (bike.grind) {
-    const g = bike.grind;
-    g.t += g.dir * bike.speed * dt;
-    bike.speed = Math.max(3, bike.speed - 1.2 * dt);
-    bike.grindTime += dt;
-    bike.pos.set(g.r.ax + g.r.dx * g.t, g.r.top, g.r.az + g.r.dz * g.t);
-    if (pressed.has('jump')) endGrind(6.5);
-    else if (g.t < 0 || g.t > g.r.len) endGrind(1.5);
-  } else if (bike.onGround) {
-    const behind = heightAt(bike.pos.x - fwd.x * 0.3, bike.pos.z - fwd.z * 0.3, bike.pos.y);
-    bike.slope = clamp((bike.pos.y - behind) / 0.3, -2, 2);
-    const top = held.boost ? 22 : 15;
-    if (upIn && bike.speed < top) bike.speed += (held.boost ? 15 : 10) * dt;
-    if (downIn) bike.speed = bike.speed > 0 ? Math.max(0, bike.speed - 24 * dt) : Math.max(-4, bike.speed - 6 * dt);
-    if (bike.speed > top) bike.speed = damp(bike.speed, top, 1.5, dt);
-    bike.speed -= bike.speed * 0.18 * dt;
-    bike.speed -= 9.8 * bike.slope / Math.sqrt(1 + bike.slope * bike.slope) * dt * 0.7;
-    if (!upIn && !downIn && Math.abs(bike.speed) < 0.15 && Math.abs(bike.slope) < 0.01) bike.speed = 0;
-    bike.heading += bike.steer * 2.6 * Math.min(1, Math.abs(bike.speed) / 3) * Math.sign(bike.speed || 1) * dt;
-    bike.trickYaw = damp(bike.trickYaw, 0, 12, dt);
-    const manualing = held.manual && bike.speed > 3;
-    bike.manual = damp(bike.manual, manualing ? 0.42 : 0, 10, dt);
-    if (manualing) { bike.manualTime += dt; if (bike.manualTime > 0.6) { trickEl.textContent = `Manual ${bike.manualTime.toFixed(1)}s`; trickEl.style.color = '#7fdbff'; trickEl.classList.add('show'); trickTimer = 0.4; } }
-    else if (bike.manualTime > 0) { if (bike.manualTime > 0.8) award(['Manual'], Math.round(bike.manualTime * 150)); bike.manualTime = 0; }
-    if (pressed.has('jump')) {
-      takeoff(6.6 + Math.max(0, bike.speed * bike.slope));
-      if (bike.manualTime > 0.8) award(['Manual'], Math.round(bike.manualTime * 150)); bike.manualTime = 0;
-    } else {
-      moveFlat(dt);
-      const gh = heightAt(bike.pos.x, bike.pos.z, bike.pos.y);
-      const drop = bike.pos.y - gh;
-      if (drop > 0.06 + Math.abs(bike.speed) * dt * 0.9) takeoff(bike.speed * bike.slope);
-      else bike.pos.y = gh;
-    }
-  } else {
-    bike.vy -= G * dt; bike.air += dt;
-    moveFlat(dt);
-    bike.pos.y += bike.vy * dt;
-    if (Math.abs(steerIn) < 0.3) bike.spinLock = false;
-    if (!upIn && !downIn) bike.flipLock = false;
-    const spinIn = bike.spinLock ? 0 : steerIn, flipIn = bike.flipLock ? 0 : (downIn ? 1 : 0) - (upIn ? 1 : 0);
-    if (Math.abs(spinIn) > 0.3) bike.trickYaw += spinIn * 7 * dt;
-    else { const k = Math.round(bike.trickYaw / Math.PI) * Math.PI; bike.trickYaw += clamp(k - bike.trickYaw, -3 * dt, 3 * dt); }
-    if (flipIn) bike.trickPitch += flipIn * 7 * dt;
-    else { const k = Math.round(bike.trickPitch / (Math.PI * 2)) * Math.PI * 2; bike.trickPitch += clamp(k - bike.trickPitch, -3 * dt, 3 * dt); }
-    if (pressed.has('trick') && !bike.whipping) { bike.whipping = true; bike.whip = 0; }
-    if (bike.whipping) { bike.whip += Math.PI * 2 * 2.4 * dt; if (bike.whip >= Math.PI * 2) { bike.whip = 0; bike.whipping = false; bike.whips++; } }
-    if (bike.vy < 0) tryGrind();
-    if (!bike.grind && bike.crashed <= 0) {
-      const gh = heightAt(bike.pos.x, bike.pos.z, bike.pos.y);
-      if (bike.pos.y <= gh) { bike.pos.y = gh; land(); }
-    }
-    if (bike.pos.y < -5) respawn();
-  }
-  if (pressed.has('punch') && bike.punchT <= 0) { bike.punchT = 0.32; strike(2.4, 7, 'POW!', true); }
-  if (pressed.has('kick') && bike.kickT <= 0) { bike.kickT = 0.4; strike(2.2, 9.5, 'WHAM!', false); }
-  bike.punchT = Math.max(0, bike.punchT - dt); bike.kickT = Math.max(0, bike.kickT - dt);
-  bike.shove = damp(bike.shove, 0, 4, dt);
-}
-function strike(range, power, word, frontOnly) {
-  let hit = false;
-  for (const p of peds) {
-    if (p.state === 'down' || p.state === 'getup') continue;
-    const dx = p.pos.x - bike.pos.x, dz = p.pos.z - bike.pos.z, d = Math.hypot(dx, dz);
-    if (d > range || Math.abs(p.pos.y - bike.pos.y) > 1.6) continue;
-    if (frontOnly && (dx * fwd.x + dz * fwd.z) / (d || 1) < -0.2) continue;
-    knock(p, V(dx / (d || 1), 0, dz / (d || 1)), power); hit = true;
-  }
-  pop(hit ? word : (frontOnly ? 'Swing!' : 'Whoosh!'), bike.pos.clone().add(V(0, 2.2, 0)), hit ? '#ffe14d' : '#7fdbff');
-}
-
-// ------------------------------------------------------------------
-// Pedestrian behaviour
-// ------------------------------------------------------------------
-const OUCH = ['Oof!', 'Hey!', 'Whoa!', 'Ouch!', 'Rude!'];
-function knock(p, dir, power) {
-  p.state = 'down'; p.t = 0;
-  p.vel.set(dir.x * power, 2.5 + power * 0.35, dir.z * power);
-  p.g.rotation.y = Math.atan2(-dir.x, -dir.z);
-  lineBurst = Math.max(lineBurst, 0.6);
-  pop(pick(OUCH), p.pos.clone().add(V(0, 2, 0)), '#ff5fa2');
-}
-function nearestOnLoop(p) {
-  const c = p.corners, minX = c[0].x, maxX = c[1].x, minZ = c[0].z, maxZ = c[2].z;
-  let x = clamp(p.pos.x, minX, maxX), z = clamp(p.pos.z, minZ, maxZ);
-  const dists = [z - minZ, maxX - x, maxZ - z, x - minX];
-  const edge = dists.indexOf(Math.min(...dists));
-  if (edge === 0) z = minZ; else if (edge === 1) x = maxX; else if (edge === 2) z = maxZ; else x = minX;
-  return { pt: V(x, 0, z), edge };
-}
-function angleDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
-function walkTo(p, target, speed, dt) {
-  const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
-  if (d < 0.05) return true;
-  const s = Math.min(d, speed * dt);
-  const nx = p.pos.x + dx / d * s, nz = p.pos.z + dz / d * s;
-  if (!blockedSolid(nx, nz, 0.3)) { p.pos.x = nx; p.pos.z = nz; }
-  else if (!blockedSolid(nx, p.pos.z, 0.3)) p.pos.x = nx;
-  else if (!blockedSolid(p.pos.x, nz, 0.3)) p.pos.z = nz;
-  p.g.rotation.y = damp(p.g.rotation.y, p.g.rotation.y + angleDiff(Math.atan2(dx, dz), p.g.rotation.y), 10, dt);
-  return d < 0.3;
-}
-function animateLegs(p, rate, amp, dt) {
-  p.phase += dt * rate;
-  const s = Math.sin(p.phase) * amp;
-  p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.8; p.armR.rotation.x = s * 0.8;
-  p.armL.rotation.z = p.armR.rotation.z = 0;
-}
-const toBike = V(0, 0, 0);
-function updatePed(p, dt) {
-  p.t += dt;
-  toBike.set(bike.pos.x - p.pos.x, 0, bike.pos.z - p.pos.z); const dBike = toBike.length();
-  if (dBike > 70 && p.state === 'walk') {   // far from the rider: walk only, skip the extra work
-    if (walkTo(p, p.corners[p.target], p.speed, dt)) p.target = (p.target + p.dir + 4) % 4;
-    animateLegs(p, p.speed * 5, 0.55, dt);
-    return;
-  }
-  if (p.state !== 'down' && p.state !== 'getup' && bike.crashed <= 0 && dBike < 1.0 && Math.abs(bike.pos.y - p.pos.y) < 1.4 && Math.abs(bike.speed) > 2.5) {
-    knock(p, fwd.clone().multiplyScalar(Math.sign(bike.speed)), Math.abs(bike.speed) * 0.55 + 2);
-    bike.speed *= 0.75;
-  }
-  switch (p.state) {
-    case 'walk': {
-      if (walkTo(p, p.corners[p.target], p.speed, dt)) p.target = (p.target + p.dir + 4) % 4;
-      animateLegs(p, p.speed * 5, 0.55, dt);
-      break;
-    }
-    case 'down': {
-      p.vel.y -= 20 * dt;
-      const nx = p.pos.x + p.vel.x * dt, nz = p.pos.z + p.vel.z * dt;
-      if (!blockedSolid(nx, p.pos.z, 0.3)) p.pos.x = nx; else p.vel.x *= -0.4;
-      if (!blockedSolid(p.pos.x, nz, 0.3)) p.pos.z = nz; else p.vel.z *= -0.4;
-      p.pos.y += p.vel.y * dt;
-      const gh = heightAt(p.pos.x, p.pos.z, p.pos.y);
-      if (p.pos.y <= gh) { p.pos.y = gh; p.vel.y = Math.abs(p.vel.y) > 3 ? -p.vel.y * 0.3 : 0; p.vel.x *= Math.exp(-5 * dt); p.vel.z *= Math.exp(-5 * dt); }
-      p.fall = damp(p.fall, 1, 7, dt);
-      p.legL.rotation.x = 0.5; p.legR.rotation.x = -0.3; p.armL.rotation.z = -1.3; p.armR.rotation.z = 1.3;
-      if (p.t > 2.6) { p.state = 'getup'; p.t = 0; }
-      break;
-    }
-    case 'getup': {
-      p.fall = damp(p.fall, 0, 5, dt);
-      p.pos.y = damp(p.pos.y, heightAt(p.pos.x, p.pos.z, p.pos.y + 0.3), 5, dt);
-      if (p.t > 0.8) { p.fall = 0; p.armL.rotation.z = p.armR.rotation.z = 0; p.state = Math.random() < 0.35 ? 'angry' : 'flee'; p.t = 0;
-        pop(p.state === 'angry' ? 'Come here!' : 'Eek!', p.pos.clone().add(V(0, 2.1, 0)), p.state === 'angry' ? '#ff4060' : '#7fdbff'); }
-      break;
-    }
-    case 'flee': {
-      const away = toBike.clone().negate().normalize().multiplyScalar(10).add(p.pos);
-      walkTo(p, away, 4.5, dt); animateLegs(p, 16, 0.9, dt);
-      if (p.t > 3) { p.state = 'return'; p.t = 0; }
-      break;
-    }
-    case 'angry': {
-      walkTo(p, bike.pos, 3.6, dt); animateLegs(p, 13, 0.8, dt);
-      p.armR.rotation.x = -1.4;
-      if (dBike < 1.4 && bike.crashed <= 0) {
-        bike.speed *= 0.2; bike.shove = 1; showTrick('Shoved!', '#ff4060');
-        pop('Take that!', p.pos.clone().add(V(0, 2.1, 0)), '#ff4060');
-        p.state = 'return'; p.t = 0;
-      }
-      if (p.t > 8) { p.state = 'return'; p.t = 0; }
-      break;
-    }
-    case 'return': {
-      const n = nearestOnLoop(p);
-      if (walkTo(p, n.pt, p.speed * 1.3, dt) || p.t > 15) {
-        p.target = p.dir > 0 ? (n.edge + 1) % 4 : n.edge; p.state = 'walk';
-      }
-      animateLegs(p, p.speed * 6, 0.6, dt);
-      break;
-    }
-  }
-}
-
-// ------------------------------------------------------------------
-// Visuals for the bike
-// ------------------------------------------------------------------
-const tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), segDir = new THREE.Vector3(), side = new THREE.Vector3(), axle = new THREE.Vector3();
-const trailA = new THREE.Color(0xffffff), trailB = new THREE.Color(0x7fdbff), trailC = new THREE.Color();
-function updateBikeVisual(dt) {
-  const grinding = !!bike.grind;
-  let basePitch;
-  if (bike.onGround) basePitch = Math.atan(bike.slope);
-  else if (grinding) basePitch = 0;
-  else basePitch = clamp(Math.atan2(bike.vy, Math.abs(bike.speed) + 6) * 0.6, -0.5, 0.5);
-  bike.pitch = damp(bike.pitch, basePitch, 12, dt);
-  const leanTarget = bike.onGround ? bike.steer * Math.min(1, Math.abs(bike.speed) / 10) * 0.35 : 0;
-  if (bike.crashed <= 0) bike.lean = damp(bike.lean, grinding ? 0.12 : leanTarget + Math.sin(performance.now() * 0.03) * 0.08 * bike.shove, 8, dt);
-  const yOff = grinding ? -0.3 : bike.manual * 0.45;
-  bikeRoot.position.set(bike.pos.x, bike.pos.y + 0.6 + yOff, bike.pos.z);
-  bikeRoot.rotation.y = bike.heading + bike.trickYaw;
-  bikeRoot.rotation.x = bike.pitch + bike.trickPitch + bike.manual;
-  if (bike.crashed <= 0) bikeRoot.rotation.z = bike.lean;
-  framePivot.rotation.y = bike.whip;
-  frontPivot.rotation.y = bike.onGround ? bike.steer * 0.35 : 0;
-  const spin = bike.speed / 0.34 * dt;
-  rearWheel.rotation.x -= spin; frontWheel.rotation.x -= spin;
-  const pf = bike.punchT > 0 ? Math.sin(Math.PI * (1 - bike.punchT / 0.32)) : 0;
-  tmpV.copy(ARM_DEFAULT).lerp(ARM_PUNCH, pf).normalize();
-  armR.quaternion.copy(tmpQ.setFromUnitVectors(ZAX, tmpV));
-  const kf = bike.kickT > 0 ? Math.sin(Math.PI * (1 - bike.kickT / 0.4)) : 0;
-  tmpV.copy(LEG_DEFAULT).lerp(LEG_KICK, kf).normalize();
-  legR.quaternion.copy(tmpQ.setFromUnitVectors(ZAX, tmpV));
-  // soft shadow under the bike
-  sS.set(1.2, 1, 2);
-  shadows.setMatrixAt(PED_N, sm4.compose(sP.set(bike.pos.x, heightAt(bike.pos.x, bike.pos.z, bike.pos.y + 0.2) + 0.05, bike.pos.z), tmpQ.setFromAxisAngle(UP, bike.heading), sS));
-  shadows.instanceMatrix.needsUpdate = true; sS.set(1, 1, 1);
-  // neon light trail from the rear axle
-  trailStrength = damp(trailStrength, Math.abs(bike.speed) > 7 || !bike.onGround ? 1 : 0, 4, dt);
-  bikeRoot.updateMatrixWorld(true);
-  rearWheel.getWorldPosition(axle);
-  const follow = Math.min(1, dt * 40);
-  for (let i = TRAIL_N - 1; i > 0; i--) trailPts[i].lerp(trailPts[i - 1], follow);
-  trailPts[0].copy(axle);
-  for (let i = 0; i < TRAIL_N; i++) {
-    const p = trailPts[i], q = trailPts[Math.min(TRAIL_N - 1, i + 1)];
-    segDir.subVectors(p, q); if (segDir.lengthSq() < 1e-6) segDir.copy(fwd);
-    side.crossVectors(segDir, tmpV.subVectors(camera.position, p)).normalize().multiplyScalar(0.09 * (1 - i / TRAIL_N));
-    trailPos.set([p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z], i * 6);
-    const f = (1 - i / TRAIL_N) * trailStrength;
-    trailC.copy(trailA).lerp(trailB, i / TRAIL_N).multiplyScalar(f * 0.9);
-    trailCol.set([trailC.r, trailC.g, trailC.b, trailC.r, trailC.g, trailC.b], i * 6);
-  }
-  trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
-}
-
-// ------------------------------------------------------------------
-// Camera, rain and main loop
-// ------------------------------------------------------------------
-const camPos = V(0, 4, 32), camLook = V(0, 1, 24), camTarget = V(0, 0, 0), lookTarget = V(0, 0, 0), toBikeXZ = V(0, 0, 0);
-function updateCamera(dt, snap = false) {
-  if (!cam.dragging && Math.abs(bike.speed) > 3) cam.yaw = damp(cam.yaw, 0, 1.2, dt);
-  const portrait = camera.aspect < 1;
-  const dist = cam.dist * (portrait ? 1.25 : 1);
-  const a = bike.heading + cam.yaw;
-  camTarget.set(bike.pos.x + Math.sin(a) * dist * Math.cos(cam.pitch), bike.pos.y + 1.2 + dist * Math.sin(cam.pitch), bike.pos.z + Math.cos(a) * dist * Math.cos(cam.pitch));
-  for (let i = 0; i < 6 && blockedSolid(camTarget.x, camTarget.z, 0.6); i++) camTarget.lerp(toBikeXZ.set(bike.pos.x, camTarget.y, bike.pos.z), 0.3);
-  camPos.lerp(camTarget, snap ? 1 : 1 - Math.exp(-7 * dt));
-  camLook.lerp(lookTarget.set(bike.pos.x, bike.pos.y + 1.1, bike.pos.z), snap ? 1 : 1 - Math.exp(-14 * dt));
-  camera.position.copy(camPos); camera.lookAt(camLook);
-  const fovTarget = (portrait ? 74 : 62) + clamp(Math.abs(bike.speed) - 12, 0, 10) * 0.9;
-  if (Math.abs(camera.fov - fovTarget) > 0.05) { camera.fov = damp(camera.fov, fovTarget, 3, dt); camera.updateProjectionMatrix(); }
-}
-let rainT = 0;
-function updateRain(dt) {
-  rainT += dt;
-  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-  for (let i = 0; i < RAIN_N; i++) {
-    const r = rainSeed[i], s2 = r.p;
-    s2.y -= r.sp * dt; s2.x += (0.9 + Math.sin(rainT * 1.3 + r.ph) * 0.8) * dt;
-    if (s2.y < -6) { s2.y = 16; s2.x = rand(-28, 28); s2.z = rand(-28, 28); }
-    if (s2.x > 28) s2.x -= 56;
-    const k = i * 3;
-    rainPos[k] = cx + s2.x; rainPos[k + 1] = cy - 4 + s2.y + Math.sin(rainT * 2 + r.ph) * 0.3; rainPos[k + 2] = cz + s2.z;
-  }
-  rain.geometry.attributes.position.needsUpdate = true;
-}
-function onResize() {
-  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-  applyQuality();
-}
-window.addEventListener('resize', onResize);
-window.addEventListener('orientationchange', () => setTimeout(onResize, 200));
-
-// physics runs in small fixed steps, so motion stays smooth at 60, 90, 120 or 144 Hz
-const SUB = 1 / 120;
-let last = performance.now(), frames = 0, fpsFrames = 0, fpsTime = 0, warm = 0, fps = 0;
-function tick(now) {
-  now = now ?? performance.now();
-  const dt = Math.min(Math.max((now - last) / 1000, 0), 1 / 20); last = now;
-  if (pressed.has('help')) helpEl.classList.toggle('hidden');
-  if (pressed.has('cam')) { cam.yaw = 0; cam.pitch = 0.28; cam.dist = 7.5; }
-  if (pressed.has('quality')) setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
-  if (pressed.has('bench')) startBench();
-  if (bench) benchFrame(dt);
-  const steps = Math.max(1, Math.ceil(dt / SUB)), h = dt / steps;
-  for (let s = 0; s < steps; s++) { updateBike(h); if (s === 0) pressed.clear(); }
-  pressed.clear();
-  for (const p of peds) updatePed(p, dt);
-  syncPeds();
-  updateBikeVisual(dt);
-  updateCamera(dt, frames === 0);
-  sky.position.copy(camera.position); skyBits.position.copy(camera.position);
-  if (rain.visible) updateRain(dt);
-  updatePops(dt);
-  if (trickTimer > 0) { trickTimer -= dt; if (trickTimer <= 0) trickEl.classList.remove('show'); }
-  lineBurst = Math.max(0, lineBurst - dt * 1.5);
-  drawSpeedLines(PRESETS[cur].lines ? Math.max(lineBurst, (Math.abs(bike.speed) - 16) / 7, bike.air > 0.4 ? 0.3 : 0) : 0);
-  if (frames % 4 === 0) { scoreEl.textContent = score; speedEl.textContent = Math.round(Math.abs(bike.speed) * 3.6); }
-  if (composer && PRESETS[cur].post) composer.render(dt); else renderer.render(scene, camera);
-  frames++; fpsFrames++; fpsTime += dt; warm += dt;
-  if (dts.length < 120) {
-    dts.push(dt);
-    if (dts.length === 120) { const sorted = [...dts].sort((a, b) => a - b); hz = Math.max(60, snapHz(1 / sorted[12])); }
-  }
-  if (fpsTime >= 1) {
-    fps = fpsFrames / fpsTime; fpsFrames = 0; fpsTime = 0;
-    if (!bench && mode === 'auto' && warm > 2.5) autoTune();
-    updateQLabel();
-  }
-}
-
-// ---- automatic quality: reads the screen's refresh rate, steps down when frames drop, up when there's room ----
-const dts = [];
-let hz = 60, ceilingIdx = 0, goodStreak = 0, badStreak = 0;
-function snapHz(f) { return [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240].reduce((a, b) => (Math.abs(b - f) < Math.abs(a - f) ? b : a)); }
-function autoTune() {
-  const idx = ORDER.indexOf(cur), target = Math.min(hz, 90);
-  if (fps < target * 0.85) {
-    goodStreak = 0;
-    if (++badStreak >= 2 && idx < ORDER.length - 1) { applyQuality(ORDER[idx + 1]); ceilingIdx = Math.max(ceilingIdx, idx + 1); badStreak = 0; warm = 1.5; }
-  } else {
-    badStreak = 0;
-    if (fps >= target * 0.97 && idx > ceilingIdx) { if (++goodStreak >= 4) { applyQuality(ORDER[idx - 1]); goodStreak = 0; warm = 1.5; } }
-    else goodStreak = 0;
-  }
-}
-function onQualityChange(q) {
-  rain.visible = q.rain > 0; rain.geometry.setDrawRange(0, Math.floor(RAIN_N * q.rain));
-  headlight.intensity = q.light;
-  updateQLabel();
-}
-const qBtn = document.getElementById('qBtn');
-function updateQLabel() {
-  fpsEl.textContent = `${Math.round(fps)} FPS · ${hz} Hz`;
-  qBtn.textContent = mode === 'auto' ? `AUTO · ${PRESETS[cur].label}` : PRESETS[cur].label;
-}
-function setMode(m) {
-  mode = m;
-  try { window.localStorage.setItem('bmx-quality', m); } catch (e) { /* private mode */ }
-  if (m === 'auto') { ceilingIdx = 0; goodStreak = badStreak = 0; warm = 0; } else applyQuality(m);
-  updateQLabel();
-}
-const MODES = ['auto', 'high', 'medium', 'low'];
-qBtn.addEventListener('click', (e) => { e.stopPropagation(); setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]); });
-qBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-
-// ---- speed test: rides a loop on HIGH, MEDIUM and LOW and measures real frame rates in this browser ----
-let bench = null;
-const benchEl = document.getElementById('bench');
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function startBench() {
-  if (bench) return;
-  bench = { list: ['high', 'medium', 'low'], i: 0, t: 0, times: [], results: [], prevCur: cur };
-  helpEl.classList.add('hidden'); hideTitle();
-  beginBenchStep();
-}
-function beginBenchStep() {
-  applyQuality(bench.list[bench.i]); respawn(); bench.t = 0; bench.times = [];
-  benchEl.hidden = false;
-  benchEl.innerHTML = `<b>Testing speed…</b><br>${PRESETS[bench.list[bench.i]].label} (${bench.i + 1} of ${bench.list.length}), about ${(bench.list.length - bench.i) * 6} s left`;
-}
-function benchFrame(dt) {
-  bench.t += dt;
-  held.up = true; joy.x = -0.3;     // autopilot: pedal and lean into a loop around the plaza
-  if (bench.t > 1.5) bench.times.push(dt);
-  if (bench.t > 6.5) {
-    const s = [...bench.times].sort((a, b) => a - b), total = bench.times.reduce((a, b) => a + b, 0);
-    const p99 = s[Math.min(s.length - 1, Math.floor(s.length * 0.99))];
-    bench.results.push({ name: bench.list[bench.i], fps: Math.round(bench.times.length / total), worst: Math.round(1 / p99) });
-    if (++bench.i < bench.list.length) beginBenchStep(); else finishBench();
-  }
-}
-function finishBench() {
-  held.up = false; joy.x = 0; respawn();
-  const target = Math.min(hz, 90) * 0.9;
-  const best = bench.results.find((r) => r.fps >= target) || bench.results[bench.results.length - 1];
-  const using = mode === 'auto' ? best.name : bench.prevCur;
-  applyQuality(using);
-  if (mode === 'auto') { ceilingIdx = ORDER.indexOf(best.name); warm = 0; }
-  window.__benchResult = { hz, gpu: gpuName, software: SOFTWARE, results: bench.results, using };
-  benchEl.innerHTML = `<b>Speed test</b><br>Screen: ${hz} Hz${gpuName ? `<br><small>${esc(gpuName)}</small>` : ''}<br>`
-    + bench.results.map((r) => `${PRESETS[r.name].label}: <b>${r.fps} FPS</b> <small>(slowest frames ${r.worst})</small>`).join('<br>')
-    + `<br>Now using <b>${PRESETS[using].label}</b>${mode === 'auto' ? '' : ' (your pick)'}<br><button id="benchClose">OK</button>`;
-  document.getElementById('benchClose').addEventListener('click', () => { benchEl.hidden = true; });
-  bench = null; updateQLabel();
-}
-document.getElementById('benchBtn').addEventListener('click', startBench);
-if (/[?&]bench\b/.test(window.location.search)) setTimeout(startBench, 2500);
-if (SOFTWARE) {
-  const h = document.getElementById('hint'); h.hidden = false;
-  h.textContent = 'Your browser is drawing 3D without the graphics card, so it will be choppy. Turn on hardware acceleration (graphics acceleration) in the browser settings, then reload.';
-}
-renderer.setAnimationLoop(tick);
-ready = true; onQualityChange(PRESETS[cur]);
-if (gpuName) document.getElementById('gpu').textContent = 'Graphics: ' + gpuName;
-
-// a small hook for automated tests
-window.__game = { bike, peds, get score() { return score; }, held, pressed, joy, renderer, scene, get fps() { return fps; }, get hz() { return hz; },
-  get quality() { return cur; }, get mode() { return mode; }, setMode, startBench, get benching() { return !!bench; } };
-document.getElementById('err').hidden = true;
-</script>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>

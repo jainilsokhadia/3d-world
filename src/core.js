@@ -1,0 +1,165 @@
+// Shared helpers: math, cel-shaded materials, ink outlines and geometry baking.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const UP = V(0, 1, 0), ZAX = V(0, 0, 1);
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const randi = (a, b) => Math.floor(rand(a, b + 1));
+export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
+export const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+export const angleDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+export const INK = 0x1b1530;
+
+export const gradientMap = (() => {
+  const d = new Uint8Array([150, 150, 150, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
+  const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
+  return t;
+})();
+
+const cache = new Map();
+export function toon(color, opts = {}) {
+  const key = `t${color}-${opts.side || 0}`;
+  if (!cache.has(key)) cache.set(key, new THREE.MeshToonMaterial({ color, gradientMap, side: opts.side ?? THREE.FrontSide }));
+  return cache.get(key);
+}
+export function glow(color) {
+  const key = `g${color}`;
+  if (!cache.has(key)) cache.set(key, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  return cache.get(key);
+}
+export function lineMat(color = INK) {
+  const key = `l${color}`;
+  if (!cache.has(key)) cache.set(key, new THREE.LineBasicMaterial({ color }));
+  return cache.get(key);
+}
+export function texMat(tex, side = THREE.FrontSide) { return new THREE.MeshToonMaterial({ map: tex, gradientMap, side }); }
+export function canvasTex(w, h, draw, repeat = false) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.userData = { canvas: c, draw };
+  return t;
+}
+export function redraw(t) { const c = t.userData.canvas; t.userData.draw(c.getContext('2d'), c.width, c.height); t.needsUpdate = true; }
+
+function makeOutline(width) {
+  const m = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${width.toFixed(3)};`); };
+  m.customProgramCacheKey = () => 'ink' + width;
+  return m;
+}
+export const outlineThin = makeOutline(0.022);
+export const outlineMid = makeOutline(0.05);
+export const outlineThick = makeOutline(0.12);
+
+export function mesh(geo, mat, opts = {}) {
+  const { outline = outlineThin } = opts;
+  const m = new THREE.Mesh(geo, typeof mat === 'number' ? toon(mat) : mat);
+  if (outline) { const o = new THREE.Mesh(geo, outline); o.userData.ink = true; m.add(o); }
+  return m;
+}
+export function box(w, h, d, color, x = 0, y = 0, z = 0, outline = outlineThin) { return mesh(new THREE.BoxGeometry(w, h, d), color, { outline }).translateX(x).translateY(y).translateZ(z); }
+export function cyl(rt, rb, h, color, x = 0, y = 0, z = 0, seg = 12, outline = outlineThin) { return mesh(new THREE.CylinderGeometry(rt, rb, h, seg), color, { outline }).translateX(x).translateY(y).translateZ(z); }
+export function ball(r, color, x = 0, y = 0, z = 0, outline = outlineThin) { return mesh(new THREE.SphereGeometry(r, 14, 10), color, { outline }).translateX(x).translateY(y).translateZ(z); }
+export function limb(a, b, r, mat, outline = outlineThin, seg = 10) {
+  const dir = b.clone().sub(a); const len = dir.length();
+  const m = mesh(new THREE.CylinderGeometry(r, r, len, seg), mat, { outline });
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(UP, dir.normalize());
+  return m;
+}
+
+// ---- baking: merges static parts into a few draw calls ----
+const tmpColor = new THREE.Color();
+export function prepGeo(geo, matrix, isLine, color) {
+  let g = geo.clone();
+  if (g.index) g = g.toNonIndexed();
+  g.applyMatrix4(matrix);
+  const keep = isLine ? ['position'] : color === 'keep' ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv'];
+  if (color === 'keep') color = undefined;
+  for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
+  if (!isLine && !g.attributes.normal) g.computeVertexNormals();
+  if (!isLine && !g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  if (color !== undefined) {
+    const n = g.attributes.position.count, arr = new Float32Array(n * 3);
+    tmpColor.set(color); for (let i = 0; i < n; i++) { arr[i * 3] = tmpColor.r; arr[i * 3 + 1] = tmpColor.g; arr[i * 3 + 2] = tmpColor.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  }
+  g.morphAttributes = {};
+  return g;
+}
+function addToBucket(buckets, obj, matrix) {
+  const isLine = !!obj.isLineSegments;
+  const key = obj.material.uuid + (isLine ? 'L' : 'M');
+  if (!buckets.has(key)) buckets.set(key, { mat: obj.material, isLine, geos: [], cast: !obj.material.userData?.noShadow });
+  buckets.get(key).geos.push(prepGeo(obj.geometry, matrix, isLine));
+}
+function buildBuckets(buckets, target, shadows) {
+  const out = [];
+  for (const b of buckets.values()) {
+    const merged = mergeGeometries(b.geos, false);
+    const o = b.isLine ? new THREE.LineSegments(merged, b.mat) : new THREE.Mesh(merged, b.mat);
+    if (!b.isLine && shadows && b.mat.isMeshToonMaterial) { o.castShadow = b.cast; o.receiveShadow = true; }
+    target.add(o); out.push(o);
+  }
+  return out;
+}
+// Bakes everything under root (world space) into merged meshes added to target.
+export function bakeWorld(root, target, shadows = true) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  root.traverse((o) => { if ((o.isMesh && !o.isInstancedMesh) || o.isLineSegments) addToBucket(buckets, o, o.matrixWorld); });
+  return buildBuckets(buckets, target, shadows);
+}
+// Bakes the direct mesh children of a group (keeps sub-groups, which may animate).
+export function bakeChildren(group) {
+  const buckets = new Map(), gone = [];
+  for (const c of group.children) {
+    if (!c.isMesh) continue;
+    c.updateMatrix(); addToBucket(buckets, c, c.matrix);
+    for (const cc of c.children) if (cc.isMesh) { cc.updateMatrix(); addToBucket(buckets, cc, c.matrix.clone().multiply(cc.matrix)); }
+    gone.push(c);
+  }
+  gone.forEach((c) => group.remove(c));
+  return buildBuckets(buckets, group, false);
+}
+// Bakes a whole group into ONE vertex-coloured mesh plus one outline: two draw calls for a full vehicle.
+export const vcMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap });
+export function bakeColored(group, outline = outlineThin) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), geos = [], inkGeos = [];
+  const m4 = new THREE.Matrix4();
+  group.traverse((o) => {
+    if (!o.isMesh || o.userData.ink || o.userData.keep) return;
+    m4.multiplyMatrices(inv, o.matrixWorld);
+    const col = o.material.vertexColors && o.geometry.attributes.color ? 'keep' : o.material.color ? o.material.color.getHex() : 0xffffff;
+    geos.push(prepGeo(o.geometry, m4, false, col));
+    if (o.children.some((c) => c.userData.ink)) inkGeos.push(prepGeo(o.geometry, m4, false));
+  });
+  const merged = mergeGeometries(geos, false);
+  const m = new THREE.Mesh(merged, vcMat);
+  if (outline && inkGeos.length) { const o = new THREE.Mesh(mergeGeometries(inkGeos, false), outline); o.userData.ink = true; m.add(o); }
+  return m;
+}
+// Replaces the static (non-group) children of a group with a single coloured mesh.
+export function bakeGroupColored(group) {
+  const statics = group.children.filter((c) => c.isMesh && !c.userData.keep);
+  if (!statics.length) return;
+  const tmp = new THREE.Group(); tmp.matrixAutoUpdate = false;
+  statics.forEach((c) => { group.remove(c); tmp.add(c); });
+  const baked = bakeColored(tmp);
+  group.add(baked);
+}
+// Bakes a whole model (wheels and all) into one coloured mesh + outline, keeping see-through parts as they are.
+export function bakeWhole(group) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), kept = [];
+  group.traverse((o) => { if (o.isMesh && o.userData.keep) { const k = new THREE.Mesh(o.geometry, o.material); new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld).decompose(k.position, k.quaternion, k.scale); k.userData.keep = true; kept.push(k); } });
+  const out = new THREE.Group(); out.add(bakeColored(group)); kept.forEach((k) => out.add(k));
+  return out;
+}

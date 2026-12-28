@@ -1,0 +1,250 @@
+// People, traffic and animals, plus what they shout. Rude lines are comic gaali, never aimed at any group.
+import * as THREE from 'three';
+import { V, rand, pick, clamp, damp, angleDiff, toon, gradientMap, outlineThin, mesh, box, cyl, ball, bakeColored, bakeWhole, INK } from './core.js';
+import { buildVehicle, driverBust, TRAFFIC_TYPES, TRAFFIC_WEIGHTS } from './vehicles.js';
+import { ROADS } from './world.js';
+
+export const LINES = {
+  near: ['Kya scene hai bhai?', 'Selfie le lu?', 'Bhai helmet pehen le!', 'Arre waah, mast ride!', 'Chai piyega?', 'Jugaad first class!', 'Bhai, lift dega?', 'Moye moye...', 'Kitne ka liya?', 'Ek number bhai!', 'Dhyan se chalana beta', 'Reel bana raha hai kya?'],
+  cut: ['Abey andha hai kya!', 'Oye! Dekh ke chala!', 'Saale, maarega kya?', 'Kamine, dheere chala!', 'Abe gadhe!', 'Ullu ke patthe!', 'Bewakoof kahin ka!', 'Teri toh...!', 'Abey chal hatt!', 'Nalayak!', 'Pagal hai kya?!', 'Chomu kahin ka!'],
+  hit: ['Aaaah meri kamar!', 'Teri toh!', 'Police bulaunga!', 'Nuksaan ke paise de!', 'Mummyyy!', 'Saale, ruk tu!', 'Kya bakwaas hai!', 'Oye hoye, gir gaya!'],
+  angry: ['Ruk saale!', 'Idhar aa tu!', 'Aaj nahi chhodunga!'],
+  flee: ['Bhaago!', 'Bachaooo!', 'Yeh pagal hai!'],
+  horn: ['Haan haan, ja raha hu!', 'Kaan phod dega kya!', 'Horn kam baja!', 'Abey dheere!'],
+  traffic: ['Peeeep! Abey hatt!', 'Line mein chal!', 'Andha hai kya?', 'Saala, gaadi thok di!', 'Bhai dhyan se!', 'Kya kar raha hai be!', 'Side de na!'],
+  shoved: ['Le, kha dhakka!', 'Ab bata!', 'Seedha ho ja!'],
+};
+
+// ---------------- crowd: fully instanced ----------------
+export function createCrowd(scene, W, count, say) {
+  const PG = {
+    body: new THREE.BoxGeometry(0.46, 0.6, 0.28), head: new THREE.SphereGeometry(0.16, 12, 8),
+    hair: new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    leg: new THREE.BoxGeometry(0.16, 0.86, 0.18).translate(0, -0.43, 0), arm: new THREE.BoxGeometry(0.12, 0.6, 0.12).translate(0, -0.3, 0),
+    eye: new THREE.SphereGeometry(0.03, 6, 6), shadow: new THREE.CircleGeometry(0.5, 14).rotateX(-Math.PI / 2),
+  };
+  const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap });
+  const IM = (geo, m, n, share) => { const x = new THREE.InstancedMesh(geo, m, n); x.frustumCulled = false; if (share) x.instanceMatrix = share.instanceMatrix; else x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(x); return x; };
+  const I = {};
+  for (const [k, mult] of [['body', 1], ['head', 1], ['hair', 1], ['leg', 2], ['arm', 2]]) { I[k] = IM(PG[k], mat, count * mult); I[k].castShadow = true; IM(PG[k], outlineThin, count * mult, I[k]); }
+  I.eye = IM(PG.eye, toon(INK), count * 2);
+  const shadows = IM(PG.shadow, new THREE.MeshBasicMaterial({ color: 0x2a2150, transparent: true, opacity: 0.3, depthWrite: false }), count);
+  const SKINS = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xa5714a];
+  const HAIRS = [0x1a1626, 0x2a2238, 0x3b2a20, 0x1a1626, 0x5c3a21, 0xf2f2f7, 0xff7eb6];
+  const SHIRTS = [0xff5fa2, 0x2ec4ff, 0xffd23f, 0x7ed957, 0x9b5de5, 0xff8a5c, 0xffffff, 0xff9933, 0x40c4b0, 0xc0392b, 0xfff3e0];
+  const PANTS = [0x3b2f7a, 0x2a2540, 0x4a6fa5, 0x6b4a36, 0xfff3e0, 0x1f4e5f];
+  const weighted = []; W.loops.forEach((l) => { for (let i = 0; i < l.w; i++) weighted.push(l); });
+  const peds = [], c = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const g = new THREE.Object3D(); g.rotation.order = 'YXZ';
+    const a = (x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); g.add(o); return o; };
+    const p = { g, body: a(0, 1.2, 0), head: a(0, 1.68, 0), hair: a(0, 1.71, -0.02), eyeL: a(-0.06, 1.69, 0.145), eyeR: a(0.06, 1.69, 0.145), legL: a(-0.12, 0.9, 0), legR: a(0.12, 0.9, 0), armL: a(-0.31, 1.46, 0), armR: a(0.31, 1.46, 0) };
+    p.hair.rotation.x = -0.25; p.eyeL.scale.set(1, 1.5, 0.6); p.eyeR.scale.set(1, 1.5, 0.6);
+    const shirt = pick(SHIRTS), pants = pick(PANTS);
+    I.body.setColorAt(i, c.setHex(shirt)); I.head.setColorAt(i, c.setHex(pick(SKINS))); I.hair.setColorAt(i, c.setHex(pick(HAIRS)));
+    I.leg.setColorAt(i * 2, c.setHex(pants)); I.leg.setColorAt(i * 2 + 1, c); I.arm.setColorAt(i * 2, c.setHex(shirt)); I.arm.setColorAt(i * 2 + 1, c);
+    const loop = pick(weighted), edge = Math.floor(Math.random() * 4), dir = Math.random() < 0.5 ? 1 : -1;
+    const A = loop.corners[edge], B = loop.corners[(edge + 1) % 4];
+    Object.assign(p, { corners: loop.corners, dir, target: dir > 0 ? (edge + 1) % 4 : edge, pos: A.clone().lerp(B, Math.random()), vel: V(), state: 'walk', t: 0, phase: rand(0, 6), speed: rand(1.0, 1.6), fall: 0, talk: rand(0, 5) });
+    peds.push(p);
+  }
+  for (const k of ['body', 'head', 'hair', 'leg', 'arm']) I[k].instanceColor.needsUpdate = true;
+
+  const toP = V(), sm4 = new THREE.Matrix4(), sQ = new THREE.Quaternion(), sS = V(1, 1, 1), sP = V();
+  function walkTo(p, target, speed, dt) {
+    const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.05) return true;
+    const s = Math.min(d, speed * dt), nx = p.pos.x + dx / d * s, nz = p.pos.z + dz / d * s;
+    if (!W.blockedSolid(nx, nz, 0.3)) { p.pos.x = nx; p.pos.z = nz; }
+    else if (!W.blockedSolid(nx, p.pos.z, 0.3)) p.pos.x = nx;
+    else if (!W.blockedSolid(p.pos.x, nz, 0.3)) p.pos.z = nz;
+    p.g.rotation.y += angleDiff(Math.atan2(dx, dz), p.g.rotation.y) * Math.min(1, dt * 10);
+    return d < 0.3;
+  }
+  function legs(p, rate, amp, dt) {
+    p.phase += dt * rate; const s = Math.sin(p.phase) * amp;
+    p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.8; p.armR.rotation.x = s * 0.8; p.armL.rotation.z = p.armR.rotation.z = 0;
+  }
+  function nearestOnLoop(p) {
+    const cr = p.corners, minX = cr[0].x, maxX = cr[1].x, minZ = cr[0].z, maxZ = cr[2].z;
+    let x = clamp(p.pos.x, minX, maxX), z = clamp(p.pos.z, minZ, maxZ);
+    const ds = [z - minZ, maxX - x, maxZ - z, x - minX], e = ds.indexOf(Math.min(...ds));
+    if (e === 0) z = minZ; else if (e === 1) x = maxX; else if (e === 2) z = maxZ; else x = minX;
+    return { pt: V(x, 0, z), edge: e };
+  }
+  const crowd = {
+    peds,
+    knock(p, dir, power) {
+      if (p.state === 'down') return;
+      p.state = 'down'; p.t = 0;
+      p.vel.set(dir.x * power, 2.5 + power * 0.35, dir.z * power);
+      p.g.rotation.y = Math.atan2(-dir.x, -dir.z);
+      say(pick(LINES.hit), p.pos, 'hit');
+    },
+    scare(from, radius) {   // a horn blast: people nearby jump aside and complain
+      let n = 0;
+      for (const p of peds) {
+        if (p.state !== 'walk' && p.state !== 'return') continue;
+        const d = p.pos.distanceTo(from); if (d > radius) continue;
+        p.state = 'flee'; p.t = 1.5; if (n++ < 2) say(pick(LINES.horn), p.pos, 'talk');
+      }
+    },
+    update(dt, player) {
+      const pp = player.pos, spd = Math.abs(player.speed);
+      peds.forEach((p, i) => {
+        p.t += dt; p.talk -= dt;
+        toP.set(pp.x - p.pos.x, 0, pp.z - p.pos.z); const d = toP.length();
+        if (d > 90 && p.state === 'walk') { if (walkTo(p, p.corners[p.target], p.speed, dt)) p.target = (p.target + p.dir + 4) % 4; legs(p, p.speed * 5, 0.55, dt); }
+        else {
+          const hitR = player.radius + 0.4;
+          if (p.state !== 'down' && p.state !== 'getup' && !player.crashed && d < hitR && Math.abs(pp.y - p.pos.y) < 1.6 && spd > 2.5) {
+            crowd.knock(p, player.dir.clone().multiplyScalar(Math.sign(player.speed) || 1), spd * 0.55 + 2); player.onHitPed(p);
+          } else if (p.talk <= 0 && p.state === 'walk') {
+            if (d < hitR + 1.6 && spd > 8) { say(pick(LINES.cut), p.pos, 'rude'); p.talk = 6; p.g.rotation.y = Math.atan2(toP.x, toP.z); }
+            else if (d < 4 && spd < 3) { say(pick(LINES.near), p.pos, 'talk'); p.talk = rand(7, 12); }
+          }
+          switch (p.state) {
+            case 'walk': if (walkTo(p, p.corners[p.target], p.speed, dt)) p.target = (p.target + p.dir + 4) % 4; legs(p, p.speed * 5, 0.55, dt); break;
+            case 'down': {
+              p.vel.y -= 20 * dt;
+              const nx = p.pos.x + p.vel.x * dt, nz = p.pos.z + p.vel.z * dt;
+              if (!W.blockedSolid(nx, p.pos.z, 0.3)) p.pos.x = nx; else p.vel.x *= -0.4;
+              if (!W.blockedSolid(p.pos.x, nz, 0.3)) p.pos.z = nz; else p.vel.z *= -0.4;
+              p.pos.y += p.vel.y * dt;
+              const gh = W.heightAt(p.pos.x, p.pos.z, p.pos.y);
+              if (p.pos.y <= gh) { p.pos.y = gh; p.vel.y = Math.abs(p.vel.y) > 3 ? -p.vel.y * 0.3 : 0; p.vel.x *= Math.exp(-5 * dt); p.vel.z *= Math.exp(-5 * dt); }
+              p.fall = damp(p.fall, 1, 7, dt);
+              p.legL.rotation.x = 0.5; p.legR.rotation.x = -0.3; p.armL.rotation.z = -1.3; p.armR.rotation.z = 1.3;
+              if (p.t > 2.6) { p.state = 'getup'; p.t = 0; }
+              break;
+            }
+            case 'getup':
+              p.fall = damp(p.fall, 0, 5, dt); p.pos.y = damp(p.pos.y, W.heightAt(p.pos.x, p.pos.z, p.pos.y + 0.3), 5, dt);
+              if (p.t > 0.8) { p.fall = 0; p.armL.rotation.z = p.armR.rotation.z = 0; p.state = Math.random() < 0.35 ? 'angry' : 'flee'; p.t = 0; say(pick(p.state === 'angry' ? LINES.angry : LINES.flee), p.pos, p.state === 'angry' ? 'rude' : 'talk'); }
+              break;
+            case 'flee': walkTo(p, toP.clone().negate().normalize().multiplyScalar(10).add(p.pos), 4.5, dt); legs(p, 16, 0.9, dt); if (p.t > 3) { p.state = 'return'; p.t = 0; } break;
+            case 'angry':
+              walkTo(p, pp, 3.6, dt); legs(p, 13, 0.8, dt); p.armR.rotation.x = -1.4;
+              if (d < player.radius + 0.9 && !player.crashed) { player.onShoved(); say(pick(LINES.shoved), p.pos, 'rude'); p.state = 'return'; p.t = 0; }
+              if (p.t > 8) { p.state = 'return'; p.t = 0; }
+              break;
+            case 'return': { const n = nearestOnLoop(p); if (walkTo(p, n.pt, p.speed * 1.3, dt) || p.t > 15) { p.target = p.dir > 0 ? (n.edge + 1) % 4 : n.edge; p.state = 'walk'; } legs(p, p.speed * 6, 0.6, dt); break; }
+          }
+        }
+        p.g.position.copy(p.pos); p.g.rotation.x = -p.fall * Math.PI / 2; if (p.fall > 0.02) p.g.position.y += 0.15 * p.fall;
+        p.g.updateMatrixWorld(true);
+        I.body.setMatrixAt(i, p.body.matrixWorld); I.head.setMatrixAt(i, p.head.matrixWorld); I.hair.setMatrixAt(i, p.hair.matrixWorld);
+        I.eye.setMatrixAt(i * 2, p.eyeL.matrixWorld); I.eye.setMatrixAt(i * 2 + 1, p.eyeR.matrixWorld);
+        I.leg.setMatrixAt(i * 2, p.legL.matrixWorld); I.leg.setMatrixAt(i * 2 + 1, p.legR.matrixWorld); I.arm.setMatrixAt(i * 2, p.armL.matrixWorld); I.arm.setMatrixAt(i * 2 + 1, p.armR.matrixWorld);
+        sS.setScalar(p.fall > 0.5 ? 1.6 : 1); shadows.setMatrixAt(i, sm4.compose(sP.set(p.pos.x, W.heightAt(p.pos.x, p.pos.z, p.pos.y + 0.2) + 0.05, p.pos.z), sQ, sS));
+      });
+      for (const k of ['body', 'head', 'hair', 'leg', 'arm', 'eye']) I[k].instanceMatrix.needsUpdate = true;
+      shadows.instanceMatrix.needsUpdate = true;
+    },
+    setShadowsVisible(v) { shadows.visible = v; },
+  };
+  return crowd;
+}
+
+// ---------------- traffic: drives on the left along the road grid ----------------
+export function createTraffic(scene, W, count, say) {
+  const LANE = 4;
+  const left = (dx, dz) => [dz, -dx];
+  const corner = (B, d, e) => { const [lx, lz] = left(d[0], d[1]); let x = B.x + lx * LANE, z = B.z + lz * LANE; if (e && (e[0] !== d[0] || e[1] !== d[1])) { const [mx, mz] = left(e[0], e[1]); x += mx * LANE; z += mz * LANE; } return V(x, 0, z); };
+  const dirOf = (A, B) => { const dx = Math.sign(B.x - A.x), dz = Math.sign(B.z - A.z); return [dx, dz]; };
+  const pickType = () => { const tot = TRAFFIC_WEIGHTS.reduce((a, b) => a + b, 0); let r = Math.random() * tot; for (let i = 0; i < TRAFFIC_TYPES.length; i++) { r -= TRAFFIC_WEIGHTS[i]; if (r <= 0) return TRAFFIC_TYPES[i]; } return TRAFFIC_TYPES[0]; };
+  const cars = [];
+  const nodes = W.road.nodes;
+  for (let i = 0; i < count; i++) {
+    const [type, colors] = pickType(), m = buildVehicle(type, pick(colors));
+    const skin = pick([0xc68642, 0x8d5524, 0xe0ac69, 0xf1c27d]), shirt = pick([0xffffff, 0x2ec4ff, 0xff9933, 0xc0392b, 0x7ed957]);
+    const bust = driverBust(skin, shirt, 0x1a1626);
+    if (m.driver) bust.position.copy(m.driver).add(V(0, -0.15, 0));
+    else if (m.pose) bust.position.set(0, m.pose.hip.y - 0.05, m.pose.hip.z + 0.05);
+    m.group.add(bust);
+    m.group = bakeWhole(m.group); m.wheels = [];   // traffic: the whole vehicle is 2 or 3 draw calls
+    m.group.children[0].castShadow = true;
+    scene.add(m.group);
+    const A = pick(nodes), B = pick(A.adj), C = pick(B.adj.filter((n) => n !== A)) || A;
+    const d = dirOf(A, B), t = rand(0.1, 0.9);
+    const [lx, lz] = left(d[0], d[1]);
+    const v = { m, type, A, B, C, pos: V(A.x + (B.x - A.x) * t + lx * LANE, 0, A.z + (B.z - A.z) * t + lz * LANE), heading: Math.atan2(-d[0], -d[1]),
+      speed: 0, cruise: type === 'bus' || type === 'truck' ? 11 : type === 'riksha' ? 10 : rand(12, 17), radius: Math.max(1, (m.width || 0.9) * 0.6), len: m.length || 2, wait: 0, honk: rand(0, 4), spin: 0, spinV: 0 };
+    v.way = corner(B, d, dirOf(B, C));
+    cars.push(v);
+  }
+  const fwd = V(), rel = V();
+  return {
+    cars,
+    update(dt, player) {
+      for (const v of cars) {
+        v.honk -= dt; v.wait -= dt;
+        fwd.set(-Math.sin(v.heading), 0, -Math.cos(v.heading));
+        let target = v.cruise;
+        // brake for the player
+        rel.set(player.pos.x - v.pos.x, 0, player.pos.z - v.pos.z);
+        const ahead = rel.dot(fwd), lat = Math.abs(rel.x * fwd.z - rel.z * fwd.x);
+        if (ahead > 0 && ahead < 9 + v.len / 2 && lat < 2.6 + player.radius) { target = 0; if (v.honk <= 0 && rel.length() < 14) { say(pick(LINES.traffic), v.pos.clone().add(V(0, 2.5, 0)), 'rude'); v.honk = rand(5, 9); } }
+        // keep a gap to the car in front
+        for (const o of cars) {
+          if (o === v) continue;
+          const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, a = dx * fwd.x + dz * fwd.z;
+          if (a > 0 && a < 6 + (v.len + o.len) / 2 && Math.abs(dx * fwd.z - dz * fwd.x) < 2.2) { target = Math.min(target, o.speed * 0.8); }
+        }
+        if (v.wait > 0) target = 0;
+        v.speed = damp(v.speed, target, target < v.speed ? 4 : 1.2, dt);
+        if (v.spinV) { v.spin += v.spinV * dt; v.spinV = damp(v.spinV, 0, 2, dt); if (Math.abs(v.spinV) < 0.1) v.spinV = 0; }
+        const dx = v.way.x - v.pos.x, dz = v.way.z - v.pos.z, dist = Math.hypot(dx, dz);
+        if (dist < 1.5) {
+          const prevD = dirOf(v.A, v.B);
+          v.A = v.B; v.B = v.C;
+          const opts = v.B.adj.filter((n) => n !== v.A);
+          v.C = opts.length ? pick(opts) : v.A;
+          v.way = corner(v.B, dirOf(v.A, v.B), dirOf(v.B, v.C));
+          void prevD;
+        } else {
+          const step = Math.min(dist, v.speed * dt);
+          v.pos.x += dx / dist * step; v.pos.z += dz / dist * step;
+          if (v.speed > 0.5) v.heading += angleDiff(Math.atan2(-dx, -dz), v.heading) * Math.min(1, dt * 4);
+        }
+        v.m.group.position.copy(v.pos); v.m.group.rotation.y = v.heading + v.spin;
+        for (const w of v.m.wheels) w.rotation.x -= v.speed / (w.userData.r || 0.3) * dt;
+      }
+    },
+  };
+}
+
+// ---------------- animals: cows in the city, camels in the desert ----------------
+export function createAnimals(scene, W, say) {
+  const list = [];
+  const make = (kind, x, z) => {
+    const g = new THREE.Group();
+    if (kind === 'cow') {
+      g.add(box(0.8, 0.7, 1.7, 0xf4ece2, 0, 1.05, 0)); g.add(box(0.5, 0.45, 0.55, 0xf4ece2, 0, 1.25, -1.05)); g.add(box(0.3, 0.2, 0.2, 0xffb0b0, 0, 1.1, -1.35, false));
+      g.add(box(0.3, 0.3, 0.3, 0x3b3550, 0.2, 1.25, 0.3, false)); for (const sx of [-0.2, 0.2]) g.add(cyl(0.03, 0.05, 0.3, 0xd9c9a0, sx, 1.55, -1.05, 6, false));
+      for (const [lx, lz] of [[-0.28, -0.6], [0.28, -0.6], [-0.28, 0.6], [0.28, 0.6]]) g.add(box(0.16, 0.75, 0.16, 0xf4ece2, lx, 0.38, lz));
+    } else {
+      g.add(box(0.7, 0.8, 1.8, 0xd9a85c, 0, 1.7, 0)); g.add(ball(0.45, 0xd9a85c, 0, 2.2, 0.1)); g.add(box(0.25, 1.0, 0.25, 0xd9a85c, 0, 2.2, -1.0)); g.add(box(0.3, 0.3, 0.6, 0xd9a85c, 0, 2.7, -1.2));
+      g.add(box(0.72, 0.1, 0.6, 0xc0392b, 0, 2.15, 0.1, false));
+      for (const [lx, lz] of [[-0.25, -0.6], [0.25, -0.6], [-0.25, 0.6], [0.25, 0.6]]) g.add(box(0.14, 1.3, 0.14, 0xd9a85c, lx, 0.65, lz));
+    }
+    const m = bakeColored(g); m.castShadow = true; const holder = new THREE.Group(); holder.add(m); scene.add(holder);
+    list.push({ kind, home: V(x, 0, z), pos: V(x, 0, z), target: V(x, 0, z), heading: rand(0, 6), wait: rand(0, 5), g: holder, radius: kind === 'cow' ? 1.0 : 1.1, talk: 0 });
+  };
+  for (const [x, z] of [[28, 0], [-28, 56], [84, -28], [-84, 28], [0, -84], [56, 84], [300, 30], [300, -40], [-150, 60], [150, -70]]) make('cow', x, z);
+  for (const [x, z] of [[-300, 230], [-260, 250], [-340, 200], [-230, 300], [-380, 260]]) make('camel', x, z);
+  return {
+    list,
+    update(dt, player) {
+      for (const a of list) {
+        a.wait -= dt; a.talk -= dt;
+        if (a.wait <= 0) { a.target.set(a.home.x + rand(-14, 14), 0, a.home.z + rand(-14, 14)); a.wait = rand(6, 12); }
+        const dx = a.target.x - a.pos.x, dz = a.target.z - a.pos.z, d = Math.hypot(dx, dz);
+        if (d > 0.5) { const s = Math.min(d, 0.8 * dt), nx = a.pos.x + dx / d * s, nz = a.pos.z + dz / d * s; if (!W.blockedSolid(nx, nz, 1) && !W.inWater(nx, nz)) { a.pos.x = nx; a.pos.z = nz; } a.heading += angleDiff(Math.atan2(-dx, -dz), a.heading) * Math.min(1, dt * 2); }
+        a.pos.y = W.heightAt(a.pos.x, a.pos.z, a.pos.y + 0.5);
+        a.g.position.copy(a.pos); a.g.rotation.y = a.heading;
+        if (a.talk <= 0 && a.pos.distanceTo(player.pos) < 5) { say(a.kind === 'cow' ? 'Mooo.' : 'Hrrmph.', a.pos.clone().add(V(0, 1.5, 0)), 'talk'); a.talk = 10; }
+      }
+    },
+  };
+}
