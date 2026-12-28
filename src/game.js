@@ -17,6 +17,8 @@ const COMBO_NAMES = [
   { need: ['flip', 'spin'], name: 'DESI TWISTER' },
   { need: ['nohand', 'flip'], name: 'JUGAAD JUGGLER' },
   { need: ['superman', 'flip'], name: 'SHAKTIMAAN DIVE' },
+  { need: ['salute', 'flip'], name: 'RAJA KI SAWARI' },
+  { need: ['donut', 'manual'], name: 'DHUAAN DHUAAN' },
   { need: ['manual', 'grind'], name: 'CUTTING CHAI GRIND' },
   { need: ['grind', 'spin'], name: 'RAILWAY PLATFORM' },
   { need: ['tilt', 'pivot'], name: 'AUTO WALA ATTITUDE' },
@@ -47,7 +49,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     radius: 0.45, dir: V(0, 0, -1), crashed: false, crashT: 0, safe: V(), safeHeading: 0, safeT: 0,
     grind: null, manualT: 0, driftT: 0, tiltT: 0, armT: 0, anim: { punch: 0, kick: 0, nohand: 0, superman: 0 },
     punchT: 0, kickT: 0, nohandT: 0, superT: 0, hitAlt: false, specialT: 0, airT: 0, airTricks: [],
-    score: 0, chain: [], chainPts: 0, chainT: 0, enabled: false, hornT: 0, digT: 0, shake: 0,
+    extraTargets: [], score: 0, chain: [], chainPts: 0, chainT: 0, enabled: false, hornT: 0, digT: 0, shake: 0,
   };
 
   function setRide(type, charId) {
@@ -128,6 +130,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
         const dx = p.pos.x - P.pos.x, dz = p.pos.z - P.pos.z, d = Math.hypot(dx, dz);
         if (d < reach && Math.abs(p.pos.y - P.pos.y) < 1.5) { const dir = V(dx, 0, dz).normalize(); crowd.knock(p, dir, 6 + Math.abs(P.speed) * 0.3); ui.impact(false); P.score += 15; ui.setScore(P.score); void side; addTrick('hit', P.hitAlt ? 'DHISHOOM' : 'LAAT', 40); return; }
       }
+      for (const t of P.extraTargets) {   // cricketers, umpires and pavilion people
+        if (t.down) continue;
+        const dx = t.pos.x - P.pos.x, dz = t.pos.z - P.pos.z;
+        if (Math.hypot(dx, dz) < reach && Math.abs(t.pos.y - P.pos.y) < 1.5 && t.knock(V(dx, 0, dz).normalize(), 6 + Math.abs(P.speed) * 0.3)) { ui.impact(false); P.score += 15; ui.setScore(P.score); addTrick('hit', P.hitAlt ? 'DHISHOOM' : 'LAAT', 40); return; }
+      }
     } else if (hit === 'horn') {
       if (P.hornT > 0) return; P.hornT = 0.6; audio.horn(P.type === 'tempo' ? 0.7 : 1);
       crowd.scare(P.pos, 16); ui.flash('PEEP PEEP!', 'info');
@@ -135,6 +142,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       if (P.digT > 0) return; P.digT = 1.0; audio.thud();
       const f = P.pos.clone().addScaledVector(P.dir, 3);
       for (const p of crowd.peds) { const d = p.pos.distanceTo(f); if (d < 3.5) { crowd.knock(p, V(p.pos.x - P.pos.x, 0, p.pos.z - P.pos.z).normalize(), 9); P.score += 20; } }
+      for (const t of P.extraTargets) { if (!t.down && Math.hypot(t.pos.x - f.x, t.pos.z - f.z) < 3.5 && t.knock(V(t.pos.x - P.pos.x, 0, t.pos.z - P.pos.z).normalize(), 9)) P.score += 20; }
       addTrick('khudai', 'KHUDAI', 60); ui.setScore(P.score);
     }
   }
@@ -146,12 +154,13 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       P.specialKind = s.special;
       if (s.special === 'nohand') P.nohandT = 0.9;
       if (s.special === 'superman') P.superT = 0.9;
+      if (s.special === 'salute') { P.nohandT = 0.9; P.superT = 0.9; }
       P.airTricks.push(s.special);
       audio.whoosh();
     } else if (P.grounded) {
       // ground: a quick 180 pivot (JCB does a full spin on the spot)
       if (P.pivotT > 0) return;
-      P.pivotT = s.kind === 'jcb' ? 1.0 : 0.45; P.pivotDir = P.steerLast >= 0 ? -1 : 1; P.pivotTotal = s.kind === 'jcb' ? TAU : Math.PI;
+      const full = s.kind === 'jcb' || P.type === 'thumper'; P.pivotT = full ? 1.0 : 0.45; P.pivotDur = P.pivotT; P.pivotDir = P.steerLast >= 0 ? -1 : 1; P.pivotTotal = full ? TAU : Math.PI;
       P.pivotDone = 0; audio.skid();
     }
   }
@@ -173,6 +182,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (inp.pressed.respawn) { respawn(); return; }
     P.steerLast = inp.steer || P.steerLast || 0;
 
+    if (s.thump) { P.thumpT = (P.thumpT || 0) - dt; if (P.thumpT <= 0) { audio.thump(); P.thumpT = 0.32 - clamp(Math.abs(P.speed) / s.max, 0, 1) * 0.2 - (inp.throttle > 0 ? 0.04 : 0); } }
     const boosting = inp.boost && inp.throttle > 0;
     const top = boosting ? s.boost : s.max;
     // throttle and brake
@@ -192,9 +202,9 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     }
     // ground pivot trick
     if (P.pivotT > 0) {
-      const d = P.pivotTotal / (kind === 'jcb' ? 1.0 : 0.45) * dt;
+      const d = P.pivotTotal / P.pivotDur * dt;
       P.heading += d * P.pivotDir; P.vHead += d * P.pivotDir; P.pivotDone += d; P.pivotT -= dt;
-      if (P.pivotT <= 0) { if (kind !== 'jcb') { P.speed = -P.speed * 0.6; P.heading = P.vHead = P.heading; } addTrick('pivot', kind === 'jcb' ? 'KHUDAI SPIN' : kind === 'two' ? '180 GHUMAO' : 'HANDBRAKE 180', 80); }
+      if (P.pivotT <= 0) { if (P.pivotTotal < TAU) P.speed = -P.speed * 0.6; if (P.type === 'thumper') addTrick('donut', 'DHUAAN DONUT', 110); else addTrick('pivot', kind === 'jcb' ? 'KHUDAI SPIN' : kind === 'two' ? '180 GHUMAO' : 'HANDBRAKE 180', 80); }
     }
     // grip: the direction of travel catches up with the nose
     P.vHead += angleDiff(P.heading, P.vHead) * Math.min(1, dt * (drifting ? 1.6 : kind === 'car' ? 10 : 30));
@@ -307,7 +317,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     const spins = Math.round(Math.abs(nearestMul(P.spin, Math.PI)) / Math.PI);
     const flips = Math.round(Math.abs(nearestMul(P.flip, TAU)) / TAU);
     const fRoll = Math.round(Math.abs(nearestMul(P.roll, TAU)) / TAU);
-    const NAMES = { whip: 'TAILWHIP', nohand: 'NO HANDER', superman: 'SUPERMAN', roll: 'BARREL ROLL', spin: 'KHUDAI TORNADO' };
+    const NAMES = { whip: 'TAILWHIP', nohand: 'NO HANDER', superman: 'SUPERMAN', salute: 'DHAK-DHAK SALUTE', roll: 'BARREL ROLL', spin: 'KHUDAI TORNADO' };
     if (spins) addTrick('spin', `${spins * 180}`, 60 * spins);
     if (flips) addTrick('flip', P.flip < 0 ? (flips > 1 ? `${flips}x FRONTFLIP` : 'FRONTFLIP') : (flips > 1 ? `${flips}x BACKFLIP` : 'BACKFLIP'), 180 * flips);
     for (const t of P.airTricks) if (t !== 'roll' || fRoll) addTrick(t, NAMES[t], t === 'roll' ? 200 : t === 'spin' ? 150 : 120);

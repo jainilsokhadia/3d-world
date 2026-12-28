@@ -39,6 +39,10 @@ const SAY = {
     cross: ['Bhai, pitch pe nahi!', 'Arre arre, crease mat kharab kar!', 'Speed dekh iski, bowler se tez!', 'Abey lodu, side se!'],
     near: ['Bas ek chakka aur, phir party!', 'Bhai, chai milegi?', 'Aaj toh jeetenge pakka', 'Bat chahiye? Shadow practice kar le'],
   },
+  chase: {
+    aus: { angry: ['Come back here, ya mongrel!', 'Oi! I am gonna get you, mate!'], shoved: ['Take that, mate!', 'How do ya like that?'] },
+    ind: { angry: ['Ruk saale!', 'Idhar aa bhosdike!', 'Aaj bat se dhoounga!'], shoved: ['Le, kha bouncer!', 'Yeh le yorker!'] },
+  },
   indpav: {
     hit: ['Abey, pavilion mein gaadi?!', 'Kit bag pe chadha diya!', 'Coach dekh raha hai, sudhar ja!', 'Gandu, mera pad tod diya!'],
     cross: ['Aaja bhai, chai pi le!', 'Dhoom machale!', 'Selfie lele, ek!', 'Oye hero, pass de!'],
@@ -168,12 +172,13 @@ export function createMatch(scene, W, ui, audio, low) {
   bowler.g.position.set(cx + 0.6, 0, zn - 16); root.add(bowler.g);
   [striker, other, bowler].forEach(bakePerson);
   const speakers = [];
-  const speak = (x, y, z, role) => speakers.push({ pos: V(x, y, z), role, cd: rand(0, 2) });
-  speak(cx - 0.3, 0, zs, 'ind'); speak(cx + 1.2, 0, zn, 'ind');
+  const speak = (x, y, z, role, c = null, parent = null) => { const sp = { pos: V(x, y, z), role, cd: rand(0, 2), c, parent, state: 'idle', t: 0, fall: 0, vel: V() };
+    if (c) { sp.home = c.g.position.clone(); sp.homeRot = c.g.rotation.y; } speakers.push(sp); return sp; };
+  speak(cx - 0.3, 0, zs, 'ind', striker, root); speak(cx + 1.2, 0, zn, 'ind', other, root); speak(cx + 0.6, 0, zn - 16, 'aus', bowler, root);
   const fixed = new THREE.Group();
-  const keeper = cricketer(AUS, AUS2, { pads: true, gloves: true, helmet: AUS2 }); keeper.g.position.set(cx, 0, zs + 3); keeper.body.scale.y = 0.75; fixed.add(keeper.g); speak(cx, 0, zs + 3, 'aus');
-  for (const [x, z] of [[-1.6, 3.5], [-3.2, 3.2], [-22, -4], [24, 2], [-40, -30], [38, -36], [0, -55], [-55, 20], [50, 30]]) { const f = cricketer(AUS, AUS2, { cap: AUS2, trim: AUS2 }); f.g.position.set(cx + x, 0, cz + z); f.g.lookAt(cx, 0, zs); f.g.rotateY(Math.PI); fixed.add(f.g); W.posts.push({ x: cx + x, z: cz + z, r: 0.35, top: 1.8 }); speak(cx + x, 0, cz + z, 'aus'); }
-  for (const [x, z] of [[0, -11.5], [-18, 9]]) { const u = cricketer(0xffffff, 0x23202e, { cap: 0xffffff, trim: 0x23202e }); u.g.position.set(cx + x, 0, cz + z); u.g.lookAt(cx, 0, zs); u.g.rotateY(Math.PI); fixed.add(u.g); speak(cx + x, 0, cz + z, 'umpire'); }
+  const keeper = cricketer(AUS, AUS2, { pads: true, gloves: true, helmet: AUS2 }); keeper.g.position.set(cx, 0, zs + 3); keeper.body.scale.y = 0.75; bakePerson(keeper); root.add(keeper.g); speak(cx, 0, zs + 3, 'aus', keeper, root);
+  for (const [x, z] of [[-1.6, 3.5], [-3.2, 3.2], [-22, -4], [24, 2], [-40, -30], [38, -36], [0, -55], [-55, 20], [50, 30]]) { const f = cricketer(AUS, AUS2, { cap: AUS2, trim: AUS2 }); f.g.position.set(cx + x, 0, cz + z); f.g.lookAt(cx, 0, zs); f.g.rotateY(Math.PI); bakePerson(f); root.add(f.g); speak(cx + x, 0, cz + z, 'aus', f, root); }
+  for (const [x, z] of [[0, -11.5], [-18, 9]]) { const u = cricketer(0xffffff, 0x23202e, { cap: 0xffffff, trim: 0x23202e }); u.g.position.set(cx + x, 0, cz + z); u.g.lookAt(cx, 0, zs); u.g.rotateY(Math.PI); bakePerson(u); root.add(u.g); speak(cx + x, 0, cz + z, 'umpire', u, root); }
   for (const z of [zs, zn]) for (const dx of [-0.12, 0, 0.12]) fixed.add(cyl(0.02, 0.02, 0.72, 0xf2d79b, cx + dx, 0.36, z + (z === zs ? 1.2 : -1.2), 6, false));
   fixed.add(box(3, 0.02, 0.06, 0xffffff, cx, 0.12, zs - 0.1, false)); fixed.add(box(3, 0.02, 0.06, 0xffffff, cx, 0.12, zn + 0.1, false));
   const fixedMesh = bakeColored(fixed); fixedMesh.castShadow = true; root.add(fixedMesh);
@@ -210,7 +215,7 @@ export function createMatch(scene, W, ui, audio, low) {
       const y = seat ? (x > 2 ? 1.8 : 1.45) - 0.9 : 0.6;
       c.g.position.set(x, y, z); c.g.rotation.y = Math.PI / 2 + rand(-0.4, 0.4); g.add(c.g);
       c.act = act; c.ph = rand(0, 6); c.base = c.g.rotation.y; pavPeople.push(c);
-      const w = toW(x, y, z); speak(w.x, w.y, w.z, role);
+      const w = toW(x, y, z); c.sp = speak(w.x, w.y, w.z, role, c, g);
     });
   }
   const indActs = [], ausActs = [];
@@ -221,6 +226,7 @@ export function createMatch(scene, W, ui, audio, low) {
   pavilion(cx - S.a * 0.73, cz - 6, Math.PI, AUS, AUS2, 0xffd21f, ausActs, 'auspav');               // Australia on the west side
   function animatePavilions(t, party) {
     for (const c of pavPeople) {
+      if (c.sp && c.sp.state !== 'idle') continue;
       const a = party && c.act !== 'sit' ? 'cheer' : c.act, ph = t + c.ph;
       c.body.rotation.set(0, 0, 0); c.body.position.y = 0;
       if (a === 'cheer') { c.body.position.y = Math.abs(Math.sin(ph * 6)) * (party ? 0.45 : 0.25); c.arms.rotation.set(2.6 + Math.sin(ph * 8) * 0.4, 0, 0); }
@@ -270,6 +276,7 @@ export function createMatch(scene, W, ui, audio, low) {
   function setCaption(html) { if (caption.innerHTML !== html) caption.innerHTML = html; }
 
   match.play = () => {
+    resetFigures();
     match.active = true; match.t = 0; match.chanted = false; setBoard('need'); ballMesh.visible = false;
     caption.hidden = false; caption.classList.add('cine'); caption.classList.remove('comm'); uniforms.uJump.value = 0.25;
     match.overLine = pick(COMMENTARY.over); match.sixLine = pick(COMMENTARY.six);
@@ -286,18 +293,69 @@ export function createMatch(scene, W, ui, audio, low) {
     caption.classList.add('comm'); caption.classList.remove('cine'); caption.hidden = false;
     caption.innerHTML = `<b>🎙 ${COMMENTATOR}:</b> ${text}`; commShow = 5; commT = rand(12, 18);
   }
+  // Same mechanics as the street crowd: bump or punch them and they go flying, get up, and may chase you.
+  const tmpV = V(), wq = new THREE.Quaternion();
+  function knock(sp, dir, power) {
+    if (!sp.c || sp.state === 'down' || sp.state === 'getup') return false;
+    const rot = sp.parent === root ? 0 : sp.parent.rotation.y;
+    tmpV.copy(dir).applyAxisAngle(V(0, 1, 0), -rot);
+    sp.state = 'down'; sp.t = 0; sp.vel.set(tmpV.x * power, 2.5 + power * 0.35, tmpV.z * power);
+    sp.c.g.rotation.y = Math.atan2(-tmpV.x, -tmpV.z) + Math.PI;
+    ui.say(pick(SAY[sp.role].hit), sp.pos, sp.role === 'umpire' ? 'hit' : 'rude');
+    if (Math.random() < 0.35) commentate(pick(COMMENTARY.hit));
+    return true;
+  }
+  const targets = speakers.filter((sp) => sp.c).map((sp) => ({ pos: sp.pos, get down() { return sp.state === 'down' || sp.state === 'getup'; }, knock: (dir, power) => knock(sp, dir, power) }));
+  function stepFigure(sp, dt, player) {
+    const g = sp.c.g; sp.t += dt;
+    if (sp.state === 'down') {
+      sp.vel.y -= 20 * dt; g.position.x += sp.vel.x * dt; g.position.z += sp.vel.z * dt; g.position.y += sp.vel.y * dt;
+      if (g.position.y <= sp.home.y) { g.position.y = sp.home.y; sp.vel.y = Math.abs(sp.vel.y) > 3 ? -sp.vel.y * 0.3 : 0; sp.vel.x *= Math.exp(-5 * dt); sp.vel.z *= Math.exp(-5 * dt); }
+      sp.fall = damp(sp.fall, 1, 7, dt);
+      if (sp.t > 2.6) { sp.state = 'getup'; sp.t = 0; }
+    } else if (sp.state === 'getup') {
+      sp.fall = damp(sp.fall, 0, 5, dt); g.position.y = damp(g.position.y, sp.home.y, 5, dt);
+      if (sp.t > 0.8) {
+        sp.fall = 0; sp.t = 0;
+        const ch = SAY.chase[sp.role];
+        if (ch && sp.parent === root && Math.random() < 0.45) { sp.state = 'angry'; ui.say(pick(ch.angry), sp.pos, 'rude'); } else sp.state = 'return';
+      }
+    } else if (sp.state === 'angry') {
+      const dx = player.pos.x - sp.pos.x, dz = player.pos.z - sp.pos.z, d = Math.hypot(dx, dz);
+      if (d > 0.1) { g.position.x += dx / d * 3.6 * dt; g.position.z += dz / d * 3.6 * dt; g.rotation.y = Math.atan2(-dx, -dz); }
+      sp.c.body.position.y = Math.abs(Math.sin(sp.t * 12)) * 0.12; sp.c.arms.rotation.x = 1.4;
+      if (d < player.radius + 0.9 && !player.crashed) { player.onShoved(); ui.say(pick(SAY.chase[sp.role].shoved), sp.pos, 'rude'); sp.state = 'return'; sp.t = 0; }
+      if (sp.t > 7) { sp.state = 'return'; sp.t = 0; }
+    } else if (sp.state === 'return') {
+      const dx = sp.home.x - g.position.x, dz = sp.home.z - g.position.z, d = Math.hypot(dx, dz);
+      sp.c.arms.rotation.x = 0;
+      if (d < 0.15 || sp.t > 20) { g.position.copy(sp.home); g.rotation.y = sp.homeRot; sp.c.body.position.y = 0; sp.state = 'idle'; }
+      else { g.position.x += dx / d * Math.min(d, 2.2 * dt); g.position.z += dz / d * Math.min(d, 2.2 * dt); g.rotation.y = Math.atan2(-dx, -dz); sp.c.body.position.y = Math.abs(Math.sin(sp.t * 9)) * 0.08; }
+    }
+    sp.c.body.rotation.x = sp.state === 'down' || sp.state === 'getup' ? -sp.fall * Math.PI / 2 : (sp.state === 'idle' ? sp.c.body.rotation.x : 0);
+    if (sp.state === 'down' || sp.state === 'getup') sp.c.body.position.y = 0.15 * sp.fall;
+    // keep the speaking point in world space
+    if (sp.parent === root) sp.pos.copy(g.position); else sp.pos.copy(g.position).applyMatrix4(sp.parent.matrixWorld);
+  }
+  function resetFigures() {
+    for (const sp of speakers) if (sp.c && sp.state !== 'idle') { sp.state = 'idle'; sp.fall = 0; sp.c.g.position.copy(sp.home); sp.c.g.rotation.y = sp.homeRot; sp.c.body.rotation.set(0, 0, 0); sp.c.body.position.y = 0; if (sp.parent === root) sp.pos.copy(sp.home); }
+  }
   function reactions(dt, player) {
     const spd = Math.abs(player.speed);
     for (const sp of speakers) {
-      sp.cd -= dt; if (sp.cd > 0) continue;
+      if (sp.c && sp.state !== 'idle') stepFigure(sp, dt, player);
+      sp.cd -= dt;
       const d = Math.hypot(player.pos.x - sp.pos.x, player.pos.z - sp.pos.z);
       if (d > 7 || Math.abs(player.pos.y - sp.pos.y) > 2.5) continue;
+      // riding into them: they go flying, just like people on the street
+      if (sp.c && sp.state === 'idle' && d < player.radius + 0.6 && spd > 2.5 && !player.crashed) {
+        tmpV.set(player.dir.x, 0, player.dir.z).multiplyScalar(Math.sign(player.speed) || 1);
+        if (knock(sp, tmpV, spd * 0.55 + 2)) { ui.impact(false); audio.thud(); player.onHitPed(sp); sp.cd = 4; }
+        continue;
+      }
+      if (sp.cd > 0 || sp.state !== 'idle') continue;
       const lines = SAY[sp.role];
-      if (d < player.radius + 1.0 && spd > 2) {
-        ui.say(pick(lines.hit), sp.pos, sp.role === 'umpire' ? 'hit' : 'rude'); ui.impact(false); audio.thud();
-        player.speed *= 0.5; player.score += 10; ui.setScore(player.score); sp.cd = 4;
-        if (Math.random() < 0.5) commentate(pick(COMMENTARY.hit));
-      } else if (d < 5 && spd > 9) { ui.say(pick(lines.cross), sp.pos, 'talk'); sp.cd = 6; }
+      if (d < 5 && spd > 9) { ui.say(pick(lines.cross), sp.pos, 'talk'); sp.cd = 6; }
       else if (d < 3.5 && spd < 3) { ui.say(pick(lines.near), sp.pos, 'talk'); sp.cd = 10; }
     }
   }
@@ -367,6 +425,6 @@ export function createMatch(scene, W, ui, audio, low) {
     if (t > T_END) finish();
     return true;
   };
-  match.root = root; match.speakers = speakers; match.pavPeople = pavPeople; match.crowdCount = N; match.board = board; match.ball = ballMesh;
+  match.root = root; match.targets = targets; match.speakers = speakers; match.pavPeople = pavPeople; match.crowdCount = N; match.board = board; match.ball = ballMesh;
   return match;
 }

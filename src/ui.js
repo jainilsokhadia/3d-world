@@ -5,9 +5,9 @@ import { CHARACTERS, CHARACTER_ORDER } from './characters.js';
 import { clamp, hex } from './core.js';
 
 const $ = (id) => document.getElementById(id);
-const ICON = { bmx: '🚲', cycle: '🚲', moto: '🏍️', scooter: '🛵', riksha: '🛺', car800: '🚗', lord: '🚗', dabba: '🚙', tempo: '🚚', jcb: '🚜' };
+const ICON = { bmx: '🚲', cycle: '🚲', moto: '🏍️', thumper: '🏍️', scooter: '🛵', riksha: '🛺', car800: '🚗', lord: '🚗', dabba: '🚙', tempo: '🚚', jcb: '🚜' };
 const STUNT_LABEL = { manual: 'WHEELIE', tilt: 'TILT', drift: 'DRIFT', arm: 'ARM' };
-const TRICK_LABEL = { whip: 'WHIP', nohand: 'NO HAND', superman: 'SUPER', roll: 'ROLL', spin: 'SPIN' };
+const TRICK_LABEL = { whip: 'WHIP', nohand: 'NO HAND', superman: 'SUPER', salute: 'SALUTE', roll: 'ROLL', spin: 'SPIN' };
 const HIT_LABEL = { punch: 'HIT', horn: 'HORN', dig: 'DIG' };
 
 export function createUI(host) {

@@ -143,6 +143,7 @@ const audio = (() => {
     unlock: () => { const a = ctx(); if (a && a.state === 'suspended') a.resume(); },
     horn: (p = 1) => { tone(420 * p, 0.35, 'square', 0.05); tone(530 * p, 0.35, 'square', 0.04); },
     thud: () => { tone(90, 0.18, 'sine', 0.12, -40); noise(0.08, 0.05); },
+    thump: () => tone(52, 0.09, 'sine', 0.09, -12),
     crack: () => { tone(1800, 0.06, 'square', 0.08); noise(0.05, 0.1); },
     roar: () => { noise(2.6, 0.07); setTimeout(() => noise(2.0, 0.05), 900); },
     whoosh: () => noise(0.18, 0.03), skid: () => noise(0.35, 0.04), splash: () => noise(0.6, 0.08), grind: () => tone(1400, 0.25, 'sawtooth', 0.015, -300),
@@ -153,6 +154,7 @@ player.setRide(ui.sel.ride, ui.sel.char);
 player.spawn(world.spawns[ui.sel.spot] || world.spawns.amdavad);
 ui.buildMenus(world.spawns);
 const match = createMatch(scene, world, ui, audio, LOW);
+player.extraTargets = match.targets;
 
 // ---------------- quality ----------------
 let ready = false;

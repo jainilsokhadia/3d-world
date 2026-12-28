@@ -7,7 +7,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 ## What's in it
 
 - **Nine districts**, original takes inspired by real places: an Amdavad pol with a stunt plaza, Dharavi gullies with a cricket ground, a Jantar Mantar mega ramp, the India Gate boulevard, a Motera-style stadium, a Statue of Unity riverside, a Goa beach, Jaisalmer dunes and fort, and a construction site.
-- **Ten rides** (made-up names, no real brands): BMX, Desi Cycle, Thunder Bike, Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
+- **Eleven rides** (made-up names, no real brands): BMX, Desi Cycle, Thunder Bike, Dhak-Dhak 350 (a classic heavy thumper), Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
 - **Four heroes**: Raju, Pinky, Bunty and Golu.
 - **Busy streets**: hundreds of people, left-hand traffic of cars, autos, scooters, bikes, tempos, buses and trucks, plus wandering cows and desert camels.
 - **People talk back**, each in their own mood: some are polite, some sarcastic, and some use comic gaali when you cut past fast or knock them over (strong language is on by default and can be turned off in Settings), and some will chase you.

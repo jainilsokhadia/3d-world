@@ -7,6 +7,7 @@ export const VEHICLES = {
   bmx:     { name: 'BMX', blurb: 'Flips, whips, grinds', kind: 'two', max: 15, boost: 22, accel: 10, turn: 2.6, hop: 6.6, radius: 0.45, grind: true, special: 'whip', stunt: 'manual', hit: 'punch' },
   cycle:   { name: 'Desi Cycle', blurb: 'Heavy, steady, no-hander king', kind: 'two', max: 12, boost: 17, accel: 8, turn: 2.4, hop: 5.2, radius: 0.5, grind: true, special: 'nohand', stunt: 'manual', hit: 'punch' },
   moto:    { name: 'Thunder Bike', blurb: 'Fast, wheelies, superman', kind: 'two', max: 30, boost: 40, accel: 14, turn: 2.0, hop: 5.0, radius: 0.6, special: 'superman', stunt: 'manual', stoppie: true, hit: 'punch' },
+  thumper: { name: 'Dhak-Dhak 350', blurb: 'Heavy desi thumper, salutes and donuts', kind: 'two', max: 26, boost: 34, accel: 10, turn: 1.9, hop: 4.6, radius: 0.65, special: 'salute', stunt: 'manual', stoppie: true, hit: 'punch', thump: true },
   scooter: { name: 'Rani Scooter', blurb: 'Zippy, selfie no-hander', kind: 'two', max: 22, boost: 28, accel: 11, turn: 2.4, hop: 4.4, radius: 0.55, special: 'nohand', stunt: 'manual', hit: 'punch' },
   riksha:  { name: 'Tuk-Tuk Riksha', blurb: 'Two-wheel tilts, barrel rolls', kind: 'riksha', max: 20, boost: 26, accel: 9, turn: 2.1, hop: 3.8, radius: 1.1, special: 'roll', stunt: 'tilt', hit: 'horn' },
   car800:  { name: 'Chhotu 800', blurb: 'Small, light, drifts easy', kind: 'car', max: 30, boost: 40, accel: 11, turn: 1.9, hop: 4.2, radius: 1.4, special: 'roll', stunt: 'drift', hit: 'horn' },
@@ -15,7 +16,7 @@ export const VEHICLES = {
   tempo:   { name: 'Bhaari Tempo', blurb: 'Heavy, horn OK please', kind: 'car', max: 24, boost: 30, accel: 7, turn: 1.6, hop: 3.4, radius: 1.9, special: 'roll', stunt: 'drift', hit: 'horn' },
   jcb:     { name: 'Khudai Machine', blurb: 'Digs, scoops, spins in place', kind: 'jcb', max: 12, boost: 16, accel: 6, turn: 1.8, hop: 5.5, radius: 2.1, special: 'spin', stunt: 'arm', hit: 'dig' },
 };
-export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb'];
+export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb'];
 
 const glass = new THREE.MeshToonMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.45, depthWrite: false });
 const hornTex = canvasTex(256, 96, (x, w, h) => {
@@ -83,6 +84,33 @@ const BUILDERS = {
     const fw = bikeWheel(0.38, 0.03, 0x23203a, 0xe6ecff, 12); fw.position.copy(F); front.add(fw);
     return finish({ group, wheels: [rw, fw], frontPivot, statics: [frame, front], height: 1.2, length: 1.6,
       pose: { hip: V(0, 1.04, 0.24), lean: 0.2, handL: V(-0.3, 1.14, -0.3), handR: V(0.3, 1.14, -0.3), footL: V(-0.14, 0.42, 0.1), footR: V(0.14, 0.22, -0.05) } });
+  },
+  // classic heavy thumper: rounded chrome-trim tank, round lamp, tall bars, long chrome exhaust (original design, no badges)
+  thumper(color = 0x1b1b24) {
+    const group = new THREE.Group(), HT = V(0, 0, -0.66);
+    const body = new THREE.Group(); group.add(body);
+    const frontPivot = new THREE.Group(); frontPivot.position.copy(HT); group.add(frontPivot);
+    const front = new THREE.Group(); front.position.copy(HT).negate(); frontPivot.add(front);
+    const CH = toon(0xe6ecff);
+    const tank = ball(0.26, color, 0, 0.92, -0.28); tank.scale.set(0.85, 0.62, 1.35); body.add(tank);
+    body.add(box(0.05, 0.03, 0.52, 0xffd23f, 0.2, 0.95, -0.28, false)); body.add(box(0.05, 0.03, 0.52, 0xffd23f, -0.2, 0.95, -0.28, false));   // gold pinstripes
+    body.add(box(0.32, 0.1, 0.42, 0x3b2a20, 0, 0.9, 0.18));             // sprung rider seat
+    body.add(box(0.28, 0.08, 0.32, 0x3b2a20, 0, 0.86, 0.6));            // pillion seat
+    body.add(box(0.3, 0.36, 0.4, 0x23202e, 0, 0.52, -0.05));            // engine block
+    for (let i = 0; i < 4; i++) body.add(box(0.34, 0.025, 0.3, 0xcfd6e6, 0, 0.62 + i * 0.06, -0.12, false));   // chrome fins
+    body.add(limb(V(0.16, 0.42, -0.1), V(0.2, 0.36, 1.05), 0.055, CH)); body.add(cyl(0.07, 0.05, 0.22, 0xe6ecff, 0.2, 0.36, 1.12).rotateX(Math.PI / 2));   // long exhaust, fishtail
+    body.add(box(0.3, 0.06, 0.62, color, 0, 0.7, 0.85)); body.add(box(0.16, 0.08, 0.06, 0xff4040, 0, 0.78, 1.15));   // rear fender, tail lamp
+    body.add(box(0.12, 0.3, 0.32, 0x23202e, 0.2, 0.68, 0.45)); body.add(box(0.12, 0.3, 0.32, 0x23202e, -0.2, 0.68, 0.45));   // side boxes
+    for (const sx of [-0.13, 0.13]) body.add(limb(V(sx, 0.4, 0.82), V(sx * 0.7, 0.82, 0.2), 0.03, CH));
+    front.add(limb(V(-0.08, 1.1, -0.62), V(-0.08, 0.36, -1.0), 0.035, CH)); front.add(limb(V(0.08, 1.1, -0.62), V(0.08, 0.36, -1.0), 0.035, CH));
+    front.add(limb(V(-0.4, 1.2, -0.5), V(0.4, 1.2, -0.5), 0.022, CH));   // tall wide bars
+    for (const sx of [-1, 1]) { front.add(limb(V(sx * 0.08, 1.1, -0.62), V(sx * 0.3, 1.2, -0.52), 0.02, CH)); front.add(limb(V(sx * 0.36, 1.2, -0.5), V(sx * 0.46, 1.2, -0.5), 0.03, toon(0x23202e))); }
+    front.add(cyl(0.14, 0.14, 0.12, 0xe6ecff, 0, 1.0, -0.78).rotateX(Math.PI / 2)); front.add(cyl(0.11, 0.11, 0.13, 0xfffbe6, 0, 1.0, -0.79, 12, false).rotateX(Math.PI / 2));   // round lamp
+    front.add(box(0.24, 0.06, 0.5, color, 0, 0.7, -1.0));               // deep front fender
+    const rw = carWheel(0.34, 0.16); rw.position.set(0, 0.34, 0.86); body.add(rw);
+    const fw = carWheel(0.34, 0.12); fw.position.set(0, 0.34, -1.02); front.add(fw);
+    return finish({ group, wheels: [rw, fw], frontPivot, statics: [body, front], height: 1.25, length: 2.25,
+      pose: { hip: V(0, 1.0, 0.2), lean: 0.12, handL: V(-0.4, 1.2, -0.5), handR: V(0.4, 1.2, -0.5), footL: V(-0.22, 0.42, -0.25), footR: V(0.22, 0.42, -0.25) } });
   },
   moto(color = 0xc0392b) {
     const group = new THREE.Group(), HT = V(0, 0, -0.62);
@@ -242,8 +270,8 @@ export function driverBust(skin, shirt, hair) {
 }
 export const TRAFFIC_TYPES = [
   ['car800', [0xffffff, 0xe8e0d0, 0xc0392b, 0x2a6fd1]], ['lord', [0xc0392b, 0xffffff, 0x9aa3ad, 0xffd23f]], ['dabba', [0x2a6fd1, 0xffffff, 0x2e9e5b, 0x9aa3ad]],
-  ['riksha', [0x2e9e5b]], ['scooter', [0x2ec4ff, 0xff5fa2, 0xffffff, 0xffd23f]], ['moto', [0xc0392b, 0x23202e, 0x2a6fd1]], ['tempo', [0xff9f1c, 0x40c4b0]],
+  ['riksha', [0x2e9e5b]], ['scooter', [0x2ec4ff, 0xff5fa2, 0xffffff, 0xffd23f]], ['moto', [0xc0392b, 0x23202e, 0x2a6fd1]], ['thumper', [0x1b1b24, 0x1f5f3a, 0x7a1010]], ['tempo', [0xff9f1c, 0x40c4b0]],
   ['bus', [0xd9332b, 0x2a6fd1]], ['truck', [0xff7a1a, 0xc0392b, 0x2e9e5b]],
 ];
-export const TRAFFIC_WEIGHTS = [5, 5, 4, 6, 4, 3, 2, 1, 1];
+export const TRAFFIC_WEIGHTS = [5, 5, 4, 6, 4, 3, 3, 2, 1, 1];
 export { pick };
