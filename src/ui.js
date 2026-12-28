@@ -102,11 +102,12 @@ export function createUI(host) {
 
   // ---------------- speech bubbles ----------------
   const bubbles = [], layer = $('bubbles'), tmp = new THREE.Vector3();
-  function say(text, pos, kind = 'talk') {
+  function say(text, pos, kind = 'talk', tone = null) {
     if (!state.playing) return;
     if (bubbles.length >= 5) { const old = bubbles.shift(); old.el.remove(); }
     const el = document.createElement('div'); el.className = 'bubble ' + kind; el.textContent = text; layer.appendChild(el);
     bubbles.push({ el, pos: pos.clone().add(new THREE.Vector3(0, 2.1, 0)), t: 3.2 });
+    if (tone && host.onLine) host.onLine(tone, pos);
   }
   // Bubbles that land on the same spot stack: the newer one sits above the older, each fades on its own timer.
   const placed = [];

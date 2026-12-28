@@ -112,14 +112,14 @@ export function createCrowd(scene, W, count, say) {
       p.state = 'down'; p.t = 0;
       p.vel.set(dir.x * power, 2.5 + power * 0.35, dir.z * power);
       p.g.rotation.y = Math.atan2(-dir.x, -dir.z);
-      say(line('hit', p.mood), p.pos, 'hit');
+      say(line('hit', p.mood), p.pos, 'hit', p.mood);
     },
     scare(from, radius) {   // a horn blast: people nearby jump aside and complain
       let n = 0;
       for (const p of peds) {
         if (p.state !== 'walk' && p.state !== 'return') continue;
         const d = p.pos.distanceTo(from); if (d > radius) continue;
-        p.state = 'flee'; p.t = 1.5; if (n++ < 2) say(line('horn', p.mood), p.pos, 'talk');
+        p.state = 'flee'; p.t = 1.5; if (n++ < 2) say(line('horn', p.mood), p.pos, 'talk', p.mood);
       }
     },
     update(dt, player) {
@@ -133,8 +133,8 @@ export function createCrowd(scene, W, count, say) {
           if (p.state !== 'down' && p.state !== 'getup' && !player.crashed && d < hitR && Math.abs(pp.y - p.pos.y) < 1.6 && spd > 2.5) {
             crowd.knock(p, player.dir.clone().multiplyScalar(Math.sign(player.speed) || 1), spd * 0.55 + 2); player.onHitPed(p);
           } else if (p.talk <= 0 && p.state === 'walk') {
-            if (d < hitR + 1.6 && spd > 8) { say(line('cut', p.mood), p.pos, p.mood === 'rude' ? 'rude' : 'talk'); p.talk = 6; p.g.rotation.y = Math.atan2(toP.x, toP.z); }
-            else if (d < 4 && spd < 3) { say(line('near', p.mood), p.pos, 'talk'); p.talk = rand(7, 12); }
+            if (d < hitR + 1.6 && spd > 8) { say(line('cut', p.mood), p.pos, p.mood === 'rude' ? 'rude' : 'talk', p.mood); p.talk = 6; p.g.rotation.y = Math.atan2(toP.x, toP.z); }
+            else if (d < 4 && spd < 3) { say(line('near', p.mood), p.pos, 'talk', p.mood); p.talk = rand(7, 12); }
           }
           switch (p.state) {
             case 'walk': if (walkTo(p, p.corners[p.target], p.speed, dt)) p.target = (p.target + p.dir + 4) % 4; legs(p, p.speed * 5, 0.55, dt); break;
@@ -153,12 +153,12 @@ export function createCrowd(scene, W, count, say) {
             }
             case 'getup':
               p.fall = damp(p.fall, 0, 5, dt); p.pos.y = damp(p.pos.y, W.heightAt(p.pos.x, p.pos.z, p.pos.y + 0.3), 5, dt);
-              if (p.t > 0.8) { p.fall = 0; p.armL.rotation.z = p.armR.rotation.z = 0; p.state = p.mood !== 'polite' && Math.random() < 0.45 ? 'angry' : 'flee'; p.t = 0; say((p.state === 'angry' ? line('angry', p.mood) : pick(LINES.flee)), p.pos, p.state === 'angry' && p.mood === 'rude' ? 'rude' : 'talk'); }
+              if (p.t > 0.8) { p.fall = 0; p.armL.rotation.z = p.armR.rotation.z = 0; p.state = p.mood !== 'polite' && Math.random() < 0.45 ? 'angry' : 'flee'; p.t = 0; say((p.state === 'angry' ? line('angry', p.mood) : pick(LINES.flee)), p.pos, p.state === 'angry' && p.mood === 'rude' ? 'rude' : 'talk', p.state === 'angry' ? p.mood : null); }
               break;
             case 'flee': walkTo(p, toP.clone().negate().normalize().multiplyScalar(10).add(p.pos), 4.5, dt); legs(p, 16, 0.9, dt); if (p.t > 3) { p.state = 'return'; p.t = 0; } break;
             case 'angry':
               walkTo(p, pp, 3.6, dt); legs(p, 13, 0.8, dt); p.armR.rotation.x = -1.4;
-              if (d < player.radius + 0.9 && !player.crashed) { player.onShoved(); say(line('shoved', p.mood), p.pos, p.mood === 'rude' ? 'rude' : 'talk'); p.state = 'return'; p.t = 0; }
+              if (d < player.radius + 0.9 && !player.crashed) { player.onShoved(); say(line('shoved', p.mood), p.pos, p.mood === 'rude' ? 'rude' : 'talk', p.mood); p.state = 'return'; p.t = 0; }
               if (p.t > 8) { p.state = 'return'; p.t = 0; }
               break;
             case 'return': { const n = nearestOnLoop(p); if (walkTo(p, n.pt, p.speed * 1.3, dt) || p.t > 15) { p.target = p.dir > 0 ? (n.edge + 1) % 4 : n.edge; p.state = 'walk'; } legs(p, p.speed * 6, 0.6, dt); break; }
@@ -217,7 +217,7 @@ export function createTraffic(scene, W, count, say) {
         // brake for the player
         rel.set(player.pos.x - v.pos.x, 0, player.pos.z - v.pos.z);
         const ahead = rel.dot(fwd), lat = Math.abs(rel.x * fwd.z - rel.z * fwd.x);
-        if (ahead > 0 && ahead < 9 + v.len / 2 && lat < 2.6 + player.radius) { target = 0; if (v.honk <= 0 && rel.length() < 14) { say(line('traffic', v.mood), v.pos.clone().add(V(0, 2.5, 0)), v.mood === 'rude' ? 'rude' : 'talk'); v.honk = rand(5, 9); } }
+        if (ahead > 0 && ahead < 9 + v.len / 2 && lat < 2.6 + player.radius) { target = 0; if (v.honk <= 0 && rel.length() < 14) { say(line('traffic', v.mood), v.pos.clone().add(V(0, 2.5, 0)), v.mood === 'rude' ? 'rude' : 'talk', v.mood); v.honk = rand(5, 9); } }
         // keep a gap to the car in front
         for (const o of cars) {
           if (o === v) continue;
@@ -276,7 +276,7 @@ export function createAnimals(scene, W, say) {
         if (d > 0.5) { const s = Math.min(d, 0.8 * dt), nx = a.pos.x + dx / d * s, nz = a.pos.z + dz / d * s; if (!W.blockedSolid(nx, nz, 1) && !W.inWater(nx, nz)) { a.pos.x = nx; a.pos.z = nz; } a.heading += angleDiff(Math.atan2(-dx, -dz), a.heading) * Math.min(1, dt * 2); }
         a.pos.y = W.heightAt(a.pos.x, a.pos.z, a.pos.y + 0.5);
         a.g.position.copy(a.pos); a.g.rotation.y = a.heading;
-        if (a.talk <= 0 && a.pos.distanceTo(player.pos) < 5) { say(a.kind === 'cow' ? 'Mooo.' : 'Hrrmph.', a.pos.clone().add(V(0, 1.5, 0)), 'talk'); a.talk = 10; }
+        if (a.talk <= 0 && a.pos.distanceTo(player.pos) < 5) { say(a.kind === 'cow' ? 'Mooo.' : 'Hrrmph.', a.pos.clone().add(V(0, 1.5, 0)), 'talk', 'animal'); a.talk = 10; }
       }
     },
   };

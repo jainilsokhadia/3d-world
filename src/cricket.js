@@ -293,6 +293,7 @@ export function createMatch(scene, W, ui, audio, low) {
     caption.classList.add('comm'); caption.classList.remove('cine'); caption.hidden = false;
     caption.innerHTML = `<b>🎙 ${COMMENTATOR}:</b> ${text}`; commShow = 5; commT = rand(12, 18);
   }
+  const toneOf = (role, kind) => role === 'umpire' ? 'umpire' : (role === 'aus' || role === 'auspav') ? 'aus' : kind === 'near' ? 'polite' : kind === 'cross' ? 'sarcastic' : 'rude';
   // Same mechanics as the street crowd: bump or punch them and they go flying, get up, and may chase you.
   const tmpV = V(), wq = new THREE.Quaternion();
   function knock(sp, dir, power) {
@@ -301,7 +302,7 @@ export function createMatch(scene, W, ui, audio, low) {
     tmpV.copy(dir).applyAxisAngle(V(0, 1, 0), -rot);
     sp.state = 'down'; sp.t = 0; sp.vel.set(tmpV.x * power, 2.5 + power * 0.35, tmpV.z * power);
     sp.c.g.rotation.y = Math.atan2(-tmpV.x, -tmpV.z) + Math.PI;
-    ui.say(pick(SAY[sp.role].hit), sp.pos, sp.role === 'umpire' ? 'hit' : 'rude');
+    ui.say(pick(SAY[sp.role].hit), sp.pos, sp.role === 'umpire' ? 'hit' : 'rude', toneOf(sp.role, 'hit'));
     if (Math.random() < 0.35) commentate(pick(COMMENTARY.hit));
     return true;
   }
@@ -318,13 +319,13 @@ export function createMatch(scene, W, ui, audio, low) {
       if (sp.t > 0.8) {
         sp.fall = 0; sp.t = 0;
         const ch = SAY.chase[sp.role];
-        if (ch && sp.parent === root && Math.random() < 0.45) { sp.state = 'angry'; ui.say(pick(ch.angry), sp.pos, 'rude'); } else sp.state = 'return';
+        if (ch && sp.parent === root && Math.random() < 0.45) { sp.state = 'angry'; ui.say(pick(ch.angry), sp.pos, 'rude', toneOf(sp.role, 'hit')); } else sp.state = 'return';
       }
     } else if (sp.state === 'angry') {
       const dx = player.pos.x - sp.pos.x, dz = player.pos.z - sp.pos.z, d = Math.hypot(dx, dz);
       if (d > 0.1) { g.position.x += dx / d * 3.6 * dt; g.position.z += dz / d * 3.6 * dt; g.rotation.y = Math.atan2(-dx, -dz); }
       sp.c.body.position.y = Math.abs(Math.sin(sp.t * 12)) * 0.12; sp.c.arms.rotation.x = 1.4;
-      if (d < player.radius + 0.9 && !player.crashed) { player.onShoved(); ui.say(pick(SAY.chase[sp.role].shoved), sp.pos, 'rude'); sp.state = 'return'; sp.t = 0; }
+      if (d < player.radius + 0.9 && !player.crashed) { player.onShoved(); ui.say(pick(SAY.chase[sp.role].shoved), sp.pos, 'rude', toneOf(sp.role, 'hit')); sp.state = 'return'; sp.t = 0; }
       if (sp.t > 7) { sp.state = 'return'; sp.t = 0; }
     } else if (sp.state === 'return') {
       const dx = sp.home.x - g.position.x, dz = sp.home.z - g.position.z, d = Math.hypot(dx, dz);
@@ -355,8 +356,8 @@ export function createMatch(scene, W, ui, audio, low) {
       }
       if (sp.cd > 0 || sp.state !== 'idle') continue;
       const lines = SAY[sp.role];
-      if (d < 5 && spd > 9) { ui.say(pick(lines.cross), sp.pos, 'talk'); sp.cd = 6; }
-      else if (d < 3.5 && spd < 3) { ui.say(pick(lines.near), sp.pos, 'talk'); sp.cd = 10; }
+      if (d < 5 && spd > 9) { ui.say(pick(lines.cross), sp.pos, 'talk', toneOf(sp.role, 'cross')); sp.cd = 6; }
+      else if (d < 3.5 && spd < 3) { ui.say(pick(lines.near), sp.pos, 'talk', toneOf(sp.role, 'near')); sp.cd = 10; }
     }
   }
   // returns true while the cinematic owns the camera

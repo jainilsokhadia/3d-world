@@ -12,9 +12,11 @@ import { createCrowd, createTraffic, createAnimals, lang } from './npc.js';
 import { createPlayer } from './game.js';
 import { createUI } from './ui.js';
 import { createMatch } from './cricket.js';
+import { replyFor } from './replies.js';
 
 const POST = !window.__TEST_NO_POST;
 const ui = createUI({
+  onLine: (tone, pos) => heard(tone, pos),
   play: (sel) => startGame(sel), paused: (p) => { paused = p; }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
   toMenu: () => { player.enabled = false; menuCam = true; }, bench: () => startBench(), cycleQuality: () => { const m = ['auto', 'high', 'medium', 'low']; setMode(m[(m.indexOf(mode) + 1) % m.length]); },
   watchMatch: () => { player.spawn(world.spawns.motera); match.play(); },
@@ -128,7 +130,7 @@ const rimLight = new THREE.DirectionalLight(0xbfe0ff, 0.5); rimLight.position.se
 
 // ---------------- world and people ----------------
 const world = buildWorld(scene, { shadows: true });
-const say = (t, p, k) => ui.say(t, p, k);
+const say = (t, p, k, tone) => ui.say(t, p, k, tone);
 const crowd = createCrowd(scene, world, LOW ? 260 : 420, say);
 const traffic = createTraffic(scene, world, LOW ? 34 : 56, say);
 const animals = createAnimals(scene, world, say);
@@ -245,6 +247,23 @@ function drawSpeedLines(intensity) {
   }
 }
 
+// ---------------- your hero talks back ----------------
+// When someone nearby says something to you, your hero answers in their own style a moment later.
+const talkBack = { cd: 0, pending: null };
+function heard(tone, pos) {
+  if (!player || !player.enabled || menuCam || talkBack.pending || talkBack.cd > 0) return;
+  if (Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) > 18) return;
+  talkBack.pending = { tone, t: 0.8 };
+}
+function updateTalkBack(dt) {
+  talkBack.cd -= dt;
+  const p = talkBack.pending; if (!p) return;
+  if ((p.t -= dt) > 0) return;
+  talkBack.pending = null; talkBack.cd = 2.2;
+  const h = Math.max(0, (player.model.height || 1) - 1.1);
+  ui.say(replyFor(player.charId, p.tone, lang.strong), player.pos.clone().add(V(0, h + 0.2, 0)), 'me');
+}
+
 // ---------------- game flow ----------------
 let paused = false, menuCam = true, menuT = 0;
 function startGame(sel) {
@@ -269,7 +288,7 @@ function tick(now) {
       menuT += dt; const sp = world.spawns[ui.sel.spot] || world.spawns.amdavad;
       camera.position.set(sp.pos.x + Math.sin(menuT * 0.12) * 34, 16, sp.pos.z + Math.cos(menuT * 0.12) * 34); camera.lookAt(sp.pos.x, 3, sp.pos.z);
     } else if (!match.update(dt, player, inp, camera)) player.update(dt, inp, camera);
-    ui.clearPressed();
+    ui.clearPressed(); updateTalkBack(dt);
     crowd.update(dt, player); traffic.update(dt, player); animals.update(dt, player);
     for (const f of world.anim) f(dt);
     updateKites(elapsed); updatePetals(dt, elapsed);
@@ -294,6 +313,6 @@ ready = true; void ready;
 if (/[?&]bench/.test(window.location.search)) startBench();
 
 window.__game = {
-  player, crowd, traffic, animals, world, match, ui, renderer, scene, camera, startGame, startBench,
+  player, crowd, traffic, animals, world, match, talkBack, ui, renderer, scene, camera, startGame, startBench,
   get fps() { return fps; }, get hz() { return hz; }, get quality() { return cur; }, get mode() { return mode; }, setMode, get benching() { return !!bench; },
 };
