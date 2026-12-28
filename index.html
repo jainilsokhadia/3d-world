@@ -71,7 +71,7 @@
 <script>
   // Shows a readable message if the game can't start (no WebGL, a blocked download, a script error).
   window.__errs = [];
-  function __showErr(msg) { var e = document.getElementById('err'); if (e) { e.hidden = false; e.textContent = 'The game could not start: ' + msg; } }
+  function __showErr(msg, keep) { var e = document.getElementById('err'); if (!e || window.__errLocked) return; e.hidden = false; e.textContent = 'The game could not start: ' + msg; if (keep) window.__errLocked = true; }
   window.addEventListener('error', function (e) {
     var t = e.target, msg = e.message || (t && (t.src || t.href) ? 'could not load ' + (t.src || t.href) : 'unknown error');
     window.__errs.push(msg); if (!window.__game) __showErr(msg);
@@ -139,7 +139,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ antialias: !POST, powerPreference: 'high-performance' });
 } catch (e) {
-  __showErr('this browser has WebGL turned off or unavailable, so the 3D view can\'t run here.');
+  __showErr('this browser has WebGL turned off or unavailable, so the 3D view can\'t run here.', true);
   throw e;
 }
 document.body.prepend(renderer.domElement);
