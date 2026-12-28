@@ -59,7 +59,8 @@
   body.touch #btns { display: grid; }
   #caption { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(16, 20, 42, .88); color: #fff; border-left: 6px solid var(--saffron);
              padding: 8px 14px; border-radius: 8px; font-size: 16px; max-width: 90vw; z-index: 15; pointer-events: none; }
-  #caption b { color: var(--sun); } #caption::after { content: 'Jump to skip'; display: block; font-size: 11px; color: #9fa8d6; }
+  body.touch #caption { bottom: auto; top: calc(58px + env(safe-area-inset-top)); font-size: 14px; }
+  #caption b { color: var(--sun); } #caption.cine::after { content: 'Jump to skip'; display: block; font-size: 11px; color: #9fa8d6; }
   #hint, #err, #bench { position: fixed; left: 50%; transform: translateX(-50%); max-width: 86vw; padding: 10px 14px; border-radius: 12px; font-size: 14px; z-index: 30; border: 3px solid var(--ink); }
   #hint { top: calc(64px + env(safe-area-inset-top)); background: #fff8e1; color: var(--ink); }
   #err { bottom: 24px; background: #ffe1e1; color: #8a0020; }

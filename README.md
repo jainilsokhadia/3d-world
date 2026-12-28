@@ -13,7 +13,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **People talk back**, each in their own mood: some are polite, some sarcastic, and some use comic gaali when you cut past fast or knock them over (strong language is on by default and can be turned off in Settings), and some will chase you.
 - **Stunts per ride**: flips, spins, tailwhips, no-handers, superman, barrel rolls, wheelies, stoppies, two-wheel tilts, drifts, 180s, rail grinds and JCB digging. Chain them for a multiplier and named combos.
 - **Anime look**: cel shading, ink outlines, big-eyed characters, speech bubbles, impact frames, speed lines, boost aura, kites and marigold petals.
-- **Stadium moment**: ride into the Motera-style stadium (or pick it from the pause menu) for a packed India vs Australia last over: 6 needed, and an original Indian batter finishes it with a huge six while the crowd erupts.
+- **Stadium moment**: ride into the Motera-style stadium (or pick it from the pause menu) for a packed India vs Australia last over: 6 needed, and an original Indian batter finishes it with a huge six while the crowd erupts. Players and umpires talk back when you ride past or into them (Australians in English, Indians in Hinglish), both teams have a pavilion (India's packed and busy, Australia's nearly empty), and an original commentator, Bhalla Saab, chips in with over-the-top lines.
 - **Menus**: a start screen to pick hero, ride, spot and graphics; a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs.
 
 ## Controls
