@@ -6,14 +6,14 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 
 ## What's in it
 
-- **Nine districts**, original takes inspired by real places: an Amdavad pol with a stunt plaza, Dharavi gullies with a cricket ground, a Jantar Mantar mega ramp, the India Gate boulevard, a Motera-style stadium, a Statue of Unity riverside, a Goa beach, Jaisalmer dunes and fort, and a construction site.
-- **Eleven rides** (made-up names, no real brands): BMX, Desi Cycle, Thunder Bike, Dhak-Dhak 350 (a classic heavy thumper), Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
+- **Nine districts**, original takes inspired by real places: an Amdavad pol with a stunt plaza, Dharavi gullies with a cricket ground, a Jantar Mantar mega ramp, the India Gate boulevard, a Motera-style stadium, a Statue of Unity riverside, a Goa beach with floating boat jumps, Jaisalmer dunes, fort and a few rideable pyramids, and a construction site.
+- **Twelve rides** (made-up names, no real brands): Lehar Jet (a jet boat for the Goa sea and the Narmada river), BMX, Desi Cycle, Thunder Bike, Dhak-Dhak 350 (a classic heavy thumper), Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
 - **Four heroes**: Raju, Pinky, Bunty and Golu.
 - **Busy streets**: hundreds of people, left-hand traffic of cars, autos, scooters, bikes, tempos, buses and trucks, plus wandering cows and desert camels.
 - **People talk back**, each in their own mood: some are polite, some sarcastic, and some use comic gaali when you cut past fast or knock them over (strong language is on by default and can be turned off in Settings), and some will chase you.
 - **Your hero talks back**: each hero (Raju, Pinky, Bunty, Golu) answers in their own style, friendly to polite people, a comeback to sarcasm, gaali back to gaali, and English to the Australians.
 - **Stunts per ride**: flips, spins, tailwhips, no-handers, superman, barrel rolls, wheelies, stoppies, two-wheel tilts, drifts, 180s, rail grinds and JCB digging. Chain them for a multiplier and named combos.
-- **Anime look**: cel shading, ink outlines, big-eyed characters, speech bubbles, impact frames, speed lines, boost aura, kites and marigold petals.
+- **Anime look**: soft cel shading, ink outlines, big-eyed heroes whose elbows and knees bend to the controls, textured roads and ground, sparkling water, fluffy trees, a loading screen with a kid practising volleyball sets, speech bubbles, impact frames, speed lines, boost aura, kites and marigold petals.
 - **Stadium moment**: ride into the Motera-style stadium (or pick it from the pause menu) for a packed India vs Australia last over: 6 needed, and an original Indian batter finishes it with a huge six while the crowd erupts. Players and umpires talk back when you ride past or into them (Australians in English, Indians in Hinglish), both teams have a pavilion (India's packed and busy, Australia's nearly empty), and an original commentator, Bhalla Saab, chips in with over-the-top lines.
 - **Missions**: ride into a glowing ring to start a chai delivery against the clock, catch a runaway riksha, or a stunt challenge at a landmark.
 - **Traffic police**: officers at the junctions whistle at wrong-side riding, speeding or hitting people. A police jeep chases you; when it catches you, pay the challan, offer chai-paani, or run.
@@ -26,7 +26,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 
 Keyboard: W/S go and brake (flip in the air), A/D steer (spin in the air), Shift boost, Space jump, E hold for the ride's stunt, Q trick, F hit/horn/dig, R respawn, Esc pause. The full list is in the pause menu's Controls tab.
 
-Phone: put a thumb down anywhere in the bottom 40% of the screen and a see-through stick appears under it. By default it's "point to go": push the stick the way you want to ride on screen and your ride turns and heads that way; push to the edge to boost. Classic steering (up to go, sideways to turn) is in Settings. Drag anywhere above to turn the camera. The ⟲ button takes you back to your last safe spot. Four buttons: Jump, Stunt (hold), Trick and Hit, and their labels change with the ride.
+Phone: put a thumb down anywhere in the bottom 40% of the screen and a see-through stick appears under it. By default it's "point to go": push the stick the way you want to ride on screen and your ride turns and heads that way; push to the edge to boost. Classic steering (up to go, sideways to turn) is in Settings. Drag anywhere above to turn the camera. The ⟲ button takes you back to your last safe spot. Four buttons: Jump, Stunt (hold), Trick and Hit, and their labels change with the ride. Settings > Phone controls has a floating or fixed stick, stick sensitivity and size, button size, and "Move the stick and buttons" to drag every control where you like (saved on your device).
 
 ## Graphics
 

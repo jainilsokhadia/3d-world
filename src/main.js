@@ -150,7 +150,10 @@ sunLight.shadow.bias = -0.0006; sunLight.shadow.normalBias = 0.04;
 const rimLight = new THREE.DirectionalLight(0xbfe0ff, 0.5); rimLight.position.set(-80, 40, 90); scene.add(rimLight);
 
 // ---------------- world and people ----------------
+const step = (p, text) => { if (window.__loadStep) window.__loadStep(p, text); return new Promise((r) => setTimeout(r, 0)); };   // lets the loading screen repaint
+await step(45, 'Building the city…');
 const world = buildWorld(scene, { shadows: true });
+await step(65, 'Calling the crowd and traffic…');
 const say = (t, p, k, tone) => ui.say(t, p, k, tone);
 const crowd = createCrowd(scene, world, LOW ? 260 : 420, say);
 const traffic = createTraffic(scene, world, LOW ? 34 : 56, say);
@@ -177,11 +180,13 @@ const audio = (() => {
     whoosh: () => noise(0.18, 0.03), skid: () => noise(0.35, 0.04), splash: () => noise(0.6, 0.08), grind: () => tone(1400, 0.25, 'sawtooth', 0.015, -300),
   };
 })();
+await step(80, 'Starting the engines…');
 const player = createPlayer(scene, world, ui, crowd, traffic, animals, audio);
 player.progress = progress;
 player.setRide(progress.ownsRide(ui.sel.ride) ? ui.sel.ride : 'bmx', ui.sel.char, progress.ownsOutfit(ui.sel.outfit) ? ui.sel.outfit : 'classic');
 player.spawn(world.spawns[ui.sel.spot] || world.spawns.amdavad);
 ui.buildMenus(world.spawns);
+await step(95, 'Chalo!');
 const match = createMatch(scene, world, ui, audio, LOW);
 player.extraTargets = match.targets;
 const env = createEnv(scene, { skyMat: sky.material, ...skyRefs, hemi, sunLight, rim: rimLight, world, petals, crowd, traffic, ui });
@@ -358,6 +363,7 @@ function tick(now) {
 }
 if (SOFTWARE) ui.hint('This browser is drawing 3D without the graphics card, so it will be slow. Turning on hardware acceleration in the browser settings fixes it.');
 renderer.setAnimationLoop(tick);
+requestAnimationFrame(() => requestAnimationFrame(() => { if (window.__loaded) window.__loaded(); }));   // hide the loading screen once the first frames are drawn
 ready = true; void ready;
 if (/[?&]bench/.test(window.location.search)) startBench();
 

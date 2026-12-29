@@ -18,7 +18,9 @@ export function createUI(host) {
   const store = (() => { try { return JSON.parse(window.localStorage.getItem('desi-world') || '{}'); } catch (e) { return {}; } })();
   const save = () => { try { window.localStorage.setItem('desi-world', JSON.stringify(sel)); } catch (e) { /* private mode */ } };
   const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps, strong: store.strong !== false,
-    outfit: store.outfit || 'classic', steer: store.steer || 'point', time: store.time || 'live', season: store.season || 'live', fest: store.fest || 'auto' };
+    outfit: store.outfit || 'classic', steer: store.steer || 'point', time: store.time || 'live', season: store.season || 'live', fest: store.fest || 'auto',
+    joyMode: store.joyMode === 'fixed' ? 'fixed' : 'float', joySens: +store.joySens || 1, joySize: +store.joySize || 1, btnSize: +store.btnSize || 1,
+    joyPos: Array.isArray(store.joyPos) ? store.joyPos : [0.2, 0.8], layout: store.layout && typeof store.layout === 'object' ? store.layout : {} };
   const prog = host.progress;
 
   // ---------------- start screen ----------------
@@ -96,6 +98,44 @@ export function createUI(host) {
   $('menuBtn').onclick = () => { state.paused = false; state.playing = false; $('pause').hidden = true; $('start').hidden = false; syncCards(); host.toMenu(); };
   const steerBtns = () => document.querySelectorAll('#steerRow button').forEach((b) => b.classList.toggle('on', b.dataset.s === sel.steer));
   document.querySelectorAll('#steerRow button').forEach((b) => { b.onclick = () => { sel.steer = b.dataset.s; save(); steerBtns(); }; }); steerBtns();
+  // phone controls: floating or fixed stick, sensitivity, sizes, and a layout you drag into place
+  const CTLS = ['bTrick', 'bStunt', 'bHit', 'bJump', 'respawnBtn', 'pauseBtn'];
+  function applyControls() {
+    const root = document.documentElement.style; root.setProperty('--bs', sel.btnSize); root.setProperty('--js', sel.joySize);
+    document.body.classList.toggle('joyFixed', sel.joyMode === 'fixed');
+    for (const id of CTLS) {
+      const el = $(id), at = sel.layout[id]; if (!el) continue;
+      el.classList.toggle('ctl-placed', !!at);
+      el.style.left = at ? at[0] * 100 + 'vw' : ''; el.style.top = at ? at[1] * 100 + 'vh' : '';
+    }
+    if (sel.joyMode === 'fixed' && joy.id === null) { stick.style.left = sel.joyPos[0] * 100 + 'vw'; stick.style.top = sel.joyPos[1] * 100 + 'vh'; }
+    document.querySelectorAll('#joyRow button').forEach((b) => b.classList.toggle('on', b.dataset.j === sel.joyMode));
+    $('joySens').value = sel.joySens; $('joySensV').textContent = Math.round(sel.joySens * 100) + '%'; $('joySize').value = sel.joySize; $('btnSize').value = sel.btnSize;
+  }
+  document.querySelectorAll('#joyRow button').forEach((b) => { b.onclick = () => { sel.joyMode = b.dataset.j; save(); applyControls(); }; });
+  for (const [id, key] of [['joySens', 'joySens'], ['joySize', 'joySize'], ['btnSize', 'btnSize']]) $(id).oninput = () => { sel[key] = +$(id).value; save(); applyControls(); };
+  $('layoutReset').onclick = () => { sel.layout = {}; sel.joyPos = [0.2, 0.8]; sel.joySens = 1; sel.joySize = 1; sel.btnSize = 1; save(); applyControls(); };
+  // arranging: the pause menu steps aside and every control can be dragged
+  let dragCtl = null;
+  $('arrangeBtn').onclick = () => {
+    ui.arranging = true; $('pause').hidden = true; $('arrange').hidden = false; document.body.classList.add('arranging');
+    stick.style.left = sel.joyPos[0] * 100 + 'vw'; stick.style.top = sel.joyPos[1] * 100 + 'vh';
+  };
+  $('arrangeDone').onclick = () => { ui.arranging = false; dragCtl = null; $('arrange').hidden = true; $('pause').hidden = false; document.body.classList.remove('arranging'); save(); applyControls(); };
+  window.addEventListener('pointerdown', (e) => {
+    if (!ui.arranging) return;
+    const el = e.target.closest && e.target.closest('#stick, #btns button, #respawnBtn, #pauseBtn'); if (!el) return;
+    e.preventDefault(); e.stopPropagation(); dragCtl = { el, id: el.id, pid: e.pointerId };
+  }, true);
+  window.addEventListener('pointermove', (e) => {
+    if (!dragCtl || e.pointerId !== dragCtl.pid) return;
+    const fx = clamp(e.clientX / window.innerWidth, 0.04, 0.96), fy = clamp(e.clientY / window.innerHeight, 0.06, 0.96);
+    if (dragCtl.id === 'stick') { sel.joyPos = [fx, fy]; stick.style.left = fx * 100 + 'vw'; stick.style.top = fy * 100 + 'vh'; }
+    else { sel.layout[dragCtl.id] = [fx, fy]; dragCtl.el.classList.add('ctl-placed'); dragCtl.el.style.left = fx * 100 + 'vw'; dragCtl.el.style.top = fy * 100 + 'vh'; }
+  }, true);
+  const dropCtl = (e) => { if (dragCtl && e.pointerId === dragCtl.pid) { dragCtl = null; save(); } };
+  window.addEventListener('pointerup', dropCtl, true); window.addEventListener('pointercancel', dropCtl, true);
+  window.addEventListener('click', (e) => { if (ui.arranging && e.target.closest && e.target.closest('#btns button, #respawnBtn, #pauseBtn')) { e.preventDefault(); e.stopPropagation(); } }, true);
   $('respawnBtn').onclick = () => { if (ui.playing) pressed.respawn = true; };
   $('quitMissionBtn').onclick = () => { resume(); host.quitMission(); };
   $('locBtn').onclick = () => { $('locMsg').textContent = 'Asking your browser...'; host.useLocation().then((m) => { $('locMsg').textContent = m; }); };
@@ -220,28 +260,35 @@ export function createUI(host) {
 
   // touch: a see-through stick appears wherever a thumb lands in the lower 40% of the screen; drags above that turn the camera
   const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }, camTouch = { id: null, x: 0, y: 0 };
-  const stick = $('stick'), knob = $('knob'), R = () => Math.min(72, Math.max(56, window.innerWidth * 0.15));
+  const stick = $('stick'), knob = $('knob'), R = () => Math.min(72, Math.max(56, window.innerWidth * 0.15)) * sel.joySize;
+  const reach = () => R() / sel.joySens;   // higher sensitivity: less thumb travel for full speed
   const touchZone = $('look');
+  function moveJoy(px, py) {
+    let dx = px - joy.ox, dy = py - joy.oy; const r = R(), d = Math.hypot(dx, dy);
+    if (d > r) {   // floating: the stick follows the thumb past the edge; fixed: it stays put
+      if (sel.joyMode !== 'fixed') { joy.ox += dx - dx / d * r; joy.oy += dy - dy / d * r; stick.style.left = joy.ox + 'px'; stick.style.top = joy.oy + 'px'; }
+      dx = dx / d * r; dy = dy / d * r;
+    }
+    const k = reach(); joy.x = clamp(dx / k, -1, 1); joy.y = clamp(dy / k, -1, 1);
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  }
   touchZone.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || !ui.playing) return;
-    if (e.clientY > window.innerHeight * 0.6 && joy.id === null) {
+    const fixed = sel.joyMode === 'fixed', cx = sel.joyPos[0] * window.innerWidth, cy = sel.joyPos[1] * window.innerHeight;
+    if (fixed && joy.id === null && Math.hypot(e.clientX - cx, e.clientY - cy) < R() * 1.7) {
+      joy.id = e.pointerId; joy.ox = cx; joy.oy = cy; joy.x = joy.y = 0; joy.fresh = true; stick.classList.add('on'); moveJoy(e.clientX, e.clientY);
+    } else if (!fixed && e.clientY > window.innerHeight * 0.6 && joy.id === null) {
       joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; joy.fresh = true;
       stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.classList.add('on'); knob.style.transform = 'translate(-50%, -50%)';
     } else if (camTouch.id === null) { camTouch.id = e.pointerId; camTouch.x = e.clientX; camTouch.y = e.clientY; }
     touchZone.setPointerCapture?.(e.pointerId);
   });
   touchZone.addEventListener('pointermove', (e) => {
-    if (e.pointerId === joy.id) {
-      let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const r = R(), d = Math.hypot(dx, dy);
-      if (d > r) { // the stick follows the thumb if it slides past the edge
-        joy.ox += dx - dx / d * r; joy.oy += dy - dy / d * r; dx = dx / d * r; dy = dy / d * r;
-        stick.style.left = joy.ox + 'px'; stick.style.top = joy.oy + 'px';
-      }
-      joy.x = dx / r; joy.y = dy / r; knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    } else if (e.pointerId === camTouch.id) { look.x += (e.clientX - camTouch.x) * 1.4; look.y += (e.clientY - camTouch.y) * 1.4; camTouch.x = e.clientX; camTouch.y = e.clientY; }
+    if (e.pointerId === joy.id) moveJoy(e.clientX, e.clientY);
+    else if (e.pointerId === camTouch.id) { look.x += (e.clientX - camTouch.x) * 1.4; look.y += (e.clientY - camTouch.y) * 1.4; camTouch.x = e.clientX; camTouch.y = e.clientY; }
   });
   const endTouch = (e) => {
-    if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; stick.classList.remove('on'); }
+    if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; stick.classList.remove('on'); knob.style.transform = 'translate(-50%, -50%)'; }
     if (e.pointerId === camTouch.id) camTouch.id = null;
   };
   touchZone.addEventListener('pointerup', endTouch); touchZone.addEventListener('pointercancel', endTouch);
@@ -253,12 +300,14 @@ export function createUI(host) {
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
   });
 
+  let lastPlaying = null;
   ui.readInput = () => {
     const k = (...c) => c.some((x) => keys.has(x));
     let thr = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
     let st = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
     let boost = k('ShiftLeft', 'ShiftRight');
     inp.point = null; inp.pointStart = false;
+    if (ui.playing !== lastPlaying) { lastPlaying = ui.playing; document.body.classList.toggle('playing', lastPlaying); }
     if (joy.id !== null && sel.steer === 'point') {
       inp.point = { x: joy.x, y: joy.y, mag: Math.min(1, Math.hypot(joy.x, joy.y)) }; inp.pointStart = !!joy.fresh; joy.fresh = false;
     } else if (joy.id !== null) {
@@ -272,6 +321,8 @@ export function createUI(host) {
     return inp;
   };
   ui.clearPressed = () => { for (const key in pressed) delete pressed[key]; };
+  applyControls();
+  ui.applyControls = applyControls;
   ui.joy = joy; ui.keys = keys; ui.pressed = pressed; ui.holds = holds; ui.state = state;
   return ui;
 }
