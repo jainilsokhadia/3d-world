@@ -19,10 +19,10 @@ const KEYS = [
   [24, 0x070b2a, 0x141d55, 0x2a2a66, 0, 0.35],
 ];
 const SEASON_TINT = {
-  winter: { tint: 0xc9dcff, mix: 0.18, fogNear: 40, fogFar: 0.55, sun: 0.85 },
+  winter: { tint: 0xc9dcff, mix: 0.18, fogNear: 110, fogFar: 0.85, sun: 0.85 },   // a light winter haze, not a wall of fog
   spring: { tint: 0xffc6dd, mix: 0.12, fogNear: 110, fogFar: 1, sun: 1 },
   summer: { tint: 0xffe2a0, mix: 0.12, fogNear: 120, fogFar: 1, sun: 1.12 },
-  monsoon: { tint: 0x7c8a9e, mix: 0.45, fogNear: 30, fogFar: 0.5, sun: 0.45 },
+  monsoon: { tint: 0x7c8a9e, mix: 0.45, fogNear: 70, fogFar: 0.7, sun: 0.45 },
   autumn: { tint: 0xffc08a, mix: 0.16, fogNear: 100, fogFar: 0.9, sun: 0.95 },
 };
 const CROWN = {   // tree colours per season (neem-type trees turn into pink blossom trees in spring)
@@ -109,7 +109,7 @@ export function createEnv(scene, R) {
     hemi.intensity = sm.amb * (env.season === 'monsoon' ? 0.85 : 1); hemi.color.copy(sm.mid).lerp(tmp.setHex(0xffffff), 0.6); hemi.groundColor.copy(sm.bot).multiplyScalar(0.6);
     rim.intensity = 0.3 + dark * 0.5; rim.color.setHex(dark > 0.5 ? 0x7a8cff : 0xbfe0ff);
     scene.fog.color.copy(sm.bot).lerp(sm.mid, 0.4).lerp(tint, st.mix);
-    scene.fog.near = st.fogNear * (dark > 0.6 ? 0.8 : 1); scene.fog.far = quality.far * st.fogFar * (env.season === 'winter' && env.hour > 5 && env.hour < 9.5 ? 0.6 : 1);
+    scene.fog.near = st.fogNear * (dark > 0.6 ? 0.8 : 1); scene.fog.far = quality.far * st.fogFar * (env.season === 'winter' && env.hour > 5 && env.hour < 9.5 ? 0.8 : 1);
     scene.background.copy(scene.fog.color);
     // street lamps glow and pool light at night, and your ride turns its light on
     L.heads.material.emissiveIntensity = dark * 1.6; pools.material.opacity = dark * 0.35; pools.visible = dark > 0.05;

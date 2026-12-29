@@ -433,6 +433,7 @@ function tick(now) {
     splashCheck(dt); shopTalk(dt);
   }
   env.apply(dt, player, camera);
+  if (world.indoorAt && world.indoorAt(player.pos.x, player.pos.z)) { scene.fog.near = Math.max(scene.fog.near, 260); scene.fog.far = Math.max(scene.fog.far, 900); }   // indoors: no haze, the whole hall is clear
   if (player.pos.y > 25) { const k = 1 + Math.min(3, (player.pos.y - 25) / 50); scene.fog.far *= k; scene.fog.near *= k; }   // see further when flying high sunLight.target.position.copy(player.pos);
   clockT -= dt; if (clockT <= 0) { clockT = 1; ui.setClock(new Date(), env); if (player.enabled) progress.run(player.score); }
   sky.position.copy(camera.position); skyBits.position.copy(camera.position);

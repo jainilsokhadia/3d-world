@@ -929,10 +929,18 @@ export function buildWorld(scene, { shadows = true } = {}) {
       for (let x = -680; x <= 480; x += 40) for (const sd of [-1, 1]) g.add(box(0.5, 0.5, 0.5, sd > 0 ? 0xfff2b0 : 0xffffff, x, 0.25, RWZ + sd * 24, false));   // edge lights
       for (let x = -670; x <= 470; x += 30) g.add(box(0.35, 0.3, 0.35, 0x2ec4ff, x, 0.15, TWZ + 11.5, false));   // blue taxiway lights
       // terminal: glass front, check-in, security, shops, gates; you can ride or walk in through the doors
-      const tGlass = new THREE.MeshToonMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.35, depthWrite: false, gradientMap });
+      const tGlass = new THREE.MeshToonMaterial({ color: 0x6fb8e8, transparent: true, opacity: 0.18, depthWrite: false, gradientMap });
       const pane = (w, h, x, y, z, rotY = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.15), tGlass); m.position.set(x, y, z); m.rotation.y = rotY; m.userData.keep = true; g.add(m); };
       ground(g, tcx, (TZ0 + TZ1) / 2, TX1 - TX0, TZ1 - TZ0, 0xece6dc, 0.06);
       const roof = box(TX1 - TX0 + 8, 1.2, TZ1 - TZ0 + 10, 0xf4f1ea, tcx, 13.5, (TZ0 + TZ1) / 2); g.add(roof);
+      g.add(box(TX1 - TX0, 0.1, TZ1 - TZ0, 0x7d6f62, tcx, 12.85, (TZ0 + TZ1) / 2, false));   // warm wooden ceiling inside
+      for (let x = TX0 + 10; x < TX1; x += 20) g.add(box(1.2, 0.08, TZ1 - TZ0 - 8, 0xfff6d8, x, 12.78, (TZ0 + TZ1) / 2, false));   // light strips
+      // the middle of the hall: planters, an info desk, a food court, hanging signs and more check-in islands, so it never feels empty
+      for (let x = TX0 + 30; x < TX1 - 20; x += 40) { g.add(box(3, 1, 3, 0xb07a4a, x, 0.5, (TZ0 + TZ1) / 2)); solid(x - 1.5, x + 1.5, (TZ0 + TZ1) / 2 - 1.5, (TZ0 + TZ1) / 2 + 1.5); treeSpots.palm.push({ x, z: (TZ0 + TZ1) / 2 }); }
+      for (let x = TX0 + 20; x < TX1 - 20; x += 40) { g.add(box(8, 1.4, 0.3, 0x1b1530, x, 9, TZ0 + 34, false)); g.add(box(7, 0.35, 0.05, 0xffd23f, x, 9.2, TZ0 + 33.82, false)); g.add(limb(V(x, 9.7, TZ0 + 34), V(x, 12.8, TZ0 + 34), 0.04, toon(0x5a6080), false)); }
+      { const ix = -100, iz = TZ0 + 36; g.add(cyl(3, 3, 1.1, 0x2a6fd1, ix, 0.55, iz, 16)); post(ix, iz, 3.1, 1.2); person(g, ix, iz, Math.PI, 0xffffff); signAt(g, 'Info', ix, 4, iz, 0, 4, 1.6, { bg: '#2a6fd1', style: 'en' }); }
+      for (let k = 0; k < 6; k++) { const x = TX0 + 130 + k * 9, z = TZ0 + 58; g.add(box(2.4, 0.9, 2.4, 0xe8e2d6, x, 0.45, z, false)); for (const sd of [-1, 1]) g.add(box(0.6, 0.5, 0.6, 0xff9933, x + sd * 1.7, 0.25, z, false)); if (k % 2) person(g, x + 1.7, z + 0.8, Math.PI, pick([0xff4f6d, 0x7ed957, 0x2ec4ff])); }
+      for (let k = 0; k < 6; k++) { const x = -120 + k * 9, z = TZ0 + 24; g.add(box(6, 1.1, 1.4, 0xd8dce6, x, 0.55, z)); g.add(box(6.2, 0.1, 1.6, 0xff9933, x, 1.15, z, false)); solid(x - 3, x + 3, z - 0.7, z + 0.7); person(g, x - 1, z + 1.2, Math.PI, 0xff9933); }
       for (let x = TX0; x <= TX1; x += 20) for (const z of [TZ0, TZ1]) g.add(cyl(0.5, 0.5, 13, 0xd8dce6, x, 6.5, z, 8, false));
       const doors = [-330, -240, -150];
       for (let x = TX0; x < TX1; x += 10) { const mid = x + 5; if (doors.some((d) => Math.abs(mid - d) < 6)) continue; pane(10, 12.6, mid, 6.4, TZ0); solid(x, x + 10, TZ0 - 0.5, TZ0 + 0.5); }
@@ -1004,6 +1012,8 @@ export function buildWorld(scene, { shadows = true } = {}) {
       { const hx = -460, hz = 800; g.add(cyl(9, 9, 0.08, 0x5a6080, hx, 0.08, hz, 24, false)); g.add(box(1.2, 0.1, 9, 0xffffff, hx - 2.5, 0.14, hz, false)); g.add(box(1.2, 0.1, 9, 0xffffff, hx + 2.5, 0.14, hz, false)); g.add(box(5, 0.1, 1.2, 0xffffff, hx, 0.14, hz, false)); }
       g.add(limb(V(380, 0, 880), V(380, 6, 880), 0.1, toon(0xd8dce6), false)); { const sock = mesh(new THREE.ConeGeometry(0.6, 3, 10, 1, true).rotateZ(Math.PI / 2), 0xff7a1a); sock.position.set(381.5, 5.8, 880); g.add(sock); } post(380, 880, 0.3, 6);
       { const fx = -620, fz = 820; g.add(box(18, 7, 14, 0xd9332b, fx, 3.5, fz)); solid(fx - 9, fx + 9, fz - 7, fz + 7); signAt(g, 'Fire Station', fx, 5, fz + 7.1, 0, 8, 2, { bg: '#d9332b', style: 'en' }); }
+      W.indoors = [{ minX: TX0, maxX: TX1, minZ: TZ0, maxZ: TZ1 }, { minX: 130, maxX: 190, minZ: 717, maxZ: 763 }, { minX: 270, maxX: 330, minZ: 717, maxZ: 763 }];
+      W.indoorAt = (x, z) => W.indoors.some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
       W.mapRects = [{ minX: -690, maxX: 490, minZ: RWZ - 23, maxZ: RWZ + 23, color: '#5b5f72' }, { minX: -680, maxX: 480, minZ: TWZ - 11, maxZ: TWZ + 11, color: '#6e7387' }, { minX: -680, maxX: 480, minZ: TZ1, maxZ: 850, color: '#b8bcc6' }, { minX: TX0, maxX: TX1, minZ: TZ0, maxZ: TZ1, color: '#e8e2d6' }, { minX: W.causeway.minX, maxX: W.causeway.maxX, minZ: W.causeway.minZ, maxZ: W.causeway.maxZ, color: '#5b5f72' }];
       W.airSpots = { runway: { name: 'Runway 09', pos: V(-650, 0, RWZ), heading: -Math.PI / 2 }, runway2: { name: 'Runway 09', pos: V(-610, 0, RWZ), heading: -Math.PI / 2 } };
       W.spawns.airport = { name: 'Aasmaan Airport', pos: V(-240, 0, 690), heading: Math.PI };
