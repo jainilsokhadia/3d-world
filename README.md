@@ -20,6 +20,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **Clock, time of day and seasons**: an on-screen clock shows your real date and time. The sky, sun, moon, stars, street lamps, traffic and crowds follow your clock (busy evenings, empty midnights), and the season follows your date: misty winter, sakura spring, bright summer, monsoon rain with splashy puddles, autumn leaves. Settings can fix any time or season, and can use your location for live rain (your browser asks first; weather from the free Open-Meteo service).
 - **Festivals**: Holi colours, a Ganpati procession with dhol, Uttarayan kites over Amdavad and Diwali diyas and fireworks. Auto picks one by date (approximate), or choose one in Settings.
 - **Coins and unlocks**: stunt combos and missions earn ₹ coins to unlock rides and outfits. Coins, unlocks and best scores stay on your device.
+- **Map**: a small round map in the corner turns with you and shows mission targets, job starts, boat starts and the police jeep. Tap it (or press M) for the full map with every district named, tap – to tuck it away and 🗺️ to bring it back. On a phone it can be dragged like the other controls.
 - **Menus**: a start screen to pick hero, ride, spot and graphics; a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs.
 
 ## Controls

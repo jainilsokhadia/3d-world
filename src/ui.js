@@ -20,7 +20,7 @@ export function createUI(host) {
   const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps, strong: store.strong !== false,
     outfit: store.outfit || 'classic', steer: store.steer || 'point', time: store.time || 'live', season: store.season || 'live', fest: store.fest || 'auto',
     joyMode: store.joyMode === 'fixed' ? 'fixed' : 'float', joySens: +store.joySens || 1, joySize: +store.joySize || 1, btnSize: +store.btnSize || 1,
-    joyPos: Array.isArray(store.joyPos) ? store.joyPos : [0.2, 0.8], layout: store.layout && typeof store.layout === 'object' ? store.layout : {} };
+    joyPos: Array.isArray(store.joyPos) ? store.joyPos : [0.2, 0.8], map: store.map || 'mini', layout: store.layout && typeof store.layout === 'object' ? store.layout : {} };
   const prog = host.progress;
 
   // ---------------- start screen ----------------
@@ -99,7 +99,7 @@ export function createUI(host) {
   const steerBtns = () => document.querySelectorAll('#steerRow button').forEach((b) => b.classList.toggle('on', b.dataset.s === sel.steer));
   document.querySelectorAll('#steerRow button').forEach((b) => { b.onclick = () => { sel.steer = b.dataset.s; save(); steerBtns(); }; }); steerBtns();
   // phone controls: floating or fixed stick, sensitivity, sizes, and a layout you drag into place
-  const CTLS = ['bTrick', 'bStunt', 'bHit', 'bJump', 'respawnBtn', 'pauseBtn'];
+  const CTLS = ['bTrick', 'bStunt', 'bHit', 'bJump', 'respawnBtn', 'pauseBtn', 'mapBox'];
   function applyControls() {
     const root = document.documentElement.style; root.setProperty('--bs', sel.btnSize); root.setProperty('--js', sel.joySize);
     document.body.classList.toggle('joyFixed', sel.joyMode === 'fixed');
@@ -124,7 +124,7 @@ export function createUI(host) {
   $('arrangeDone').onclick = () => { ui.arranging = false; dragCtl = null; $('arrange').hidden = true; $('pause').hidden = false; document.body.classList.remove('arranging'); save(); applyControls(); };
   window.addEventListener('pointerdown', (e) => {
     if (!ui.arranging) return;
-    const el = e.target.closest && e.target.closest('#stick, #btns button, #respawnBtn, #pauseBtn'); if (!el) return;
+    const el = e.target.closest && e.target.closest('#stick, #btns button, #respawnBtn, #pauseBtn, #mapBox'); if (!el) return;
     e.preventDefault(); e.stopPropagation(); dragCtl = { el, id: el.id, pid: e.pointerId };
   }, true);
   window.addEventListener('pointermove', (e) => {
@@ -135,7 +135,7 @@ export function createUI(host) {
   }, true);
   const dropCtl = (e) => { if (dragCtl && e.pointerId === dragCtl.pid) { dragCtl = null; save(); } };
   window.addEventListener('pointerup', dropCtl, true); window.addEventListener('pointercancel', dropCtl, true);
-  window.addEventListener('click', (e) => { if (ui.arranging && e.target.closest && e.target.closest('#btns button, #respawnBtn, #pauseBtn')) { e.preventDefault(); e.stopPropagation(); } }, true);
+  window.addEventListener('click', (e) => { if (ui.arranging && e.target.closest && e.target.closest('#btns button, #respawnBtn, #pauseBtn, #mapBox')) { e.preventDefault(); e.stopPropagation(); } }, true);
   $('respawnBtn').onclick = () => { if (ui.playing) pressed.respawn = true; };
   $('quitMissionBtn').onclick = () => { resume(); host.quitMission(); };
   $('locBtn').onclick = () => { $('locMsg').textContent = 'Asking your browser...'; host.useLocation().then((m) => { $('locMsg').textContent = m; }); };
@@ -322,7 +322,7 @@ export function createUI(host) {
   };
   ui.clearPressed = () => { for (const key in pressed) delete pressed[key]; };
   applyControls();
-  ui.applyControls = applyControls;
+  ui.applyControls = applyControls; ui.save = save;
   ui.joy = joy; ui.keys = keys; ui.pressed = pressed; ui.holds = holds; ui.state = state;
   return ui;
 }

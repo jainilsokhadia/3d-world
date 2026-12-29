@@ -222,7 +222,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   const district = (name, i, j, groundColor, fn, label) => {
     const g = new THREE.Group(), cx = i * T, cz = j * T;
     ground(g, cx, cz, T - ROAD_W, T - ROAD_W, groundColor);
-    W.zones.push({ name, label, minX: cx - T / 2, maxX: cx + T / 2, minZ: cz - T / 2, maxZ: cz + T / 2 });
+    W.zones.push({ name, label, color: groundColor, cx, cz, minX: cx - T / 2, maxX: cx + T / 2, minZ: cz - T / 2, maxZ: cz + T / 2 });
     fn(g, cx, cz);
     bakeWorld(g, scene, shadows);
   };

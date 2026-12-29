@@ -17,6 +17,7 @@ import { createEnv } from './env.js';
 import { createProgress } from './progress.js';
 import { createMissions } from './missions.js';
 import { createPolice } from './police.js';
+import { createMinimap } from './minimap.js';
 import { createFestivals } from './festivals.js';
 
 const POST = !window.__TEST_NO_POST;
@@ -191,7 +192,9 @@ const match = createMatch(scene, world, ui, audio, LOW);
 player.extraTargets = match.targets;
 const env = createEnv(scene, { skyMat: sky.material, ...skyRefs, hemi, sunLight, rim: rimLight, world, petals, crowd, traffic, ui });
 const missions = createMissions(scene, world, ui, audio, player, traffic, progress);
+const minimap = createMinimap(world, ui);
 const police = createPolice(scene, world, ui, audio, player, crowd, progress, (d) => { ui.challan(d); if (d) paused = true; else paused = false; });
+minimap.attach(player, missions, police);
 const fest = createFestivals(scene, world, ui, audio, player, crowd, { festival: (on) => { kiteFest = on; } });
 env.timeMode = ui.sel.time || 'live'; env.seasonMode = ui.sel.season || 'live'; fest.setMode(ui.sel.fest || 'auto');
 { const hit = player.onHitPed; player.onHitPed = (p) => { hit(p); police.reportHitPed(); if (p && p.pos) fest.onHit(p.pos); }; }
@@ -344,6 +347,7 @@ function tick(now) {
     updateKites(elapsed); updatePetals(dt, elapsed);
     const z = world.zoneAt(player.pos.x, player.pos.z); if (z && !menuCam) ui.setZone(z.label);
     if (!match.active) { missions.update(dt); police.update(dt); }
+    minimap.update(dt);
     fest.update(dt, env);
     splashCheck(dt);
   }
@@ -367,7 +371,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (window.__loaded) w
 ready = true; void ready;
 if (/[?&]bench/.test(window.location.search)) startBench();
 
-window.__game = {
+window.__game = { minimap,
   player, crowd, traffic, animals, world, match, talkBack, env, missions, police, fest, progress, ui, renderer, scene, camera, startGame, startBench,
   get fps() { return fps; }, get hz() { return hz; }, get quality() { return cur; }, get mode() { return mode; }, setMode, get benching() { return !!bench; },
 };
