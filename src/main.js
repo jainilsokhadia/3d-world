@@ -27,7 +27,7 @@ const ui = createUI({
   setTime: (m) => { env.timeMode = m; }, setSeason: (m) => { env.seasonMode = m; }, setFest: (m) => { fest.setMode(m); }, useLocation: () => env.useLocation(),
   quitMission: () => missions.quit(), challan: (c) => police.choose(c),
   onLine: (tone, pos) => heard(tone, pos),
-  play: (sel) => startGame(sel), paused: (p) => { paused = p; }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
+  play: (sel) => startGame(sel), paused: (p) => { paused = p; if (p && audio.sirenLevel) audio.sirenLevel(0); }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
   toMenu: () => { player.enabled = false; menuCam = true; }, bench: () => startBench(), cycleQuality: () => { const m = ['auto', 'high', 'medium', 'low']; setMode(m[(m.indexOf(mode) + 1) % m.length]); },
   watchMatch: () => { player.spawn(world.spawns.motera); match.play(); },
   setStrong: (v) => { lang.strong = v; },
@@ -167,6 +167,7 @@ const animals = createAnimals(scene, world, say);
 const audio = (() => {
   let ac = null;
   const ctx = () => { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = false; } } return ac || null; };
+  let siren = null;
   const tone = (f, d, type = 'square', vol = 0.06, slide = 0) => { const a = ctx(); if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; if (slide) o.frequency.linearRampToValueAtTime(f + slide, a.currentTime + d); g.gain.value = vol; g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + d); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + d); };
   const noise = (d, vol = 0.08) => { const a = ctx(); if (!a) return; const b = a.createBuffer(1, a.sampleRate * d, a.sampleRate), ch = b.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length); const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g).connect(a.destination); s.start(); };
   return {
@@ -187,6 +188,37 @@ const audio = (() => {
     thud: () => { tone(90, 0.18, 'sine', 0.12, -40); noise(0.08, 0.05); },
     whistle: () => { tone(2600, 0.25, 'square', 0.04, 200); setTimeout(() => tone(2600, 0.45, 'square', 0.04, -100), 300); },
     siren: () => { tone(700, 0.4, 'sawtooth', 0.02, 300); setTimeout(() => tone(1000, 0.4, 'sawtooth', 0.02, -300), 420); },
+    // A real police siren: one continuous tone that sweeps up and down (a slow wail, sometimes a fast yelp),
+    // two slightly detuned horns through a speaker-like filter, louder as the jeep gets closer.
+    sirenOn: () => {
+      const a = ctx(); if (!a || siren) return;
+      const o1 = a.createOscillator(), o2 = a.createOscillator(), mix2 = a.createGain(), lfo = a.createOscillator(), depth = a.createGain();
+      const hp = a.createBiquadFilter(), lp = a.createBiquadFilter(), peak = a.createBiquadFilter(), g = a.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; o1.frequency.value = 960; o2.frequency.value = 966; mix2.gain.value = 0.35;
+      lfo.type = 'triangle'; lfo.frequency.value = 0.32; depth.gain.value = 340;   // wail: about 620 to 1300 Hz
+      lfo.connect(depth); depth.connect(o1.frequency); depth.connect(o2.frequency);
+      hp.type = 'highpass'; hp.frequency.value = 420; lp.type = 'lowpass'; lp.frequency.value = 2600; lp.Q.value = 0.7;
+      peak.type = 'peaking'; peak.frequency.value = 1500; peak.gain.value = 6; peak.Q.value = 1.2;
+      g.gain.value = 0.0001;
+      o1.connect(hp); o2.connect(mix2).connect(hp); hp.connect(peak).connect(lp).connect(g).connect(a.destination);
+      o1.start(); o2.start(); lfo.start();
+      siren = { a, o1, o2, lfo, depth, g, mode: 'wail', t: 0 };
+    },
+    sirenLevel: (v, dt = 0) => {
+      if (!siren) return; const { a, g, lfo, depth } = siren;
+      g.gain.setTargetAtTime(Math.max(0.0001, v * 0.045), a.currentTime, 0.12);
+      siren.t += dt;   // switch between the long wail and the quick yelp now and then, like a real one
+      if (siren.t > (siren.mode === 'wail' ? 6 : 2.5)) {
+        siren.t = 0; siren.mode = siren.mode === 'wail' ? 'yelp' : 'wail';
+        lfo.frequency.setTargetAtTime(siren.mode === 'wail' ? 0.32 : 3.6, a.currentTime, 0.05);
+        depth.gain.setTargetAtTime(siren.mode === 'wail' ? 340 : 260, a.currentTime, 0.05);
+      }
+    },
+    sirenOff: () => {
+      if (!siren) return; const s = siren; siren = null;
+      s.g.gain.setTargetAtTime(0.0001, s.a.currentTime, 0.15);
+      setTimeout(() => { try { s.o1.stop(); s.o2.stop(); s.lfo.stop(); } catch (e) { /* already stopped */ } }, 900);
+    },
     dhol: () => { tone(80, 0.12, 'sine', 0.12, -30); setTimeout(() => tone(140, 0.08, 'sine', 0.08, -40), 180); },
     pop: () => { noise(0.25, 0.06); tone(300, 0.1, 'square', 0.03, -200); },
     coin: () => { tone(1320, 0.07, 'square', 0.03); setTimeout(() => tone(1760, 0.1, 'square', 0.03), 70); },
@@ -200,6 +232,7 @@ await step(80, 'Starting the engines…');
 const player = createPlayer(scene, world, ui, crowd, traffic, animals, audio);
 player.progress = progress;
 player.setRide(progress.ownsRide(ui.sel.ride) ? ui.sel.ride : 'bmx', ui.sel.char, progress.ownsOutfit(ui.sel.outfit) ? ui.sel.outfit : 'classic');
+player.parkRandom(LOW ? 22 : 32);
 player.spawn(world.spawns[ui.sel.spot] || world.spawns.amdavad);
 ui.buildMenus(world.spawns);
 await step(95, 'Chalo!');
@@ -372,7 +405,8 @@ function tick(now) {
     for (const f of world.anim) f(dt);
     updateKites(elapsed); updatePetals(dt, elapsed);
     const z = world.zoneAt(player.pos.x, player.pos.z); if (z && !menuCam) ui.setZone(z.label);
-    if (!match.active) { missions.update(dt); police.update(dt); }
+    if (!match.active) { missions.update(dt); police.update(dt, camera); } else if (audio.sirenLevel) audio.sirenLevel(0);
+    player.cullParked(dt, player.pos);
     minimap.update(dt);
     fest.update(dt, env);
     splashCheck(dt); shopTalk(dt);

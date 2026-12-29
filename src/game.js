@@ -1,8 +1,8 @@
 // The player's ride: arcade physics, stunts, combos and the chase camera.
 import * as THREE from 'three';
-import { V, rand, pick, clamp, damp, angleDiff } from './core.js';
+import { V, rand, pick, clamp, damp, angleDiff, bakeWhole } from './core.js';
 import { VEHICLES, buildVehicle } from './vehicles.js';
-import { buildRider } from './characters.js';
+import { buildRider, CHARACTERS } from './characters.js';
 import { OUTFITS } from './progress.js';
 import { line } from './npc.js';
 
@@ -70,12 +70,12 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     extraTargets: [], score: 0, chain: [], chainPts: 0, chainT: 0, enabled: false, hornT: 0, digT: 0, shake: 0,
   };
 
-  function setRide(type, charId, outfit = P.outfit) {
+  function setRide(type, charId, outfit = P.outfit, color) {
     P.outfit = outfit || 'classic';
     if (P.model) tiltIn.remove(P.model.group);
     if (P.rig) tiltIn.remove(P.rig.root);
     P.type = type; P.charId = charId; P.stats = VEHICLES[type]; P.radius = P.stats.radius;
-    const m = buildVehicle(type); P.model = m;
+    const m = buildVehicle(type, color); P.model = m; P.rideColor = color;
     m.group.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
     tiltIn.add(m.group);
     const rig = buildRider(charId, OUTFITS[P.outfit]); rig.setPose(m.pose); P.rig = rig;
@@ -187,6 +187,86 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     crowd.scare(P.pos, k === 'ship' ? 40 : k === 'bell' ? 10 : 18); ui.flash(HORN_TEXT[k] || 'PEEP PEEP!', 'info');
   }
   P.honk = honk;
+
+  // ---------------- getting in and out ----------------
+  // Every vehicle you leave stays parked where you left it, and random ones are parked around the world.
+  const parked = [];
+  P.parked = parked;
+  function park(type, pos, heading, color) {
+    const m = buildVehicle(type, color), g = bakeWhole(m.group);
+    g.position.set(pos.x, 0, pos.z); g.rotation.y = heading; scene.add(g);
+    const post = { x: pos.x, z: pos.z, r: Math.max(0.5, VEHICLES[type].radius * 0.85), top: (m.height || 1.5) };
+    W.posts.push(post);
+    const pk = { type, color, pos: V(pos.x, 0, pos.z), heading, g, post, len: m.length || 2 };
+    parked.push(pk); return pk;
+  }
+  function unpark(pk) {
+    scene.remove(pk.g); const i = W.posts.indexOf(pk.post); if (i >= 0) W.posts.splice(i, 1);
+    parked.splice(parked.indexOf(pk), 1);
+  }
+  P.park = park;
+  function door() {
+    if (P.crashed) return;
+    if (P.type === 'walk') { enterNearest(); return; }
+    if (Math.abs(P.speed) > 4 || !P.grounded) { ui.flash('PEHLE ROKO, PHIR UTRO!', 'info'); return; }
+    // step out on the left, or the right if that side is blocked
+    const left = V(-P.dir.z, 0, P.dir.x), w = (P.model.width || 0.8) / 2 + 0.9;
+    let spot = null;
+    for (const sd of [1, -1, 0]) {
+      const c = sd ? P.pos.clone().addScaledVector(left, sd * w) : P.pos.clone().addScaledVector(P.dir, -((P.model.length || 2) / 2 + 0.9));
+      if (!W.inWater(c.x, c.z) && !W.blocked(c.x, c.z, P.pos.y, 0.35)) { spot = c; break; }
+    }
+    if (!spot) { ui.flash(isBoat() ? 'PAANI MEIN UTROGE? KINAARE CHALO' : 'YAHAN JAGAH NAHI', 'info'); return; }
+    park(P.type, P.pos, P.heading, P.rideColor);
+    const head = P.heading; setRide('walk', P.charId);
+    P.pos.copy(spot); P.pos.y = W.heightAt(spot.x, spot.z, P.pos.y + 0.5); P.heading = P.vHead = head; P.speed = 0; P.vy = 0; P.grounded = true;
+    P.safe.copy(P.pos); P.safeHeading = head; cam.init = false;
+    ui.flash('BAHAR AA GAYE', 'info'); audio.thud();
+  }
+  function enterNearest() {
+    let best = null, bd = 1e9;
+    for (const pk of parked) { const d = Math.hypot(pk.pos.x - P.pos.x, pk.pos.z - P.pos.z) - pk.len / 2; if (d < 3.2 && d < bd) { bd = d; best = { pk }; } }
+    for (const c of traffic.cars) {   // grab one from traffic, like it or not
+      if (c.off || !VEHICLES[c.type]) continue;
+      const d = Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) - (c.len || 2) / 2; if (d < 3.2 && d < bd && c.speed < 9) { bd = d; best = { car: c }; }
+    }
+    if (!best) { ui.flash('KOI GAADI PAAS NAHI', 'info'); return; }
+    let type, pos, heading, color;
+    if (best.pk) { ({ type, pos, heading, color } = best.pk); unpark(best.pk); }
+    else {
+      const c = best.car; type = c.type; pos = c.pos.clone(); heading = c.heading; color = c.color;
+      c.off = true; c.stolen = true; c.m.group.visible = false;
+      ui.say(pick(['Arre meri gaadi!', 'Chor! Chor!', 'Bhai ye kya kar raha hai?!', 'Police ko bulaata hu!']), pos.clone().add(V(0, 2.4, 0)), 'rude');
+    }
+    setRide(type, P.charId, P.outfit, color);
+    P.pos.set(pos.x, W.heightAt(pos.x, pos.z, 2), pos.z); P.heading = P.vHead = heading; P.speed = 0; P.vy = 0; P.grounded = true;
+    P.safe.copy(P.pos); P.safeHeading = heading; cam.init = false;
+    ui.flash(VEHICLES[type].name.toUpperCase(), 'info'); audio.thud();
+  }
+  P.door = door;
+  // random parked rides around the world: on the roadsides, and boats on the river and at the beach
+  P.parkRandom = (n = 30) => {
+    const land = ['bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'car800', 'scooter', 'moto'];
+    const cols = [0xffffff, 0xc0392b, 0x2a6fd1, 0xffd23f, 0x2e9e5b, 0x23202e, 0xff7a1a, 0x9b5de5];
+    const RXs = W.road.nodes.map((nd) => nd.x).filter((v, i, a) => a.indexOf(v) === i), RZs = W.road.nodes.map((nd) => nd.z).filter((v, i, a) => a.indexOf(v) === i);
+    let tries = 0, made = 0;
+    while (made < n && tries++ < n * 30) {
+      const type = pick(land), along = Math.random() < 0.5, sd = Math.random() < 0.5 ? -1 : 1, off = 9 + 3 + VEHICLES[type].radius;
+      const x = along ? pick(RXs) + sd * off : rand(-760, 860), z = along ? rand(-460, 460) : pick(RZs) + sd * off;
+      const heading = along ? (sd > 0 ? 0 : Math.PI) : (sd > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const r = VEHICLES[type].radius + 0.8;
+      if (W.inWater(x, z) || W.blocked(x, z, 0, r) || W.heightAt(x, z, 0) > 0.05 || parked.some((pk) => Math.hypot(pk.pos.x - x, pk.pos.z - z) < 12)) continue;
+      park(type, V(x, 0, z), heading, pick(cols)); made++;
+    }
+    for (const [type, x, z, h] of [['boat', 166, -300, 0], ['yacht', 232, 60, Math.PI], ['boat', 166, 330, 0], ['boat', -200, 640, Math.PI], ['yacht', 120, 660, Math.PI / 2], ['cruise', -600, 700, Math.PI / 2]]) {
+      if (W.inWaterR(x, z, VEHICLES[type].radius + 0.5)) park(type, V(x, 0, z), h, pick(cols));
+    }
+    // a few right on the beach
+    for (const [type, x, z, h] of [['moto', -260, 500, Math.PI / 2], ['scooter', 300, 505, -Math.PI / 2], ['riksha', 620, 495, Math.PI / 2]]) if (!W.blocked(x, z, 0, 1.5)) park(type, V(x, 0, z), h, pick(cols));
+  };
+  // only parked rides near you are drawn
+  let parkCull = 0;
+  P.cullParked = (dt, from) => { parkCull -= dt; if (parkCull > 0) return; parkCull = 0.5; for (const pk of parked) pk.g.visible = (pk.pos.x - from.x) ** 2 + (pk.pos.z - from.z) ** 2 < 180 * 180; };
   function trickAction() {
     const s = P.stats;
     if (!P.grounded && !P.grind) {
@@ -221,6 +301,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (inp.pressed.trick) trickAction();
     if (inp.pressed.hit) hitAction();
     if (inp.pressed.horn) honk();
+    if (inp.pressed.door) door();
     if (inp.pressed.respawn) { respawn(); return; }
     P.steerLast = inp.steer || P.steerLast || 0;
 
@@ -239,7 +320,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (P.grounded || P.grind) {
       if (inp.throttle > 0) { if (P.speed < top) P.speed = Math.min(top, P.speed + s.accel * inp.throttle * dt * (boosting ? 1.6 : 1) * (P.shiftT > 0 ? 0.35 : 1)); else P.speed = damp(P.speed, top, 1.5, dt); }
       else if (inp.throttle < 0) { if (P.speed > 0.5) P.speed = Math.max(0, P.speed - 26 * dt); else P.speed = Math.max(-Math.min(s.max * 0.3, 6.5), P.speed - s.accel * 0.6 * dt); }
-      else P.speed = damp(P.speed, 0, kind === 'two' ? 0.35 : 0.6, dt);
+      else P.speed = damp(P.speed, 0, kind === 'two' ? 0.35 : kind === 'foot' ? 8 : 0.6, dt);
     }
     // steering
     const sp = Math.abs(P.speed), sgn = P.speed >= 0 ? 1 : -1;
@@ -251,6 +332,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       // front wheels steer and the car follows them: no turning on the spot, reversing swings the nose the other way
       const wb = (P.model.length || 3.4) * 0.62, lim = s.turn;
       P.heading -= clamp(P.speed * Math.tan(P.wheelA) / wb, -lim, lim) * dt;
+    } else if (P.grounded && !P.grind && kind === 'foot') {
+      P.heading -= inp.steer * s.turn * dt;   // on foot you can turn on the spot
     } else if (P.grounded && !P.grind) {
       let rate = s.turn * clamp(sp / 5, kind === 'jcb' ? 0.35 : Math.abs(inp.steer) > 0.1 ? 0.45 : 0, 1) * (sp > 20 ? 0.8 : 1);   // you can always turn a little, even when stopped against a wall
       if (drifting) rate *= 1.7;
@@ -342,7 +425,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       const n = V(dx, 0, dz).normalize();
       P.pos.addScaledVector(n, -0.5); c.spinV = (Math.random() < 0.5 ? -1 : 1) * Math.min(6, rel * 0.4); c.wait = 2;
       ui.say(line('traffic', c.mood), c.pos.clone().add(V(0, 2.4, 0)), c.mood === 'rude' ? 'rude' : 'talk', c.mood);
-      if (kind === 'two' && rel > 9) crash('GAADI SE THOK!'); else { P.speed *= -0.3; P.shake = 0.4; audio.thud(); }
+      if ((kind === 'two' && rel > 9) || (kind === 'foot' && rel > 5)) crash(kind === 'foot' ? 'GAADI NE UDA DIYA!' : 'GAADI SE THOK!'); else { P.speed *= -0.3; P.shake = 0.4; audio.thud(); }
     }
     for (const a of animals.list) {
       const dx = a.pos.x - P.pos.x, dz = a.pos.z - P.pos.z, rr = P.radius + a.radius;
@@ -475,6 +558,20 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     }
     if (m.loader) m.loader.rotation.x = damp(m.loader.rotation.x, P.digT > 0.5 ? 0.5 : inp.stunt ? -0.6 : 0, 6, dt);
     if (m.boom) m.boom.rotation.x = Math.sin(performance.now() * 0.0015) * 0.1 + (P.digT > 0 ? -0.4 : 0);
+    // on foot: legs stride, arms swing, a little bounce; faster means a run
+    if (m.pose && m.pose.walk) {
+      const p = m.pose, sc = (CHARACTERS[P.charId] || {}).scale || 1, sp = Math.abs(P.speed), amp = clamp(sp / 4, 0, 1.4), run = clamp((sp - 4.5) / 3.5, 0, 1);
+      P.walkPh = (P.walkPh || 0) + sp * dt * (2.6 - run * 0.6) * Math.sign(P.speed || 1);
+      const ph = P.walkPh, stride = 0.28 + run * 0.12, lift = 0.1 + run * 0.12;
+      if (P.grounded) {
+        p.footL.set(-0.1, 0.05 + Math.max(0, Math.sin(ph)) * lift * amp, -Math.cos(ph) * stride * amp).multiplyScalar(sc);
+        p.footR.set(0.1, 0.05 + Math.max(0, -Math.sin(ph)) * lift * amp, Math.cos(ph) * stride * amp).multiplyScalar(sc);
+      } else { p.footL.set(-0.1, 0.3, 0.1).multiplyScalar(sc); p.footR.set(0.1, 0.25, -0.15).multiplyScalar(sc); }
+      p.handL.set(-0.27, 0.52 + run * 0.12, Math.cos(ph) * (0.2 + run * 0.15) * amp).multiplyScalar(sc);
+      p.handR.set(0.27, 0.52 + run * 0.12, -Math.cos(ph) * (0.2 + run * 0.15) * amp).multiplyScalar(sc);
+      p.hip.set(0, 0.86 - Math.abs(Math.sin(ph)) * 0.035 * amp - run * 0.03, 0).multiplyScalar(sc);
+      p.lean = 0.03 + run * 0.18;
+    }
     // rider animation
     const A = P.anim;
     A.crankA = m.crank ? P.crankA : undefined; A.wheel = m.steerWheel ? -P.wheelA * 2.6 : 0;
@@ -488,7 +585,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     A.nohand = damp(A.nohand, P.nohandT > 0 ? 1 : 0, 12, dt); A.superman = damp(A.superman, P.superT > 0 ? 1 : 0, 10, dt);
     P.rig.update(A);
     auraT -= dt;
-    if (inp.boost && inp.throttle > 0 && Math.abs(P.speed) > s.max * 0.9 && auraT <= 0) {
+    if (inp.boost && inp.throttle > 0 && s.kind !== 'foot' && Math.abs(P.speed) > s.max * 0.9 && auraT <= 0) {
       auraT = 0.05; const a = aura[auraI++ % aura.length]; a.t = 0.45; a.sp.visible = true;
       if (m.exhaust) a.sp.position.copy(m.exhaust).applyMatrix4(m.group.matrixWorld).addScaledVector(P.dir, -0.6).add(V(rand(-0.15, 0.15), rand(-0.1, 0.15), rand(-0.15, 0.15)));
       else a.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 1.3) * 0.6).add(V(rand(-0.3, 0.3), (m.height || 1) * 0.6, rand(-0.3, 0.3)));

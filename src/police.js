@@ -33,10 +33,10 @@ function jeep() {
   b.add(box(1.92, 0.22, 4.02, 0x2a5fb8, 0, 0.9, 0, false));
   b.add(box(1.7, 0.5, 0.05, 0xbfe6ff, 0, 1.8, -0.62, false));
   for (const [x, z] of [[-0.95, -1.3], [0.95, -1.3], [-0.95, 1.3], [0.95, 1.3]]) b.add(cyl(0.42, 0.42, 0.3, 0x23202e, x, 0.42, z, 12).rotateZ(Math.PI / 2));
-  const m = bakeColored(g); const out = new THREE.Group(); out.add(m);
+  const m = bakeColored(g); m.material = m.material.clone(); const out = new THREE.Group(); out.add(m);
   const red = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.3), glow(0xff2a2a)); red.position.set(-0.35, 2.3, 0.4);
   const blue = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.3), glow(0x2a6bff)); blue.position.set(0.35, 2.3, 0.4);
-  out.add(red, blue); out.userData = { red, blue };
+  out.add(red, blue); out.userData = { red, blue, body: m };
   return out;
 }
 
@@ -70,13 +70,14 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
   P.reportHitPed = () => { const o = nearestOfficer(30); if (o) offend('hitped', o); };
 
   function wrongSide() {
-    const sp = player.speed; if (Math.abs(sp) < 6) return false;
+    const sp = player.speed; if (Math.abs(sp) < 6 || (player.stats && player.stats.kind === 'foot')) return false;
     const d = player.dir.clone().multiplyScalar(Math.sign(sp)), x = player.pos.x, z = player.pos.z;
     for (const r of RX) if (Math.abs(x - r) < 8.5 && Math.abs(d.z) > 0.7) return (x < r && d.z > 0) || (x > r && d.z < 0);   // north-south road
     for (const r of RZ) if (Math.abs(z - r) < 8.5 && Math.abs(d.x) > 0.7) return (z < r && d.x < 0) || (z > r && d.x > 0);   // east-west road
     return false;
   }
-  function clear() { P.wanted = null; J.visible = false; badge.hidden = true; P.cd = 12; }
+  function clear() { P.wanted = null; P.side = 0; J.visible = false; badge.hidden = true; P.cd = 12; if (audio.sirenOff) audio.sirenOff(); }
+  const CHASE_MAX = 30;   // the police give up after about 30 seconds
   // the challan: pay, offer chai-paani, or run
   P.choose = (c) => {
     const kind = P.wanted, fine = FINES[kind] || 50;
@@ -88,7 +89,17 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
       clear();
     } else { P.stun = 2.5; P.chase = 0; ui.flash('BHAAG!', 'bad'); }
   };
-  P.update = (dt) => {
+  // fade the jeep when it sits between the camera and you, so you never lose sight of your rider
+  const camLine = (cam) => {
+    const body = J.userData.body; if (!cam || !body) return;
+    const ax = cam.position.x, az = cam.position.z, bx = player.pos.x, bz = player.pos.z, vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1;
+    const u = clamp(((P.jeepPos.x - ax) * vx + (P.jeepPos.z - az) * vz) / L2, 0, 1), px = ax + vx * u, pz = az + vz * u;
+    const near = Math.hypot(P.jeepPos.x - px, P.jeepPos.z - pz) < 3.2 && u > 0.05 && u < 1.05;
+    const op = damp(body.material.opacity, near ? 0.28 : 1, 10, 1 / 60);
+    body.material.opacity = op; body.material.transparent = op < 0.99; body.material.depthWrite = op >= 0.99;
+    body.children.forEach((c) => { c.visible = op > 0.9; });
+  };
+  P.update = (dt, cam) => {
     P.cd -= dt;
     const t = performance.now() / 1000;
     // officers: whistle at wrong-side riding or speeding when they can see you; get knocked like anyone
@@ -108,13 +119,19 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
         else if (Math.abs(player.speed) > 24 && o.pos.distanceTo(player.pos) < 30) offend('speed', o);
       } else P.wrongT = 0;
     }
-    if (!P.wanted || P.dialog) return;
+    if (!P.wanted) { if (audio.sirenOff) audio.sirenOff(); return; }
+    if (P.dialog) { if (audio.sirenLevel) audio.sirenLevel(0.15, dt); return; }
     // the chase
     P.chase += dt; P.stun -= dt; P.sirenT -= dt;
-    if (P.sirenT <= 0) { audio.siren(); P.sirenT = 0.9; }
+    if (audio.sirenOn) { audio.sirenOn(); audio.sirenLevel(clamp(1 - P.jeepPos.distanceTo(player.pos) / 160, 0.12, 1), dt); }
+    else if (P.sirenT <= 0) { audio.siren(); P.sirenT = 0.9; }
+    const left = Math.max(0, Math.ceil(CHASE_MAX - P.chase)); if (left !== P.shownLeft) { P.shownLeft = left; badge.innerHTML = `🚨 WANTED · ${REASONS[P.wanted]} · ${left}s`; }
     J.userData.red.visible = Math.floor(t * 6) % 2 === 0; J.userData.blue.visible = !J.userData.red.visible;
     const dx = player.pos.x - P.jeepPos.x, dz = player.pos.z - P.jeepPos.z, d = Math.hypot(dx, dz);
-    const want = Math.atan2(-dx, -dz);
+    // close behind a moving rider, the jeep pulls alongside (off the camera's line) instead of sitting right on your tail
+    let tx = player.pos.x, tz = player.pos.z;
+    if (d < 16 && Math.abs(player.speed) > 7) { const side = P.side || (P.side = Math.random() < 0.5 ? -1 : 1); tx += player.dir.z * 3.8 * side - player.dir.x * 2; tz += -player.dir.x * 3.8 * side - player.dir.z * 2; }
+    const want = Math.atan2(-(tx - P.jeepPos.x), -(tz - P.jeepPos.z));
     P.jeepHead += clamp(angleDiff(want, P.jeepHead), -2.4 * dt, 2.4 * dt);
     const top = P.stun > 0 ? 0 : Math.min(30, Math.max(18, Math.abs(player.speed) + 3));
     P.jeepSpeed = damp(P.jeepSpeed, d < 6 ? Math.abs(player.speed) : top, 2, dt);
@@ -122,12 +139,13 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
     if (!W.blockedSolid(nx, P.jeepPos.z, 1.2) && !W.inWater(nx, P.jeepPos.z)) P.jeepPos.x = nx; else P.jeepHead += 0.8 * dt;
     if (!W.blockedSolid(P.jeepPos.x, nz, 1.2) && !W.inWater(P.jeepPos.x, nz)) P.jeepPos.z = nz; else P.jeepHead += 0.8 * dt;
     J.position.set(P.jeepPos.x, W.heightAt(P.jeepPos.x, P.jeepPos.z, 1), P.jeepPos.z); J.rotation.y = P.jeepHead;
+    camLine(cam);
     // caught when the jeep is on you and you're slow
     const afloat = W.inWater(player.pos.x, player.pos.z);   // the jeep can't follow you onto the water
     if (d < 5.5 && !afloat && Math.abs(player.speed) < 7 && P.stun <= 0) { P.caught += dt; if (P.caught > 0.8) { P.dialog = true; player.speed = 0; onDialog({ reason: REASONS[P.wanted], fine: FINES[P.wanted] || 50 }); } } else P.caught = 0;
     // escape: stay far away for a while, or outlast the chase
     if (d > 90 || (afloat && d > 12)) { P.far += dt; if (P.far > 6) { ui.say(pick(LINES.escape), P.jeepPos, 'rude'); ui.flash('BACH GAYA! +₹30', 'info'); progress.add(30); clear(); } } else P.far = 0;
-    if (P.chase > 70 && P.wanted) { ui.flash('POLICE NE CHHOD DIYA', 'info'); clear(); }
+    if (P.chase > CHASE_MAX && P.wanted) { ui.say(pick(LINES.escape), P.jeepPos, 'rude'); ui.flash('POLICE NE CHHOD DIYA', 'info'); clear(); }
   };
   void lang; void mesh;
   return P;

@@ -232,7 +232,7 @@ export function createTraffic(scene, W, count, say) {
   const bez = (a, b, c, t) => V((1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * b.x + t * t * c.x, 0, (1 - t) * (1 - t) * a.z + 2 * (1 - t) * t * b.z + t * t * c.z);
   const advance = (v) => { v.A = v.B; v.B = v.C; const opts = v.B.adj.filter((n) => n !== v.A); v.C = opts.length ? pick(opts) : v.A; plan(v); };
   for (let i = 0; i < count; i++) {
-    const [type, colors] = pickType(), m = buildVehicle(type, pick(colors));
+    const [type, colors] = pickType(), col = pick(colors), m = buildVehicle(type, col); m.color = col;
     const skin = pick([0xc68642, 0x8d5524, 0xe0ac69, 0xf1c27d]), shirt = pick([0xffffff, 0x2ec4ff, 0xff9933, 0xc0392b, 0x7ed957]);
     const bust = driverBust(skin, shirt, 0x1a1626);
     if (m.driver) bust.position.copy(m.driver).add(V(0, -0.15, 0));
@@ -248,7 +248,7 @@ export function createTraffic(scene, W, count, say) {
     const A = pick(nodes), B = pick(A.adj), C = pick(B.adj.filter((n) => n !== A)) || A;
     const d = dirOf(A, B), t = rand(0.1, 0.9);
     const [lx, lz] = left(d[0], d[1]);
-    const v = { m, type, A, B, C, pos: V(A.x + (B.x - A.x) * t + lx * LANE, 0, A.z + (B.z - A.z) * t + lz * LANE), heading: Math.atan2(-d[0], -d[1]),
+    const v = { m, type, color: m.color, A, B, C, pos: V(A.x + (B.x - A.x) * t + lx * LANE, 0, A.z + (B.z - A.z) * t + lz * LANE), heading: Math.atan2(-d[0], -d[1]),
       speed: 0, cruise: type === 'bus' || type === 'truck' ? 11 : type === 'riksha' ? 10 : rand(12, 17), radius: Math.max(1, (m.width || 0.9) * 0.6), len: m.length || 2, wait: 0, honk: rand(0, 4), spin: 0, spinV: 0, mood: pickMood() };
     plan(v);
     cars.push(v);

@@ -7,8 +7,8 @@ import { OUTFITS, OUTFIT_ORDER } from './progress.js';
 import { FESTIVALS, FEST_NAMES } from './festivals.js';
 
 const $ = (id) => document.getElementById(id);
-const ICON = { bmx: '🚲', cycle: '🚲', moto: '🏍️', thumper: '🏍️', scooter: '🛵', riksha: '🛺', car800: '🚗', lord: '🚗', dabba: '🚙', tempo: '🚚', jcb: '🚜', boat: '🚤', yacht: '🛥️', cruise: '🛳️' };
-const STUNT_LABEL = { manual: 'WHEELIE', tilt: 'TILT', drift: 'DRIFT', arm: 'ARM', surf: 'CARVE' };
+const ICON = { walk: '🚶', bus: '🚌', truck: '🚛', bmx: '🚲', cycle: '🚲', moto: '🏍️', thumper: '🏍️', scooter: '🛵', riksha: '🛺', car800: '🚗', lord: '🚗', dabba: '🚙', tempo: '🚚', jcb: '🚜', boat: '🚤', yacht: '🛥️', cruise: '🛳️' };
+const STUNT_LABEL = { none: '—', manual: 'WHEELIE', tilt: 'TILT', drift: 'DRIFT', arm: 'ARM', surf: 'CARVE' };
 const TRICK_LABEL = { whip: 'WHIP', nohand: 'NO HAND', superman: 'SUPER', salute: 'SALUTE', roll: 'ROLL', spin: 'SPIN' };
 const HIT_LABEL = { punch: 'HIT', horn: 'HORN', dig: 'DIG' };
 
@@ -99,7 +99,7 @@ export function createUI(host) {
   const steerBtns = () => document.querySelectorAll('#steerRow button').forEach((b) => b.classList.toggle('on', b.dataset.s === sel.steer));
   document.querySelectorAll('#steerRow button').forEach((b) => { b.onclick = () => { sel.steer = b.dataset.s; save(); steerBtns(); }; }); steerBtns();
   // phone controls: floating or fixed stick, sensitivity, sizes, and a layout you drag into place
-  const CTLS = ['bTrick', 'bStunt', 'bHit', 'bJump', 'respawnBtn', 'hornBtn', 'pauseBtn', 'mapBox'];
+  const CTLS = ['bTrick', 'bStunt', 'bHit', 'bJump', 'respawnBtn', 'hornBtn', 'doorBtn', 'pauseBtn', 'mapBox'];
   function applyControls() {
     const root = document.documentElement.style; root.setProperty('--bs', sel.btnSize); root.setProperty('--js', sel.joySize);
     document.body.classList.toggle('joyFixed', sel.joyMode === 'fixed');
@@ -124,7 +124,7 @@ export function createUI(host) {
   $('arrangeDone').onclick = () => { ui.arranging = false; dragCtl = null; $('arrange').hidden = true; $('pause').hidden = false; document.body.classList.remove('arranging'); save(); applyControls(); };
   window.addEventListener('pointerdown', (e) => {
     if (!ui.arranging) return;
-    const el = e.target.closest && e.target.closest('#stick, #btns button, #respawnBtn, #hornBtn, #pauseBtn, #mapBox'); if (!el) return;
+    const el = e.target.closest && e.target.closest('#stick, #btns button, #respawnBtn, #hornBtn, #doorBtn, #pauseBtn, #mapBox'); if (!el) return;
     e.preventDefault(); e.stopPropagation(); dragCtl = { el, id: el.id, pid: e.pointerId };
   }, true);
   window.addEventListener('pointermove', (e) => {
@@ -135,8 +135,9 @@ export function createUI(host) {
   }, true);
   const dropCtl = (e) => { if (dragCtl && e.pointerId === dragCtl.pid) { dragCtl = null; save(); } };
   window.addEventListener('pointerup', dropCtl, true); window.addEventListener('pointercancel', dropCtl, true);
-  window.addEventListener('click', (e) => { if (ui.arranging && e.target.closest && e.target.closest('#btns button, #respawnBtn, #hornBtn, #pauseBtn, #mapBox')) { e.preventDefault(); e.stopPropagation(); } }, true);
+  window.addEventListener('click', (e) => { if (ui.arranging && e.target.closest && e.target.closest('#btns button, #respawnBtn, #hornBtn, #doorBtn, #pauseBtn, #mapBox')) { e.preventDefault(); e.stopPropagation(); } }, true);
   $('respawnBtn').onclick = () => { if (ui.playing) pressed.respawn = true; };
+  $('doorBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (ui.playing) pressed.door = true; });
   $('hornBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (ui.playing) pressed.horn = true; });
   $('quitMissionBtn').onclick = () => { resume(); host.quitMission(); };
   $('locBtn').onclick = () => { $('locMsg').textContent = 'Asking your browser...'; host.useLocation().then((m) => { $('locMsg').textContent = m; }); };
@@ -238,7 +239,7 @@ export function createUI(host) {
   // ---------------- input ----------------
   const keys = new Set(), pressed = {};
   const inp = { throttle: 0, steer: 0, pitch: 0, boost: false, stunt: false, pressed, lookX: 0, lookY: 0, zoom: 0 };
-  const KEYMAP = { Space: 'jump', KeyQ: 'trick', KeyF: 'hit', KeyG: 'hit', KeyR: 'respawn', KeyH: 'horn' };
+  const KEYMAP = { Space: 'jump', KeyQ: 'trick', KeyF: 'hit', KeyG: 'hit', KeyR: 'respawn', KeyH: 'horn', KeyV: 'door', Enter: 'door' };
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyP') { if (state.paused) resume(); else pause(); e.preventDefault(); return; }
     if (!ui.playing) return;

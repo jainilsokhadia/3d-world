@@ -4,6 +4,7 @@ import { V, pick, toon, glow, mesh, box, cyl, ball, limb, outlineThin, outlineMi
 
 // kind: two (two-wheelers), riksha, car, jcb. tricks: what the stunt buttons do for this ride.
 export const VEHICLES = {
+  walk:    { name: 'On foot', blurb: 'Walk, run, punch, jump into any ride you find', kind: 'foot', max: 4.2, boost: 8.5, accel: 18, turn: 3.6, hop: 4.6, radius: 0.35, special: 'nohand', stunt: 'none', hit: 'punch' },
   bmx:     { name: 'BMX', blurb: 'Flips, whips, grinds', kind: 'two', max: 15, boost: 22, accel: 10, turn: 2.6, hop: 6.6, radius: 0.45, grind: true, special: 'whip', stunt: 'manual', hit: 'punch' },
   cycle:   { name: 'Desi Cycle', blurb: 'Heavy, steady, no-hander king', kind: 'two', max: 12, boost: 17, accel: 8, turn: 2.4, hop: 5.2, radius: 0.5, grind: true, special: 'nohand', stunt: 'manual', hit: 'punch' },
   moto:    { name: 'Thunder Bike', blurb: 'Fast, wheelies, superman', kind: 'two', max: 30, boost: 40, accel: 14, turn: 2.0, hop: 5.0, radius: 0.6, special: 'superman', stunt: 'manual', stoppie: true, hit: 'punch' },
@@ -17,9 +18,11 @@ export const VEHICLES = {
   boat:    { name: 'Lehar Jet', blurb: 'Sea and river only: jumps, rolls, whirlpools', kind: 'boat', max: 24, boost: 32, accel: 11, turn: 2.0, hop: 5.6, radius: 0.85, special: 'roll', stunt: 'surf', hit: 'horn' },
   yacht:   { name: 'Sagar Yacht', blurb: 'Big, smooth, flybridge views. Water or road', kind: 'boat', max: 20, boost: 27, accel: 6, turn: 1.0, hop: 3.2, radius: 1.7, special: 'spin', stunt: 'surf', hit: 'horn' },
   cruise:  { name: 'Maharani Cruise', blurb: 'A whole cruise ship. Slow, huge, unstoppable', kind: 'boat', max: 14, boost: 19, accel: 3.5, turn: 0.55, hop: 1.6, radius: 3.4, special: 'spin', stunt: 'surf', hit: 'horn' },
+  bus:     { name: 'City Bus', blurb: 'Grabbed off the road', kind: 'car', max: 19, boost: 24, accel: 5, turn: 1.3, hop: 2.4, radius: 2.0, special: 'roll', stunt: 'drift', hit: 'horn' },
+  truck:   { name: 'Truck', blurb: 'Grabbed off the road', kind: 'car', max: 21, boost: 26, accel: 5.5, turn: 1.4, hop: 2.6, radius: 2.0, special: 'roll', stunt: 'drift', hit: 'horn' },
   jcb:     { name: 'Khudai Machine', blurb: 'Digs, scoops, spins in place', kind: 'jcb', max: 12, boost: 16, accel: 6, turn: 1.8, hop: 5.5, radius: 2.1, special: 'spin', stunt: 'arm', hit: 'dig' },
 };
-export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'boat', 'yacht', 'cruise'];
+export const VEHICLE_ORDER = ['walk', 'bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'boat', 'yacht', 'cruise'];
 
 const glass = new THREE.MeshToonMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.45, depthWrite: false });
 const hornTex = canvasTex(256, 96, (x, w, h) => {
@@ -334,6 +337,12 @@ const slabOf = (sh, depth, y, c, bevel = 0.08) => mesh(new THREE.ExtrudeGeometry
 function windowRow(body, len, x, y, z, h, n, c = 0x1f3550, side = 1) {
   for (let i = 0; i < n; i++) body.add(box(0.04, h, len / n * 0.7, c, x + side * 0.02, y, z - len / 2 + (i + 0.5) * len / n, false));
 }
+
+// On foot: no vehicle, just the hero. The legs and arms are moved by the game as you walk.
+BUILDERS.walk = function walk() {
+  return finish({ group: new THREE.Group(), wheels: [], statics: [], height: 1.7, length: 0.6, width: 0.5, foot: true,
+    pose: { walk: true, hip: V(0, 0.86, 0), lean: 0.03, handL: V(-0.27, 0.52, 0.02), handR: V(0.27, 0.52, 0.02), footL: V(-0.1, 0.05, 0), footR: V(0.1, 0.05, 0) } });
+};
 
 // Yacht: sleek white hull with a blue stripe, a cabin with dark glass, a flybridge where you stand at the wheel.
 BUILDERS.yacht = function yacht(color = 0x1f6fff) {
