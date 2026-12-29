@@ -115,7 +115,7 @@
     #btns { grid-template-columns: auto auto; gap: 8px; } #btns button { width: calc(58px * var(--bs)) !important; height: calc(58px * var(--bs)) !important; font-size: 13px; } #btns button.big { width: calc(66px * var(--bs)) !important; height: calc(66px * var(--bs)) !important; }
   }
 
-  /* loading screen: a kid practising volleyball sets while the city builds */
+  /* loading screen: kids playing volleyball while the city builds */
   #loader { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
             background: linear-gradient(180deg, #8fd3ff 0%, #ffd9ec 62%, #ffe9b8 62%, #f6cf8a 100%); transition: opacity .45s ease; }
   #loader.gone { opacity: 0; pointer-events: none; }
@@ -149,6 +149,61 @@
   @keyframes set { 0%, 100% { transform: rotate(calc(var(--side) * 8deg)) scaleY(1.12); } 12% { transform: rotate(calc(var(--side) * 4deg)) scaleY(1.2); } 55% { transform: rotate(calc(var(--side) * 22deg)) scaleY(.9); } 85% { transform: rotate(calc(var(--side) * 14deg)) scaleY(.95); } }
   @keyframes dip { 0%, 100% { transform: translateY(0) scaleY(1); } 88% { transform: translateY(4px) scaleY(.95); } 8% { transform: translateY(-4px) scaleY(1.03); } }
   @keyframes shade { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(.55); opacity: .4; } }
+
+  /* loading clips: one picked at random each load */
+  .court .scene { position: absolute; inset: 0; display: none; }
+  .court .scene.on { display: block; }
+  .court .who { position: absolute; bottom: 18px; width: 56px; height: 150px; transform-origin: 50% 100%; }
+  .court .who .kid { left: 0; bottom: 0; }
+  .court .who.small { transform: scale(.72); }
+  .kid.libero .body { background: #ffd23f; } .kid.libero .body::after { content: "L"; color: #1b1530; }
+  .kid.blue .body { background: #2ec4ff; } .kid.blue .body::after { content: "10"; }
+  .kid.green .body { background: #7ed957; } .kid.green .body::after { content: "4"; }
+  .kid.girl .hair { height: 34px; border-radius: 26px 26px 14px 14px; } .kid.girl .hair::before, .kid.girl .hair::after { display: none; }
+  .court .net { position: absolute; left: 150px; bottom: 18px; width: 6px; height: 64px; background: #1b1530; border-radius: 3px; }
+  .court .net::after { content: ""; position: absolute; left: -3px; top: 0; width: 12px; height: 38px; border: 2px solid #1b1530; box-sizing: border-box;
+        background: repeating-linear-gradient(0deg, #fff 0 4px, #1b1530 4px 5px), #fff; }
+  .court .floor { position: absolute; left: -20px; right: -20px; bottom: 14px; height: 4px; background: #e4a85c; border-radius: 2px; }
+  .court .sb { position: absolute; width: 44px; height: 44px; }
+  .court .pow { position: absolute; font: 26px "Bangers", Impact, sans-serif; color: #ff3d7f; -webkit-text-stroke: 1.5px #1b1530; opacity: 0; }
+  .clipName { color: #ff3d7f; font: 18px "Bangers", Impact, sans-serif; letter-spacing: 1px; min-height: 20px; }
+
+  /* spike: jump, swing, smash over the net */
+  .s-spike .who { left: 40px; animation: sjump 1.6s ease-in-out infinite; }
+  .s-spike .kid, .s-pass .kid, .s-dig .kid { animation: none; }
+  .s-spike .arm.r { animation: sswing 1.6s ease-in-out infinite; }
+  .s-spike .arm.l { animation: sreach 1.6s ease-in-out infinite; }
+  .s-spike .sb { animation: sball 1.6s infinite; }
+  .s-spike .pow { left: 96px; bottom: 210px; animation: spow 1.6s infinite; }
+  @keyframes sjump { 0%, 100% { transform: translateY(0); } 22% { transform: translateY(6px) scaleY(.92); } 50% { transform: translateY(-70px); } 62% { transform: translateY(-62px); } 82% { transform: translateY(0); } }
+  @keyframes sswing { 0%, 30% { transform: rotate(10deg); } 46% { transform: rotate(-35deg); } 54% { transform: rotate(115deg); } 72% { transform: rotate(150deg); } 100% { transform: rotate(10deg); } }
+  @keyframes sreach { 0%, 30% { transform: rotate(-10deg); } 48% { transform: rotate(-25deg); } 60% { transform: rotate(-140deg); } 100% { transform: rotate(-10deg); } }
+  @keyframes sball { 0% { left: -10px; bottom: 120px; opacity: 1; animation-timing-function: cubic-bezier(.2, .7, .5, 1); } 28% { left: 40px; bottom: 250px; animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
+        50% { left: 80px; bottom: 200px; animation-timing-function: linear; } 61% { left: 200px; bottom: 18px; animation-timing-function: ease-out; } 70% { left: 220px; bottom: 48px; opacity: 1; } 74%, 100% { left: 230px; bottom: 30px; opacity: 0; } }
+  @keyframes spow { 0%, 48% { opacity: 0; transform: scale(.4) rotate(-12deg); } 53% { opacity: 1; transform: scale(1.15) rotate(-12deg); } 66% { opacity: 1; transform: scale(1) rotate(-12deg); } 74%, 100% { opacity: 0; } }
+
+  /* underhand pass: two kids bump the ball back and forth */
+  .s-pass .who.a { left: -6px; } .s-pass .who.b { left: 170px; }
+  .s-pass .who .kid { animation: pdip 2.4s ease-out infinite; }
+  .s-pass .who .arm { animation: pbump 2.4s ease-out infinite; }
+  .s-pass .who.b .kid, .s-pass .who.b .arm { animation-delay: -1.2s; }
+  .s-pass .bx { position: absolute; left: 0; bottom: 0; width: 44px; height: 44px; animation: pbx 2.4s linear infinite; }
+  .s-pass .sb { left: 0; animation: pby 1.2s infinite; }
+  @keyframes pdip { 0% { transform: translateY(5px) scaleY(.93); } 12% { transform: translateY(-3px) scaleY(1.03); } 30%, 100% { transform: translateY(0); } }
+  @keyframes pbump { 0% { transform: rotate(calc(var(--side) * -138deg)); } 14% { transform: rotate(calc(var(--side) * -128deg)); } 40%, 100% { transform: rotate(calc(var(--side) * -162deg)); } }
+  @keyframes pbx { 0%, 100% { left: 20px; } 50% { left: 156px; } }
+  @keyframes pby { 0%, 100% { bottom: 62px; animation-timing-function: cubic-bezier(.25, .6, .5, 1); } 50% { bottom: 215px; animation-timing-function: cubic-bezier(.5, 0, .75, .4); } }
+
+  /* libero: dives flat out and digs the ball up */
+  .s-dig .who { left: 0; animation: ddive 1.8s ease-in-out infinite; }
+  .s-dig .arm { animation: dflick 1.8s ease-in-out infinite; }
+  .s-dig .sb { animation: dball 1.8s infinite; }
+  .s-dig .pow { left: 120px; bottom: 120px; animation: dpow 1.8s infinite; }
+  @keyframes ddive { 0%, 8% { transform: translateX(0) rotate(0); } 20% { transform: translateX(-4px) rotate(-10deg) scaleY(.93); } 44% { transform: translateX(24px) rotate(82deg); } 66% { transform: translateX(28px) rotate(84deg); } 88%, 100% { transform: translateX(0) rotate(0); } }
+  @keyframes dflick { 0%, 40% { transform: rotate(calc(var(--side) * 6deg)); } 46% { transform: rotate(calc(var(--side) * -12deg)); } 60%, 100% { transform: rotate(calc(var(--side) * 6deg)); } }
+  @keyframes dball { 0% { left: 250px; bottom: 300px; opacity: 0; animation-timing-function: cubic-bezier(.4, 0, .9, .5); } 8% { opacity: 1; } 44% { left: 156px; bottom: 36px; animation-timing-function: cubic-bezier(.2, .7, .5, 1); }
+        72% { left: 100px; bottom: 240px; opacity: 1; animation-timing-function: ease-in; } 86%, 100% { left: 70px; bottom: 300px; opacity: 0; } }
+  @keyframes dpow { 0%, 42% { opacity: 0; transform: scale(.4) rotate(8deg); } 47% { opacity: 1; transform: scale(1.15) rotate(8deg); } 62% { opacity: 1; transform: scale(1) rotate(8deg); } 70%, 100% { opacity: 0; } }
   #loader .tip { color: var(--ink); font-weight: 800; font-size: 16px; min-height: 24px; text-align: center; padding: 0 16px; }
   #loader .bar { width: min(260px, 70vw); height: 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; overflow: hidden; }
   #loader .bar i { display: block; height: 100%; width: 8%; background: linear-gradient(90deg, #ff9933, #ff3d7f); border-radius: 6px; transition: width .4s ease; }
@@ -195,7 +250,7 @@
 <script>
   // Shows a readable message if the game can't start (no WebGL, a blocked download, a script error).
   window.__errs = [];
-  window.__showErr = function (msg, keep) { var e = document.getElementById('err'); if (!e || window.__errLocked) return; e.hidden = false; e.textContent = 'The game could not start: ' + msg; var l = document.getElementById('loader'); if (l && location.hash !== '#loader') l.remove(); if (keep) window.__errLocked = true; };
+  window.__showErr = function (msg, keep) { var e = document.getElementById('err'); if (!e || window.__errLocked) return; e.hidden = false; e.textContent = 'The game could not start: ' + msg; var l = document.getElementById('loader'); if (l && location.hash.indexOf('#loader') !== 0) l.remove(); if (keep) window.__errLocked = true; };
   window.addEventListener('error', function (e) {
     var t = e.target, msg = e.message || (t && (t.src || t.href) ? 'could not load ' + (t.src || t.href) : 'unknown error');
     window.__errs.push(msg); if (!window.__game) window.__showErr(msg);
@@ -207,20 +262,31 @@
 <body>
 <div id="loader" aria-live="polite">
   <div class="ttl comic">3D WORLD<small>DESI DHAMAAL</small></div>
-  <div class="court" aria-hidden="true"><div class="sun"></div><div class="shadow"></div>
-    <div class="kid"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div>
+  <div class="court" aria-hidden="true"><div class="sun"></div>
+    <div class="scene s-set on" data-name="Setting practice"><div class="shadow"></div>
+    <div class="kid "><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div>
     <div class="ballWrap"><div class="ball"></div></div></div>
+    <div class="scene s-spike" data-name="Spike!"><div class="floor"></div><div class="net"></div><div class="who"><div class="kid blue"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="sb"><div class="ball"></div></div><div class="pow">BAM!</div></div>
+    <div class="scene s-pass" data-name="Underhand passing"><div class="floor"></div><div class="who small a"><div class="kid green"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="who small b"><div class="kid girl"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="bx"><div class="sb"><div class="ball"></div></div></div></div>
+    <div class="scene s-dig" data-name="Libero save"><div class="floor"></div><div class="who"><div class="kid libero"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="sb"><div class="ball"></div></div><div class="pow">SAVE!</div></div>
+  </div>
+  <div class="clipName" id="clipName"></div>
   <div class="tip" id="loadTip">Loading the game…</div>
   <div class="bar"><i id="loadBar"></i></div>
 </div>
 <script>
   // loading screen: rotating lines while files download, then steps from the game as it builds
   (function () {
+    // pick one volleyball clip at random (#loader-spike etc. picks one for testing)
+    var scenes = document.querySelectorAll('#loader .scene'), want = (location.hash.match(/^#loader-(\w+)/) || [])[1], pickI = Math.floor(Math.random() * scenes.length);
+    for (var k = 0; k < scenes.length; k++) if (want && scenes[k].className.indexOf('s-' + want) !== -1) pickI = k;
+    for (var k = 0; k < scenes.length; k++) scenes[k].classList.toggle('on', k === pickI);
+    document.getElementById('clipName').textContent = scenes[pickI].getAttribute('data-name');
     var tips = ['Downloading the city…', 'Sadkein bana rahe hain…', 'Chai garam ho rahi hai…', 'Traffic bula rahe hain…', 'Stadium bhar raha hai…', 'Boat mein petrol daal rahe hain…'], i = 0, own = true;
     var tip = document.getElementById('loadTip'), bar = document.getElementById('loadBar'), pct = 8;
     var t = setInterval(function () { if (!own) return; i = (i + 1) % tips.length; tip.textContent = tips[i]; pct = Math.min(40, pct + 4); bar.style.width = pct + '%'; }, 1400);
     window.__loadStep = function (p, text) { own = false; if (text) tip.textContent = text; bar.style.width = p + '%'; };
-    window.__loaded = function () { clearInterval(t); bar.style.width = '100%'; var l = document.getElementById('loader'); if (!l) return; l.classList.add('gone'); setTimeout(function () { l.remove(); }, 600); };
+    window.__loaded = function () { clearInterval(t); bar.style.width = '100%'; var l = document.getElementById('loader'); if (!l || location.hash.indexOf('#loader') === 0) return; l.classList.add('gone'); setTimeout(function () { l.remove(); }, 600); };
   })();
 </script>
 <canvas id="fx"></canvas>

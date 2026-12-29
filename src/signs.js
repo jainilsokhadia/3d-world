@@ -15,7 +15,7 @@ export const HINDI = {
   Style: 'स्टाइल', Trends: 'ट्रेंड्स', 'Desi Look': 'देसी लुक', 'Fashion Street': 'फ़ैशन स्ट्रीट', Hospital: 'अस्पताल', Emergency: 'आपातकालीन', Pharmacy: 'दवाखाना', 'Ferris Wheel': 'बड़ा झूला',
   Carousel: 'घोड़ा झूला', 'Bounce Pads': 'उछल पैड', 'Skate Bowl': 'स्केट बाउल', 'Ring Toss': 'रिंग टॉस', 'Balloon Shoot': 'गुब्बारा निशाना', 'Lucky Draw': 'लकी ड्रॉ', Popcorn: 'पॉपकॉर्न',
   'Cotton Candy': 'बुढ़िया के बाल', 'Drop Tower': 'ड्रॉप टावर', 'Bumper Cars': 'टक्कर गाड़ी', 'Sky Ramp': 'स्काई रैंप', 'Fun Zone': 'मस्ती ज़ोन', Playground: 'खेल का मैदान', Bhutta: 'भुट्टा',
-  Balloons: 'गुब्बारे', 'City Park': 'सिटी पार्क',
+  Balloons: 'गुब्बारे', 'City Park': 'सिटी पार्क', 'Medical College': 'मेडिकल कॉलेज', 'Staff Quarters': 'स्टाफ़ क्वार्टर',
 };
 
 // One shared texture for every shop sign and billboard, so a whole street of signs costs a single draw.
@@ -40,7 +40,7 @@ export function createSignAtlas() {
       ctx.fillStyle = bg; ctx.fillRect(0, 0, TW, TH);
       ctx.strokeStyle = '#1b1530'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, TW - 8, TH - 8);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      const shown = style === 'jp' ? jp(text) : style === 'hi' ? HINDI[text] : text.toUpperCase(), words = shown.split(' ');
+      const shown = style === 'jp' ? jp(text) : style === 'hi' ? (HINDI[text] || text.toUpperCase()) : text.toUpperCase(), words = shown.split(' ');
       const wrap = shown.length > (style === 'hi' ? 12 : 9) && words.length > 1;
       const lines = wrap ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [shown];
       const subOn = sub && style !== 'en';
@@ -59,13 +59,20 @@ export function createSignAtlas() {
     keys.set(key, uv); return uv;
   }
   // a sign board: a plane that shows one tile
-  const STYLES = ['jp', 'hi', 'en', 'jp', 'en', 'hi', 'jp'];
+  // 45% Japanese-style, the rest split evenly between Hindi and English (see styleAt)
   let turn = 0;
   function board(text, w, h, opts = {}) {
-    const t = tile(text, opts.bg, opts.fg, opts.sub !== false, opts.style || STYLES[turn++ % STYLES.length]);
+    const t = tile(text, opts.bg, opts.fg, opts.sub !== false, opts.style || styleAt(turn++));
     const geo = new THREE.PlaneGeometry(w, h), a = geo.attributes.uv;
     for (let k = 0; k < a.count; k++) a.setXY(k, a.getX(k) ? t.u1 : t.u0, a.getY(k) ? t.v1 : t.v0);
     return new THREE.Mesh(geo, mat);
   }
   return { tile, board, mat, tex, canvas, get used() { return n; }, max: COLS * ROWS };
 }
+
+// 45% Japanese-style, the other 55% alternating Hindi and English, spread evenly (also used for posters)
+export const styleAt = (i) => {
+  if (Math.floor((i + 1) * 0.45) > Math.floor(i * 0.45)) return 'jp';
+  const others = i - Math.floor(i * 0.45);   // how many non-Japanese signs came before this one
+  return others % 2 ? 'en' : 'hi';
+};

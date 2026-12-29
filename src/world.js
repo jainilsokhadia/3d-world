@@ -5,7 +5,7 @@ import { V, rand, randi, pick, clamp, hex, INK, toon, glow, lineMat, texMat, can
   outlineThin, outlineMid, outlineThick, bakeWorld, bakeColored, bakeWhole, gradientMap, groundDetail, asphaltTex, waterNormal, tileUV } from './core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVehicle } from './vehicles.js';
-import { createSignAtlas, jp, JP_FONT } from './signs.js';
+import { createSignAtlas, jp, JP_FONT, styleAt } from './signs.js';
 
 export const T = 300;                 // district size
 export const RX = [-750, -450, -150, 150, 450, 750];   // north-south roads (the city is wider east to west)
@@ -139,14 +139,14 @@ export function buildWorld(scene, { shadows = true } = {}) {
       x.strokeStyle = '#1b1530'; x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8);
       x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
       const lines = line.split('\n');
-      if (i % 3 === 1) {   // a third of the posters in Hindi
+      if (styleAt(i) === 'hi') {   // posters follow the sign mix: 45% Japanese-style, the rest Hindi or English
         const hl = POSTER_HINDI[i].split('\n'), longest = Math.max(...hl.map((l) => l.length));
         x.font = `800 ${Math.min(62, Math.floor(270 / Math.max(1, longest) * 1.6))}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
         hl.forEach((l, k) => { const y = h / 2 - 14 + (k - (hl.length - 1) / 2) * 62; x.lineWidth = 10; x.strokeStyle = '#1b1530'; x.strokeText(l, w / 2, y); x.fillStyle = '#fff'; x.fillText(l, w / 2, y); });
         x.font = '24px "Bangers", "Arial Black", sans-serif'; x.fillStyle = '#1b1530'; x.fillRect(w / 2 - 120, h - 46, 240, 30); x.fillStyle = '#fff'; x.fillText(lines.join(' '), w / 2, h - 30);
         return;
       }
-      if (i % 3 === 0) {   // a third in Japanese-style English, with the plain words in small type under it
+      if (styleAt(i) === 'jp') {   // Japanese-style English, with the plain words in small type under it
         const jl = lines.map((l) => jp(l)), longest = Math.max(...jl.map((l) => l.length));
         x.font = `${Math.min(56, Math.floor(270 / Math.max(1, longest) * 1.05))}px ${JP_FONT}`;
         jl.forEach((l, k) => { const y = h / 2 - 18 + (k - (jl.length - 1) / 2) * 60; x.lineWidth = 10; x.strokeStyle = '#1b1530'; x.strokeText(l, w / 2, y); x.fillStyle = '#fff'; x.fillText(l, w / 2, y); });
@@ -578,7 +578,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     g.add(box(30, 0.6, 8, 0xff3d7f, cx, 6.5, mz + MD / 2 + 4)); for (const sx of [-14, 14]) g.add(cyl(0.3, 0.3, 6.2, 0xf4ece2, cx + sx, 3.1, mz + MD / 2 + 7.5, 8)), post(cx + sx, mz + MD / 2 + 7.5, 0.4, 7);   // entrance canopy
     signAt(g, 'City Mall', cx, MH - 4, mz + MD / 2 + 0.3, 0, 26, 9, { bg: '#ff3d7f', style: 'jp' });
     signAt(g, 'Cinema', cx - 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#1b1530', fg: '#ffd23f', style: 'en' });
-    signAt(g, 'Food Court', cx + 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#ff9933', style: 'hi' });
+    signAt(g, 'Food Court', cx + 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#ff9933', style: 'jp' });
     signAt(g, 'Big Sale', cx - 30, 3, mz + MD / 2 + 0.3, 0, 6, 3, { bg: '#ffd23f', fg: '#ff3d7f' }); signAt(g, 'Shoes', cx + 30, 3, mz + MD / 2 + 0.3, 0, 6, 3, { bg: '#2ec4ff' });
     person(g, cx - 6, mz + MD / 2 + 3, Math.PI, 0x2a2540); person(g, cx + 6, mz + MD / 2 + 3, Math.PI, 0x2a2540);   // guards
     shop(cx, mz + MD / 2 + 6, 'Mall guard', ['Bag check karwao, madam!', 'Bhai, cycle andar allowed nahi hai', 'Sale third floor pe hai', 'Gaadi parking mein lagao!']);
@@ -705,7 +705,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (let k = 0; k < 12; k++) { tree(cx - 120 + k * 22, cz + 110); if (k % 3 === 0) bench(g, cx - 110 + k * 22, cz + 100, Math.PI); }
     // a medical college and staff quarters, so the campus feels lived in
     for (let k = 0; k < 4; k++) { const z = cz - 105 + k * 42; house(g, cx + 108, z, 26, 30, rand(10, 16), pick([0xf4ece2, 0xb6e35a, 0x5ab9ff])); solid(cx + 95, cx + 121, z - 15, z + 15); house(g, cx - 108, z, 26, 30, rand(10, 16), pick([0xfff3e0, 0xffd23f, 0xb39ddb])); solid(cx - 121, cx - 95, z - 15, z + 15); }
-    signAt(g, 'Medical College', cx + 94.9, 6, cz - 63, -Math.PI / 2, 10, 4, { bg: '#2a6fd1', style: 'en' }); signAt(g, 'Staff Quarters', cx - 94.9, 6, cz - 63, Math.PI / 2, 10, 4, { bg: '#2e9e5b', style: 'en' });
+    signAt(g, 'Medical College', cx + 94.9, 6, cz - 63, -Math.PI / 2, 10, 4, { bg: '#2a6fd1', style: 'en' }); signAt(g, 'Staff Quarters', cx - 94.9, 6, cz - 63, Math.PI / 2, 10, 4, { bg: '#2e9e5b', style: 'hi' });
     for (let k = 0; k < 10; k++) { tree(cx - 85, cz - 10 + k * 10); tree(cx + 85, cz - 10 + k * 10); }
     stall(g, cx - 40, cz + 20, Math.PI / 2, 'Chai', 0x8a5a3a, ['Mareez ke saath aaye ho? Chai pi lo', 'Visiting hours chaar baje se', 'Biscuit bhi hai, parle-G']);
     stall(g, cx - 40, cz + 36, Math.PI / 2, 'Juice', 0x40c4b0, ['Mausambi juice, mareez ke liye best', 'Nariyal paani bhi hai', 'Taaza hai, abhi nikala']);
@@ -800,7 +800,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     signAt(g, 'Playground', px + 15, 3, py - 8, 0, 8, 3, { bg: '#7ed957' });
     stall(g, cx + 70, cz + 95, 0, 'Bhutta', 0xffd23f, ['Garam bhutta, nimbu masala laga ke!', 'Bees rupaye ka ek', 'Koyle pe seka hai']);
     stall(g, cx + 95, cz + 95, 0, 'Balloons', 0xff9ec7, ['Gubbare le lo, gubbare!', 'Dil wala ya heart wala?', 'Hawa mein udne wala bhi hai']);
-    signAt(g, 'City Park', cx, 5, cz - 125, 0, 12, 3.6, { bg: '#2e9e5b', style: 'en' });
+    signAt(g, 'City Park', cx, 5, cz - 125, 0, 12, 3.6, { bg: '#2e9e5b', style: 'jp' });
     for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, x = cx + Math.cos(a) * 115, z = cz - 15 + Math.sin(a) * 92; if (Math.abs(z - (cz + 90)) > 14) tree(x, z); }
     for (let k = 0; k < 10; k++) bench(g, cx - 90 + k * 20, LZ1 + 22, Math.PI);
     loop(LX0 - 12, LZ0 - 12, LX1 + 12, LZ1 + 12, 6); loop(px - 10, py - 12, px + 50, py + 10, 3);
