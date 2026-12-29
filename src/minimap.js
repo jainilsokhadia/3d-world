@@ -1,5 +1,6 @@
 // The map: a small corner map that turns with you, a full map you can open, or tucked away to a button.
 // Drawn on a 2D canvas from the world's own layout, so it costs almost nothing to show.
+import * as THREE from 'three';
 import { XMIN, XMAX, ZMIN, ZMAX, ZCITY, RX, RZ, ROAD_W } from './world.js';
 
 const hexCss = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -40,7 +41,7 @@ export function createMinimap(W, ui) {
   const setMode = (m) => {
     M.mode = m; ui.sel.map = m === 'max' ? 'mini' : m; ui.save();
     box.classList.toggle('off', m === 'off'); full.hidden = m !== 'max';
-    if (m === 'max') drawBig();
+    if (m === 'max') { showPick && showPick(null); if (M.view === 'map') { view.follow = true; drawBig(); } }
   };
   $('mapMin').onclick = (e) => { e.stopPropagation(); setMode('off'); };
   $('mapMax').onclick = (e) => { e.stopPropagation(); setMode('max'); };
@@ -91,31 +92,152 @@ export function createMinimap(W, ui) {
     const nx = R + Math.sin(-player.heading) * (R - 10 * dpr) * -1, ny = R - Math.cos(-player.heading) * (R - 10 * dpr);
     ctx.beginPath(); ctx.arc(nx, ny, 8 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.fillStyle = '#ff3d7f'; ctx.fillText('N', nx, ny + 1);
   }
-  // the full map: north up, every district named, you as an arrow
+  // the full map: a round window onto the world, north up. Drag to look around, pinch or scroll to zoom, tap a place to go.
+  // The world is round, so the map wraps: keep dragging east and you come back round from the west.
+  const WW = XMAX - XMIN, WH = ZMAX - ZMIN;
+  const view = { cx: 0, cz: 0, r: 650, follow: true };
+  const wrapX = (x) => ((x - XMIN) % WW + WW) % WW + XMIN, wrapZ = (z) => ((z - ZMIN) % WH + WH) % WH + ZMIN;
+  const places = () => Object.entries(W.spawns).map(([id, s]) => ({ id, name: s.name, x: s.pos.x, z: s.pos.z }));
+  let pick = null;
+  const showPick = (p) => { pick = p; $('mapPick').hidden = !p; if (p) $('mapPickName').textContent = p.name; };
+  $('mapGo').onclick = () => { if (pick && player && W.spawns[pick.id]) { player.spawn(W.spawns[pick.id]); showPick(null); setMode('mini'); } };
+  // nearest copy of a world point to the view centre, so wrapped things show on the right side
+  const near = (x, z) => { let dx = x - view.cx, dz = z - view.cz; dx -= Math.round(dx / WW) * WW; dz -= Math.round(dz / WH) * WH; return [dx, dz]; };
+  let bigPx = 0;
   function drawBig() {
     if (!player) return;
-    const css = Math.min(window.innerWidth * 0.92, (window.innerHeight * 0.74) * NW / NH, 960), cssH = css * NH / NW, dpr = fit(big, css, cssH), ctx = big.getContext('2d'); if (!ctx || !ctx.save) return;
-    big.style.width = css + 'px'; big.style.height = cssH + 'px';
-    const k = big.width / NW;
-    ctx.clearRect(0, 0, big.width, big.height); ctx.drawImage(base, 0, 0, big.width, big.height);
+    if (view.follow) { view.cx = player.pos.x; view.cz = player.pos.z; }
+    const css = Math.min(window.innerWidth * 0.86, window.innerHeight * 0.62, 640), dpr = fit(big, css, css), ctx = big.getContext('2d'); if (!ctx || !ctx.save) return;
+    big.style.width = big.style.height = css + 'px'; bigPx = css;
+    const R = big.width / 2, k = R / view.r;   // pixels per metre
+    ctx.clearRect(0, 0, big.width, big.height);
+    ctx.save(); ctx.beginPath(); ctx.arc(R, R, R - 1, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = '#3aa8ff'; ctx.fillRect(0, 0, big.width, big.height);
+    ctx.save(); ctx.translate(R, R); ctx.scale(k / S, k / S); ctx.translate(-toX(view.cx), -toY(view.cz));
+    for (const ox of [-1, 0, 1]) for (const oz of [-1, 0, 1]) ctx.drawImage(base, ox * NW, oz * NH);   // the world repeats round the globe
+    ctx.restore();
+    const P2 = (x, z) => { const [dx, dz] = near(x, z); return [R + dx * k, R + dz * k]; };
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    for (const zn of W.zones) {
-      const px = toX(zn.cx) * k, py = toY(zn.cz - 112) * k;
+    if (view.r < 1100) for (const zn of W.zones) {
+      const [px, py] = P2(zn.cx, zn.cz - Math.min(112, (zn.maxZ - zn.minZ) * 0.35)); if (px < 0 || py < 0 || px > big.width || py > big.height) continue;
       ctx.font = `${13 * dpr}px "Bangers", Impact, sans-serif`;
       ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#1b1530'; ctx.strokeText(zn.label || zn.name, px, py); ctx.fillStyle = '#fff'; ctx.fillText(zn.label || zn.name, px, py);
     }
-    for (const gv of (missions && !missions.active ? missions.givers : [])) dot(ctx, toX(gv.at.x) * k, toY(gv.at.z) * k, 5 * dpr, '#ffd23f');
-    for (const s of Object.values(W.boatSpots)) dot(ctx, toX(s.pos.x) * k, toY(s.pos.z) * k, 5 * dpr, '#ffffff');
-    if (police && police.wanted) dot(ctx, toX(police.jeepPos.x) * k, toY(police.jeepPos.z) * k, 7 * dpr, '#ff3d3d');
-    const tg = target(); if (tg) dot(ctx, toX(tg.x) * k, toY(tg.z) * k, 8 * dpr, '#ff3d7f');
-    arrow(0, ctx, toX(player.pos.x) * k, toY(player.pos.z) * k, -player.heading, 11 * dpr, '#ffffff');
+    for (const p of places()) { const [px, py] = P2(p.x, p.z); dot(ctx, px, py, (pick && pick.id === p.id ? 8 : 5) * dpr, pick && pick.id === p.id ? '#2e9e5b' : '#ffffff'); }
+    for (const gv of (missions && !missions.active ? missions.givers : [])) { const [px, py] = P2(gv.at.x, gv.at.z); dot(ctx, px, py, 5 * dpr, '#ffd23f'); }
+    if (police && police.wanted) { const [px, py] = P2(police.jeepPos.x, police.jeepPos.z); dot(ctx, px, py, 7 * dpr, '#ff3d3d'); }
+    const tg = target(); if (tg) { const [px, py] = P2(tg.x, tg.z); dot(ctx, px, py, 8 * dpr, '#ff3d7f'); }
+    const [mx, my] = P2(player.pos.x, player.pos.z); arrow(0, ctx, mx, my, -player.heading, 11 * dpr, '#ffffff');
+    ctx.restore();
+    // a compass rose on the rim
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(R, 14 * dpr, 10 * dpr, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ff3d7f'; ctx.font = `${13 * dpr}px "Bangers", Impact, sans-serif`; ctx.fillText('N', R, 15 * dpr);
   }
+  // drag, pinch and scroll on the round map
+  { const ptrs = new Map(); let moved = 0, pinch0 = 0, r0 = 0;
+    const zoom = (f) => { view.r = Math.min(2400, Math.max(120, view.r * f)); if (M.mode === 'max') drawBig(); };
+    big.addEventListener('pointerdown', (e) => { big.setPointerCapture && big.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); r0 = view.r; } });
+    big.addEventListener('pointermove', (e) => {
+      const p = ptrs.get(e.pointerId); if (!p) return;
+      if (ptrs.size === 2) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0 && d > 0) { view.r = Math.min(2400, Math.max(120, r0 * pinch0 / d)); moved += 10; } return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+      const mpp = view.r / (bigPx / 2 || 1); view.follow = false; view.cx = wrapX(view.cx - dx * mpp); view.cz = wrapZ(view.cz - dy * mpp); drawBig();
+    });
+    const up = (e) => {
+      const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+      if (p && moved < 6 && ptrs.size === 0) {   // a tap: pick the nearest place
+        const rect = big.getBoundingClientRect(), mpp = view.r / (bigPx / 2 || 1), x = view.cx + (e.clientX - rect.left - bigPx / 2) * mpp, z = view.cz + (e.clientY - rect.top - bigPx / 2) * mpp;
+        let best = null, bd = 22 * mpp; for (const q of places()) { const [dx, dz] = near(q.x, q.z); const d = Math.hypot(view.cx + dx - x, view.cz + dz - z); if (d < bd) { bd = d; best = q; } }
+        showPick(best); drawBig();
+      }
+    };
+    big.addEventListener('pointerup', up); big.addEventListener('pointercancel', (e) => ptrs.delete(e.pointerId));
+    big.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    $('mapZoomIn').onclick = () => (M.view === 'globe' ? globeZoom(0.85) : zoom(1 / 1.3));
+    $('mapZoomOut').onclick = () => (M.view === 'globe' ? globeZoom(1.18) : zoom(1.3));
+    $('mapMe').onclick = () => { if (M.view === 'globe') globeFace(); else { view.follow = true; drawBig(); } };
+  }
+
+  // ---- the globe: the whole world wrapped round a ball you can spin ----
+  M.view = 'map';
+  let G = null;
+  const LAT = 70 / 90;   // the map covers 70 degrees either side of the equator; ice caps beyond
+  const dirOf = (x, z, r = 1) => { const u = (wrapX(x) - XMIN) / WW, v = 0.5 + ((wrapZ(z) - ZMIN) / WH - 0.5) * LAT, phi = u * Math.PI * 2, th = v * Math.PI; return new THREE.Vector3(-Math.cos(phi) * Math.sin(th) * r, Math.cos(th) * r, Math.sin(phi) * Math.sin(th) * r); };
+  function globeInit() {
+    const cv = $('globe'); let renderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch (e) { return null; }
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50); cam.position.set(0, 0, 5.4);
+    // texture: the world map in the middle band, sea and ice towards the poles
+    const tc = document.createElement('canvas'); tc.width = 2048; tc.height = 1024; const t = tc.getContext('2d');
+    if (t && t.fillRect) {
+      t.fillStyle = '#3aa8ff'; t.fillRect(0, 0, 2048, 1024);
+      const top = 1024 * (1 - LAT) / 2, hgt = 1024 * LAT; t.drawImage(base, 0, top, 2048, hgt);
+      t.fillStyle = '#f4f8ff'; t.fillRect(0, 0, 2048, 34); t.fillRect(0, 990, 2048, 34);
+      for (let k = 0; k < 40; k++) { t.beginPath(); t.arc(Math.random() * 2048, 34, 10 + Math.random() * 18, 0, Math.PI * 2); t.fill(); t.beginPath(); t.arc(Math.random() * 2048, 990, 10 + Math.random() * 18, 0, Math.PI * 2); t.fill(); }
+    }
+    const tex = new THREE.CanvasTexture(tc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), new THREE.MeshBasicMaterial({ map: tex }));
+    const group = new THREE.Group(); group.add(ball); scene.add(group);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(1.08, 48, 32), new THREE.MeshBasicMaterial({ color: 0x7fd3ff, transparent: true, opacity: 0.18, side: THREE.BackSide })); scene.add(glow);
+    const dotGeo = new THREE.SphereGeometry(0.014, 10, 8), placeMat = new THREE.MeshBasicMaterial({ color: 0xffffff }), meMat = new THREE.MeshBasicMaterial({ color: 0xff3d7f });
+    const pins = places().map((p) => { const m = new THREE.Mesh(dotGeo, placeMat); m.position.copy(dirOf(p.x, p.z, 1.006)); group.add(m); const el = document.createElement('span'); el.textContent = p.name; el.onclick = () => showPick(p); $('globeLabels').appendChild(el); return { p, m, el }; });
+    const me = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), meMat); group.add(me);
+    const meEl = document.createElement('span'); meEl.className = 'me'; meEl.textContent = 'You'; $('globeLabels').appendChild(meEl);
+    return { renderer, scene, cam, group, pins, me, meEl, rotY: 0, rotX: 0, vy: 0, vx: 0, idle: 0, dist: 5.4 };
+  }
+  function globeFace() {   // turn the globe so you're in the middle
+    if (!G || !player) return;
+    const u = (wrapX(player.pos.x) - XMIN) / WW, v = 0.5 + ((wrapZ(player.pos.z) - ZMIN) / WH - 0.5) * LAT;
+    G.rotY = Math.PI / 2 - u * Math.PI * 2; G.rotX = Math.PI / 2 - v * Math.PI; G.vy = G.vx = 0;
+  }
+  const globeZoom = (f) => { if (G) G.dist = Math.min(7, Math.max(2.1, G.dist * f)); };
+  { const ptrs = new Map(); let moved = 0, pinch0 = 0, d0 = 0; const cv = $('globe');
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture && cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; if (G) { G.idle = 0; G.vx = G.vy = 0; } if (ptrs.size === 2 && G) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); d0 = G.dist; } });
+    cv.addEventListener('pointermove', (e) => {
+      const p = ptrs.get(e.pointerId); if (!p || !G) return;
+      if (ptrs.size === 2) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch0 > 0 && d > 0) G.dist = Math.min(7, Math.max(2.1, d0 * pinch0 / d)); return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+      const s2 = 0.006 * G.dist / 4.2; G.rotY += dx * s2; G.rotX = Math.max(-1.3, Math.min(1.3, G.rotX + dy * s2)); G.vy = dx * s2 * 30; G.vx = dy * s2 * 30; G.idle = 0;
+    });
+    const up = (e) => { ptrs.delete(e.pointerId); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); globeZoom(e.deltaY > 0 ? 1.1 : 1 / 1.1); }, { passive: false });
+  }
+  function drawGlobe(dt) {
+    if (!G) { G = globeInit(); if (!G) { setView('map'); return; } globeFace(); }
+    const css = Math.min(window.innerWidth * 0.86, window.innerHeight * 0.62, 640), cv = $('globe');
+    if (cv.style.width !== css + 'px') { cv.style.width = cv.style.height = css + 'px'; G.renderer.setSize(css, css, false); }
+    G.idle += dt;
+    if (G.idle > 2.5) G.rotY += dt * 0.12;   // spins gently on its own when you leave it
+    else { G.rotY += G.vy * dt; G.rotX = Math.max(-1.3, Math.min(1.3, G.rotX + G.vx * dt)); G.vy *= Math.exp(-3 * dt); G.vx *= Math.exp(-3 * dt); }
+    G.group.rotation.set(G.rotX, G.rotY, 0); G.cam.position.set(0, 0, G.dist); G.cam.lookAt(0, 0, 0);
+    if (player) { G.me.position.copy(dirOf(player.pos.x, player.pos.z, 1.01)); G.me.scale.setScalar(1 + Math.sin(M.t * 6) * 0.25); }
+    G.group.updateMatrixWorld(true);
+    const v = new THREE.Vector3(), n = new THREE.Vector3(), place = (obj, el) => {
+      obj.getWorldPosition(v); n.copy(v).normalize(); const facing = n.dot(G.cam.position.clone().sub(v).normalize());
+      if (facing < 0.2) { el.style.display = 'none'; return; }
+      v.project(G.cam); el.style.display = ''; el.style.left = ((v.x + 1) / 2 * css) + 'px'; el.style.top = ((1 - v.y) / 2 * css) + 'px'; el.style.opacity = Math.min(1, (facing - 0.2) * 4);
+    };
+    for (const pn of G.pins) { place(pn.m, pn.el); pn.el.style.outline = pick && pick.id === pn.p.id ? '3px solid #2e9e5b' : ''; }
+    place(G.me, G.meEl);
+    G.renderer.render(G.scene, G.cam);
+  }
+  const setView = (vw) => {
+    M.view = vw; document.querySelectorAll('.mapTabs button').forEach((b) => b.classList.toggle('on', b.dataset.mv === vw));
+    big.hidden = vw !== 'map'; $('globeWrap').hidden = vw !== 'globe';
+    $('mapHint').textContent = vw === 'globe' ? 'Drag to spin the globe, pinch or scroll to zoom. Tap a place to go there.' : 'Drag to look around, pinch or scroll to zoom. Tap a place to go there.';
+    if (vw === 'globe' && G) globeFace();
+    if (vw === 'map') { view.follow = true; drawBig(); }
+  };
+  document.querySelectorAll('.mapTabs button').forEach((b) => { b.onclick = () => setView(b.dataset.mv); });
+  M.setView = setView;
   M.update = (dt) => {
     M.t += dt; M.acc = (M.acc || 0) + dt;
     if (M.acc < 1 / 20) return; M.acc = 0;
     if (M.mode === 'mini' && !box.classList.contains('off')) drawMini();
-    else if (M.mode === 'max') drawBig();
+    else if (M.mode === 'max' && M.view === 'map') drawBig();
   };
+  M.frame = (dt) => { if (M.mode === 'max' && M.view === 'globe') drawGlobe(dt); };   // the globe turns smoothly, every frame
   setMode(M.mode === 'max' ? 'mini' : M.mode);
   return M;
 }

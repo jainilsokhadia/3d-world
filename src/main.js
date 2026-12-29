@@ -428,7 +428,7 @@ function tick(now) {
     const z = world.zoneAt(player.pos.x, player.pos.z); if (z && !menuCam) ui.setZone(z.label);
     if (!match.active) { missions.update(dt); police.update(dt, camera); } else if (audio.sirenLevel) audio.sirenLevel(0);
     player.cullParked(dt, player.pos);
-    minimap.update(dt);
+    minimap.update(dt); minimap.frame(dt);
     fest.update(dt, env);
     splashCheck(dt); shopTalk(dt);
   }

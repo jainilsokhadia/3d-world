@@ -255,7 +255,18 @@
   #mapFull { position: fixed; inset: 0; z-index: 45; background: rgba(27, 21, 48, .55); display: flex; align-items: center; justify-content: center; }
   #mapFull[hidden] { display: none; }
   #mapFull .mapPanel { background: #fffaf0; border: 3px solid var(--ink); border-radius: 16px; padding: 10px; box-shadow: 5px 5px 0 var(--ink); display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 96vw; }
-  #bigMap { border-radius: 10px; border: 2px solid var(--ink); display: block; }
+  #mapStage { position: relative; }
+  #bigMap, #globe { border-radius: 50%; border: 3px solid var(--ink); display: block; touch-action: none; cursor: grab; }
+  #globe { border: 0; background: radial-gradient(circle at 50% 50%, #1d2b5c 0%, #0b1030 70%); }
+  #globeWrap { position: relative; } #globeWrap[hidden] { display: none; }
+  #globeLabels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 50%; }
+  #globeLabels span { position: absolute; transform: translate(-50%, -130%); background: rgba(255, 250, 240, .92); color: var(--ink); border: 2px solid var(--ink); border-radius: 8px; padding: 1px 6px; font-size: 11px; font-weight: 800; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+  #globeLabels span.me { background: #ff3d7f; color: #fff; }
+  .mapCtl { position: absolute; right: -6px; bottom: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .mapCtl button { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--ink); background: #fff; color: var(--ink); font-weight: 900; font-size: 18px; padding: 0; }
+  #mapPick { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--ink); } #mapPick[hidden] { display: none; }
+  #mapGo { border: 3px solid var(--ink); border-radius: 10px; background: #2e9e5b; color: #fff; font-weight: 800; padding: 4px 14px; }
+  .mapTabs button { padding: 4px 14px; }
   .mapLegend { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; color: var(--ink); font-weight: 800; font-size: 13px; }
   .mapLegend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink); margin-right: 4px; vertical-align: -1px; }
   .mapLegend i.me { border-radius: 0; border: 0; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 13px solid var(--ink); }
@@ -324,7 +335,14 @@
 <button id="hornBtn" aria-label="Horn">📯</button>
 <button id="doorBtn" aria-label="Get in or out">🚪</button>
 <div id="mapBox"><canvas id="miniMap" aria-label="Map"></canvas><button class="mbtn" id="mapMax" aria-label="Open the full map">⤢</button><button class="mbtn" id="mapMin" aria-label="Hide the map">–</button><button id="mapOpen" aria-label="Show the map">🗺️</button></div>
-<div id="mapFull" hidden><div class="mapPanel"><canvas id="bigMap"></canvas><div class="mapLegend"><span><i class="me"></i>You</span><span><i style="background:#ff3d7f"></i>Mission</span><span><i style="background:#ffd23f"></i>Job start</span><span><i style="background:#fff"></i>Boat start</span><span><i style="background:#ff3d3d"></i>Police</span></div><button id="mapClose">Close map</button></div></div>
+<div id="mapFull" hidden><div class="mapPanel">
+  <div class="tabs mapTabs"><button data-mv="map" class="on">🗺️ Map</button><button data-mv="globe">🌍 Globe</button></div>
+  <div id="mapStage"><canvas id="bigMap"></canvas><div id="globeWrap" hidden><canvas id="globe"></canvas><div id="globeLabels"></div></div>
+    <div class="mapCtl"><button id="mapZoomIn" aria-label="Zoom in">+</button><button id="mapZoomOut" aria-label="Zoom out">−</button><button id="mapMe" aria-label="Back to me">◎</button></div></div>
+  <div id="mapHint" class="note">Drag to look around, pinch or scroll to zoom. Tap a place to go there.</div>
+  <div id="mapPick" hidden><b id="mapPickName"></b><button id="mapGo">Go there</button></div>
+  <div class="mapLegend"><span><i class="me"></i>You</span><span><i style="background:#fff"></i>Place</span><span><i style="background:#ff3d7f"></i>Mission</span><span><i style="background:#ffd23f"></i>Job start</span><span><i style="background:#ff3d3d"></i>Police</span></div>
+  <button id="mapClose">Close map</button></div></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="btns">
   <button data-k="trick" id="bTrick">TRICK</button><button data-k="stunt" data-hold="1" id="bStunt">STUNT</button>

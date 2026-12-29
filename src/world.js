@@ -8,13 +8,13 @@ import { buildVehicle } from './vehicles.js';
 import { createSignAtlas, jp, JP_FONT, styleAt } from './signs.js';
 
 export const T = 300;                 // district size
-export const RX = [-750, -450, -150, 150, 250, 550, 850];   // north-south roads; 150 and 250 run along both banks of the river
+export const RX = [-750, -450, -150, 150, 250, 550, 850, 1150];   // 1150 bounds Roz Nagar, the everyday east side   // north-south roads; 150 and 250 run along both banks of the river
 export const RIVER = { x0: 161, x1: 239 };   // the river through the city, between the Amdavad and stadium columns
 export const RZ = [-450, -150, 150, 450];              // east-west roads
 export const ROADS = RZ;
 export const ROAD_W = 18;
-export const LIMX = 870, LIMZ = 470;   // LIMZ is the city's south and north edge
-export const XMIN = -770, XMAX = 870, ZMIN = -470, ZCITY = 470, SEA_Z = 600, ZMAX = 1000;   // the beach runs from the last road to SEA_Z, then open sea
+export const LIMX = 1170, LIMZ = 470;   // LIMZ is the city's south and north edge
+export const XMIN = -770, XMAX = 1170, ZMIN = -470, ZCITY = 470, SEA_Z = 600, ZMAX = 1000;   // the beach runs from the last road to SEA_Z, then open sea
 const SHIFT = (i) => (i >= 1 ? 100 : 0);   // districts east of the river sit 100 m further east
 export const LIM = LIMZ;
 
@@ -109,10 +109,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (let i = 0; i < n; i++) { const t = i / (n - 1), p = V(ax + (bx - ax) * t, 0, az + (bz - az) * t); g.add(limb(p, p.clone().setY(top), 0.05, toon(0x3b3550), false)); }
     W.rails.push({ ax, az, top, len, dx: (bx - ax) / len, dz: (bz - az) / len });
   }
+  const segPlane = (w, d) => new THREE.PlaneGeometry(w, d, Math.max(1, Math.ceil(w / 50)), Math.max(1, Math.ceil(d / 50)));   // enough vertices to follow the round world
   const groundMats = new Map();
   const groundMat = (color) => { if (!groundMats.has(color)) groundMats.set(color, new THREE.MeshToonMaterial({ color, map: groundDetail, gradientMap })); return groundMats.get(color); };
   function ground(g, cx, cz, w, d, color, y = 0.01) {
-    const m = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(w, d), w, d, 7).rotateX(-Math.PI / 2), groundMat(color)); m.position.set(cx, y, cz); m.material.userData.noShadow = true; g.add(m); return m;
+    const m = new THREE.Mesh(tileUV(segPlane(w, d), w, d, 7).rotateX(-Math.PI / 2), groundMat(color)); m.position.set(cx, y, cz); m.material.userData.noShadow = true; g.add(m); return m;
   }
 
   // ---------- textures ----------
@@ -402,7 +403,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   // Statue of Unity-inspired: a giant bronze statue across a river, reached by a bridge
   district('unity', -1, -1, 0x86cf62, (g, cx, cz) => {
     const RZ0 = cz - 30, RZ1 = cz + 30, BX0 = cx + 55, BX1 = cx + 85;
-    const water = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(T - ROAD_W - 4, RZ1 - RZ0), T, RZ1 - RZ0, 14).rotateX(-Math.PI / 2), waterMat(0x2a9fe0)); water.position.set(cx, 0.08, (RZ0 + RZ1) / 2); scene.add(water);
+    const water = new THREE.Mesh(tileUV(segPlane(T - ROAD_W - 4, RZ1 - RZ0), T, RZ1 - RZ0, 14).rotateX(-Math.PI / 2), waterMat(0x2a9fe0)); water.position.set(cx, 0.08, (RZ0 + RZ1) / 2); scene.add(water);
     W.water.push({ minX: cx - T / 2 + ROAD_W / 2 - 0.5, maxX: BX0, minZ: RZ0, maxZ: RZ1 }, { minX: BX1, maxX: cx + IN, minZ: RZ0, maxZ: RZ1 });
     g.add(box(BX1 - BX0, 0.5, RZ1 - RZ0 + 10, 0xd8d0c4, (BX0 + BX1) / 2, 0.25, cz, false));   // bridge deck
     for (const s of [BX0, BX1]) { rail(g, s + (s === BX0 ? 0.8 : -0.8), RZ0 - 5, s + (s === BX0 ? 0.8 : -0.8), RZ1 + 5, 1.0); }
@@ -441,7 +442,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
       for (let k = 0; k < 3; k++) { x.beginPath(); for (let i = 0; i <= w; i += 8) x.lineTo(i, k * 43 + 18 + Math.sin(i / 10) * 5); x.stroke(); }
     }, true);
     waterTex.repeat.set(0.6, 0.6);
-    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(T - ROAD_W, cz + IN - SEA), T - ROAD_W, cz + IN - SEA, 14).rotateX(-Math.PI / 2), waterMat(0xffffff, waterTex)); sea.position.set(cx, 0.08, (SEA + cz + IN) / 2);
+    const sea = new THREE.Mesh(tileUV(segPlane(T - ROAD_W, cz + IN - SEA), T - ROAD_W, cz + IN - SEA, 14).rotateX(-Math.PI / 2), waterMat(0xffffff, waterTex)); sea.position.set(cx, 0.08, (SEA + cz + IN) / 2);
     scene.add(sea); W.anim.push((dt) => { waterTex.offset.y += dt * 0.08; });
     W.water.push({ minX: cx - IN, maxX: cx + IN, minZ: SEA, maxZ: cz + IN + 2 });
     g.add(box(T - ROAD_W, 0.06, 6, 0xffffff, cx, 0.03, SEA - 2, false));   // surf line
@@ -783,7 +784,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   // City Park and lake: jogging track, playground, swan boats, and room for the jet boat
   district('park', -2, 1, 0x8fd15e, (g, cx, cz) => {
     const LX0 = cx - 85, LX1 = cx + 85, LZ0 = cz - 75, LZ1 = cz + 45;
-    const lake = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(LX1 - LX0, LZ1 - LZ0), LX1 - LX0, LZ1 - LZ0, 14).rotateX(-Math.PI / 2), waterMat(0x2a9fe0)); lake.position.set(cx, 0.08, (LZ0 + LZ1) / 2); scene.add(lake);
+    const lake = new THREE.Mesh(tileUV(segPlane(LX1 - LX0, LZ1 - LZ0), LX1 - LX0, LZ1 - LZ0, 14).rotateX(-Math.PI / 2), waterMat(0x2a9fe0)); lake.position.set(cx, 0.08, (LZ0 + LZ1) / 2); scene.add(lake);
     W.water.push({ minX: LX0, maxX: LX1, minZ: LZ0, maxZ: LZ1 });
     paint(g, LX1 - LX0 + 30, LZ1 - LZ0 + 30, 0xc98a5a, cx, (LZ0 + LZ1) / 2, 0.03);   // jogging track
     paint(g, LX1 - LX0 + 10, LZ1 - LZ0 + 10, 0xd9c7a0, cx, (LZ0 + LZ1) / 2, 0.05);   // sandy edge
@@ -811,6 +812,136 @@ export function buildWorld(scene, { shadows = true } = {}) {
     W.spawns.park = { name: 'City Park', pos: V(cx, 0, cz + 70), heading: Math.PI };
   }, 'City Park');
 
+  // ---------- Roz Nagar: a new column of everyday places on the east side ----------
+  // Railway junction, bus depot and petrol pump
+  district('station', 3, -1, 0xd6d0c4, (g, cx, cz) => {
+    const tx = cx + 70;   // the railway runs north to south
+    for (const ox of [-3, 3]) {
+      for (const sx of [-0.75, 0.75]) g.add(box(0.12, 0.16, 276, 0x8a8f9c, tx + ox + sx, 0.1, cz, false));
+      for (let z = cz - 137; z <= cz + 137; z += 1.6) g.add(box(2.4, 0.08, 0.32, 0x6b4a36, tx + ox, 0.05, z, false));
+    }
+    deck(g, tx - 9, cz, 3.5, 90, 1.0, 0xc9c0b2);                                  // platform
+    ramp(g, tx - 9, cz - 94, 0, -1, 8, 7, 1.0, 0xc9c0b2); ramp(g, tx - 9, cz + 94, 0, 1, 8, 7, 1.0, 0xc9c0b2);
+    g.add(box(0.4, 0.06, 180, 0xffd23f, tx - 5.8, 1.04, cz, false));             // the yellow line
+    for (let z = cz - 80; z <= cz + 80; z += 16) { g.add(cyl(0.18, 0.18, 4.2, 0x5a6080, tx - 11, 3.1, z, 8, false)); post(tx - 11, z, 0.3, 5.2); }
+    g.add(box(8, 0.3, 170, 0xd9332b, tx - 9, 5.3, cz, false));                   // platform roof
+    for (let k = 0; k < 9; k++) { const z = cz - 70 + k * 17; if (k % 2) person(g, tx - 9 + rand(-1.5, 1.5), z, Math.PI / 2, pick(PALETTE)); bench(g, tx - 11.5, z + 6, -Math.PI / 2); }
+    // a train waiting at the platform: engine and four coaches
+    { const z0 = cz - 60, col = 0x2a6fd1;
+      g.add(box(3, 3.6, 16, 0xd9332b, tx - 3, 2.3, z0)); g.add(box(3.1, 0.5, 16.2, 0xffd23f, tx - 3, 1.2, z0, false));
+      for (let c = 0; c < 4; c++) { const z = z0 + 18 + c * 21; g.add(box(3, 3.4, 20, col, tx - 3, 2.2, z)); g.add(box(3.1, 0.35, 20.2, 0xffd23f, tx - 3, 3.2, z, false));
+        for (let w = 0; w < 8; w++) g.add(box(0.05, 0.8, 1.4, 0xbfe6ff, tx - 4.53, 2.6, z - 8 + w * 2.3, false)); }
+      solid(tx - 4.6, tx - 1.4, z0 - 8, z0 + 18 + 3 * 21 + 10); signAt(g, 'Roz Express', tx - 4.56, 3.4, z0, -Math.PI / 2, 6, 1.2, { bg: '#ffd23f', fg: '#1b1530', style: 'en' }); }
+    // the station building, ticket window and a chai stall on the platform
+    plainBox(g, 22, 9, 60, 0xf2d4a8, tx - 26, cz); g.add(box(23, 1.2, 61, 0xd9332b, tx - 26, 9.6, cz, false));
+    signAt(g, 'Roz Nagar Junction', tx - 37.1, 7, cz, -Math.PI / 2, 18, 3, { bg: '#ffd23f', fg: '#1b1530', style: 'hi' });
+    signAt(g, 'Tickets', tx - 37.1, 3.2, cz - 14, -Math.PI / 2, 6, 1.6, { bg: '#2a6fd1', style: 'en' });
+    shop(tx - 39, cz - 14, 'Ticket window', ['Kahan jaana hai? Line mein aao', 'General ya sleeper?', 'Train das minute late hai, as usual']);
+    stall(g, tx - 9, cz + 30, -Math.PI / 2, 'Chai', 0x8a5a3a, ['Chai garam! Chai garam!', 'Samosa bhi le lo, train lambi hai', 'Kulhad wali chai, das rupaye']);
+    // bus depot: a long shelter, buses lined up, people waiting
+    const bx = cx - 70, bz = cz - 70;
+    g.add(box(40, 0.3, 6, 0x2e9e5b, bx, 3.6, bz - 10, false)); for (const sx of [-18, -6, 6, 18]) { g.add(cyl(0.15, 0.15, 3.5, 0x5a6080, bx + sx, 1.75, bz - 8, 6, false)); post(bx + sx, bz - 8, 0.3, 3.6); }
+    for (let k = 0; k < 4; k++) { bench(g, bx - 15 + k * 10, bz - 11.5, 0); if (k % 2 === 0) person(g, bx - 13 + k * 10, bz - 11, 0, pick(PALETTE)); }
+    for (let k = 0; k < 3; k++) { const v = buildVehicle('bus', pick([0xd9332b, 0x2e9e5b, 0xff9933])), b = bakeWhole(v.group), z = bz + 8 + k * 12; b.position.set(bx, 0, z); b.rotation.y = Math.PI / 2; g.add(b); solid(bx - 6.2, bx + 6.2, z - 1.6, z + 1.6); }
+    signAt(g, 'Bus Depot', bx, 5.4, bz - 13.1, 0, 12, 2.4, { bg: '#2e9e5b', style: 'en' });
+    shop(bx, bz - 10, 'Conductor', ['Station, market, school! Aao aao!', 'Chhutta do, bhai, chhutta!', 'Peeche jagah hai, aage badho']);
+    // petrol pump: canopy, three pumps, an attendant
+    const fx = cx - 70, fz = cz + 75;
+    g.add(box(30, 1.2, 18, 0xffffff, fx, 6, fz)); g.add(box(30.2, 0.5, 18.2, 0x2e9e5b, fx, 5.3, fz, false));
+    for (const [sx, sz] of [[-12, -6], [12, -6], [-12, 6], [12, 6]]) { g.add(cyl(0.35, 0.35, 5.4, 0xd8dce6, fx + sx, 2.7, fz + sz, 8)); post(fx + sx, fz + sz, 0.5, 6); }
+    for (const sx of [-7, 0, 7]) { g.add(box(1.4, 2, 0.9, 0x2e9e5b, fx + sx, 1, fz)); g.add(box(1.2, 0.6, 0.05, 0x1b1530, fx + sx, 1.5, fz + 0.48, false)); solid(fx + sx - 0.7, fx + sx + 0.7, fz - 0.45, fz + 0.45); }
+    signAt(g, 'Fuel', fx, 6, fz + 9.15, 0, 10, 1.6, { bg: '#2e9e5b', style: 'en' });
+    person(g, fx + 3, fz + 2, 0, 0x2e9e5b); shop(fx + 3, fz + 2, 'Pump attendant', ['Kitne ka daalu? Full tank?', 'Meter zero dekh lo, sir', 'Hawa bhi check kar du?']);
+    parked(g, fx - 3.5, fz + 3, 0);
+    for (let k = 0; k < 10; k++) { tree(cx - 130, cz - 120 + k * 26); }
+    loop(tx - 12, cz - 85, tx - 7, cz + 85, 4); loop(bx - 22, bz - 14, bx + 22, bz - 6, 3); loop(cx - 120, cz - 130, cx + 30, cz + 130, 2);
+    W.spawns.station = { name: 'Roz Nagar Junction', pos: V(cx - 20, 0, cz + 110), heading: 0 };
+  }, 'Roz Nagar Junction');
+
+  // Market square: vegetable carts, a grocer, chemist, barber, bank and ATM, post office, tailor
+  district('roznagar', 3, 0, 0xddd2bf, (g, cx, cz) => {
+    paint(g, 120, 70, 0xcfc4b2, cx, cz, 0.04);   // the square
+    const VEG = [['Tamatar', 0xe0302e, ['Tamatar sasta hua hai aaj!', 'Kilo ka chaalis', 'Lal lal tamatar, ekdum fresh']], ['Aloo Pyaaz', 0xc9a45a, ['Aloo pyaaz, saath mein lo', 'Pyaaz ka bhaav mat poochho', 'Do kilo pe dhaniya free']],
+      ['Bhindi', 0x5aa83a, ['Bhindi taaza hai, todke dekho', 'Paav kilo bhi milega', 'Aaj ki aayi hai, subah ki']], ['Phal', 0xffb627, ['Kele, aam, papita, sab hai', 'Chakh ke dekho, meetha hai', 'Darjan ka saath']],
+      ['Dhaniya Mirchi', 0x2e9e5b, ['Dhaniya mirchi free nahi hai, madam!', 'Chalo, thoda daal deta hoon', 'Hari mirchi teekhi hai']], ['Nariyal', 0x8a5a3a, ['Puja ke liye ya khaane ke liye?', 'Bada wala tees ka', 'Paani wala bhi hai']]];
+    for (let k = 0; k < 12; k++) {   // handcarts heaped with vegetables, in two rows
+      const [nm, col, lines] = VEG[k % VEG.length], x = cx - 50 + (k % 6) * 20, z = cz + (k < 6 ? -14 : 14), rot = k < 6 ? 0 : Math.PI;
+      const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rot;
+      c.add(box(3, 0.25, 1.6, 0x8a5a3a, 0, 0.9, 0)); for (const sx of [-1.1, 1.1]) c.add(cyl(0.45, 0.45, 0.12, 0x3b2a20, sx, 0.45, 0.8, 12, false), cyl(0.45, 0.45, 0.12, 0x3b2a20, sx, 0.45, -0.8, 12, false));
+      for (let p = 0; p < 9; p++) c.add(ball(0.22, col, -1.1 + (p % 3) * 1.1 + rand(-0.15, 0.15), 1.15 + Math.floor(p / 3) * 0.15, -0.45 + Math.floor(p / 3) * 0.45));
+      c.add(cyl(1.6, 1.6, 0.05, pick([0xff4f6d, 0x2ec4ff, 0xffd23f]), 0, 2.6, 0, 12, false)); c.add(cyl(0.04, 0.04, 1.6, 0xffffff, 0, 1.8, 0, 6, false));
+      g.add(c); post(x, z, 1.6, 2.6); person(g, x, z + (k < 6 ? -1.6 : 1.6), rot + Math.PI, pick(PALETTE)); shop(x, z, nm, lines, 6);
+    }
+    signAt(g, 'Sabzi Mandi', cx, 6, cz - 36, 0, 14, 3, { bg: '#2e9e5b', style: 'hi' }); g.add(box(0.4, 6, 0.4, 0x5a6080, cx - 6, 3, cz - 36.3)); g.add(box(0.4, 6, 0.4, 0x5a6080, cx + 6, 3, cz - 36.3));
+    // shops round the square, with roofs you can climb to
+    const SHOPS = [['Kirana Store', '#ff9933', 'Grocer', ['Atta, daal, chawal, sab milega', 'Udhaar aaj nahi, kal', 'Maggi ka naya flavour aaya hai']],
+      ['Medical Store', '#2e9e5b', 'Chemist', ['Parchi hai? Dikhao', 'Band-aid lo, stunt karte ho na', 'Generic sasta padega']],
+      ['Bank', '#2a6fd1', 'Bank guard', ['Lunch ke baad aana, sir', 'Token le lo, line mein raho', 'ATM bagal mein hai']],
+      ['ATM', '#2a6fd1', 'ATM queue', ['ATM mein paisa nahi hai, bhai', 'Card ulta daala tune', 'Ek aadmi ek baar, please']],
+      ['Post Office', '#d9332b', 'Postman', ['Chitthi aayi hai, chitthi aayi hai!', 'Speed post kal pahunchega', 'Pin code galat likha hai']],
+      ['Hair Salon', '#9b5de5', 'Barber', ['Baal chhote ya side se?', 'Fauji cut ya hero cut?', 'Champi free hai aaj']],
+      ['Tailor', '#ff3d7f', 'Darzi', ['Naap de do, parson tak ready', 'Shaadi ka order hai, late hoga', 'Fitting dheeli ya tight?']],
+      ['Mobile Repair', '#ffd23f', 'Repair wala', ['Screen toot gayi? Ho jayega', 'Battery phool gayi hai, badlo', 'Ek ghanta lagega']],
+      ['Sweets', '#ff9933', 'Halwai', ['Garam jalebi, abhi nikali!', 'Kaju katli taaza hai', 'Aadha kilo pack kar du?']],
+      ['Hardware', '#5a6080', 'Hardware wala', ['Pipe, paint, keel, sab hai', 'Kaunsa size chahiye?', 'Bijli ka saamaan bhi milega']]];
+    SHOPS.forEach(([nm, bg, who, lines], k) => {
+      const north = k < 5, x = cx - 100 + (k % 5) * 50, z = cz + (north ? -70 : 70), d = 22;
+      house(g, x, z, 40, d, rand(7, 12)); solid(x - 20, x + 20, z - d / 2, z + d / 2);
+      const fz = z + (north ? d / 2 + 0.12 : -d / 2 - 0.12); signAt(g, nm, x, 5.2, fz, north ? 0 : Math.PI, 12, 2.6, { bg });
+      shop(x, fz + (north ? 2 : -2), who, lines);
+      if (nm === 'Post Office') { g.add(cyl(0.45, 0.45, 1.3, 0xd9332b, x + 8, 0.65, fz + 2)); g.add(ball(0.46, 0xd9332b, x + 8, 1.3, fz + 2)); post(x + 8, fz + 2, 0.6, 1.8); }
+      if (nm === 'ATM') g.add(box(1.2, 2.2, 0.6, 0x5a6080, x + 6, 1.1, fz + 0.4));
+      if (nm === 'Hair Salon') { g.add(cyl(0.18, 0.18, 1.6, 0xffffff, x - 7, 2.2, fz + 0.3, 10, false)); g.add(cyl(0.19, 0.19, 0.25, 0xd9332b, x - 7, 2.4, fz + 0.3, 10, false)); g.add(cyl(0.19, 0.19, 0.25, 0x2a6fd1, x - 7, 1.9, fz + 0.3, 10, false)); }
+    });
+    stall(g, cx + 70, cz, -Math.PI / 2, 'Chai', 0x8a5a3a, ['Cutting chai aur bun maska?', 'Akhbaar padh lo, free hai', 'Aaj kya khabar hai, bhai?']);
+    stall(g, cx - 70, cz, Math.PI / 2, 'Paan', 0x2e9e5b, ['Meetha paan ya saada?', 'Gulkand extra daal du?', 'Thook ke mat jaana yahan']);
+    for (let k = 0; k < 6; k++) { tree(cx - 125, cz - 40 + k * 16); tree(cx + 125, cz - 40 + k * 16); }
+    for (let k = 0; k < 8; k++) bunting(g, cx - 56 + k * 16, cz - 30, cx - 56 + k * 16, cz + 30, 5);
+    for (let k = 0; k < 6; k++) parked(g, cx + 30 + k * 6, cz + 44, 0);
+    loop(cx - 60, cz - 25, cx + 60, cz + 25, 12); loop(cx - 120, cz - 52, cx + 120, cz - 46, 3); loop(cx - 120, cz + 46, cx + 120, cz + 52, 3);
+    W.spawns.roznagar = { name: 'Roz Nagar Market', pos: V(cx, 0, cz + 38), heading: 0 };
+  }, 'Roz Nagar Market');
+
+  // School, police station, single-screen cinema, a park with swings and an open gym, a water tank
+  district('school', 3, 1, 0xa8d878, (g, cx, cz) => {
+    // school: a long yellow block, a gate and a playground with goalposts
+    const sx = cx - 60, sz = cz - 80;
+    plainBox(g, 70, 12, 18, 0xffd23f, sx, sz); for (let f = 0; f < 2; f++) for (let w = 0; w < 10; w++) g.add(box(3, 2, 0.1, 0x7fd3ff, sx - 30 + w * 6.6, 3 + f * 5, sz + 9.06, false));
+    signAt(g, 'Roz Nagar School', sx, 10, sz + 9.12, 0, 22, 2.8, { bg: '#2a6fd1', style: 'en' });
+    paint(g, 70, 50, 0xc9a86a, sx, sz + 42, 0.04);
+    for (const gz of [sz + 20, sz + 64]) { g.add(box(6, 0.2, 0.2, 0xffffff, sx, 2.4, gz, false)); for (const s of [-3, 3]) { g.add(cyl(0.1, 0.1, 2.4, 0xffffff, sx + s, 1.2, gz, 6, false)); post(sx + s, gz, 0.2, 2.4); } }
+    g.add(ball(0.3, 0xffffff, sx + 4, 0.3, sz + 40)); for (let k = 0; k < 8; k++) person(g, sx - 20 + k * 6, sz + 30 + (k % 3) * 9, rand(0, 6), pick([0xffffff, 0x2a6fd1]));
+    shop(sx, sz + 14, 'Teacher', ['Ghanti baj gayi, class mein chalo!', 'Homework kahan hai?', 'Ground mein cycle mat chalao!']);
+    // police station with a jeep outside
+    const px = cx + 70, pz = cz - 90;
+    plainBox(g, 34, 10, 20, 0xe8e2d6, px, pz); g.add(box(35, 1, 21, 0xd9332b, px, 10.5, pz, false));
+    signAt(g, 'Police Station', px, 8, pz + 10.12, 0, 16, 2.4, { bg: '#d9332b', style: 'hi' });
+    { const v = buildVehicle('dabba', 0xffffff), b = bakeWhole(v.group); b.position.set(px - 8, 0, pz + 16); b.rotation.y = Math.PI / 2; g.add(b); solid(px - 10.5, px - 5.5, pz + 14.6, pz + 17.4); g.add(box(1.2, 0.25, 0.5, 0xd9332b, px - 8, 2.2, pz + 16, false)); }
+    person(g, px + 4, pz + 13, 0, 0xc8a24a); shop(px + 4, pz + 13, 'Havaldar', ['Helmet kahan hai tera?', 'Report likhwani hai? Andar aao', 'Seedha chal, warna challan']);
+    // single-screen cinema with a big poster and a ticket queue
+    const kx = cx - 60, kz = cz + 75;
+    plainBox(g, 40, 16, 26, 0xc0392b, kx, kz); signAt(g, 'Roz Talkies', kx, 13, kz - 13.12, Math.PI, 18, 3, { bg: '#ffd23f', fg: '#c0392b', style: 'jp' });
+    poster(g, kx, 7, kz - 13.15, Math.PI, 14, 6);
+    for (let k = 0; k < 6; k++) person(g, kx - 10 + k * 1.2, kz - 16, 0, pick(PALETTE));
+    shop(kx - 10, kz - 16, 'Ticket queue', ['Housefull hai bhai, black mein lo', 'First day first show!', 'Interval mein samosa pakka']);
+    // park: swings, see-saw, a slide, an open gym and benches
+    const qx = cx + 60, qz = cz + 60;
+    paint(g, 60, 60, 0x8fd15e, qx, qz, 0.03);
+    for (let k = 0; k < 3; k++) { const x = qx - 20 + k * 3; g.add(limb(V(x - 1, 0, qz - 20), V(x - 1, 3, qz - 20), 0.08, toon(0x5a6080), false)); g.add(limb(V(x + 1, 0, qz - 20), V(x + 1, 3, qz - 20), 0.08, toon(0x5a6080), false)); g.add(box(2.2, 0.1, 0.1, 0x5a6080, x, 3, qz - 20, false)); g.add(box(0.6, 0.06, 0.3, 0xff4f6d, x, 0.6, qz - 20, false)); }
+    { const s = box(5, 0.15, 0.4, 0xffd23f, qx, 0.7, qz - 10, false); s.rotation.z = 0.2; g.add(s); g.add(box(0.3, 0.6, 0.3, 0x5a6080, qx, 0.3, qz - 10, false)); }
+    ramp(g, qx + 15, qz - 15, 1, 0, 6, 2, 2.4, 0xff4f6d); deck(g, qx + 10.5, qz - 15, 1.5, 1.2, 2.4, 0x2ec4ff);
+    for (let k = 0; k < 4; k++) { const x = qx - 20 + k * 6; g.add(box(0.12, 2.4, 0.12, 0x5a6080, x - 1, 1.2, qz + 12, false)); g.add(box(0.12, 2.4, 0.12, 0x5a6080, x + 1, 1.2, qz + 12, false)); g.add(box(2, 0.1, 0.1, 0xff9933, x, 2.3, qz + 12, false)); post(x, qz + 12, 1.1, 2.4); }
+    signAt(g, 'Open Gym', qx - 11, 3.4, qz + 11.9, Math.PI, 6, 1.4, { bg: '#ff9933', style: 'en' });
+    for (let k = 0; k < 5; k++) bench(g, qx - 20 + k * 10, qz + 25, Math.PI);
+    for (let k = 0; k < 8; k++) tree(qx - 28 + k * 8, qz + 30);
+    person(g, qx - 16, qz + 13, 0, 0xffffff); shop(qx - 16, qz + 13, 'Uncle at the gym', ['Subah ki walk zaroori hai, beta', 'Das pull-up karke dikhao', 'Yoga karo, stunt kam']);
+    // water tank on legs and a mobile tower
+    { const wx = cx + 20, wz = cz - 20; for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) { g.add(limb(V(wx + a, 0, wz + b), V(wx + a * 0.6, 18, wz + b * 0.6), 0.25, toon(0xbdb3a3), false)); post(wx + a, wz + b, 0.4, 18); } g.add(cyl(5, 5, 7, 0xe8e2d6, wx, 21.5, wz, 16)); g.add(cyl(5.2, 5.2, 0.6, 0x2a6fd1, wx, 25.2, wz, 16, false)); }
+    { const mx = cx - 120, mz = cz - 20; for (const [a, b] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) g.add(limb(V(mx + a, 0, mz + b), V(mx + a * 0.2, 34, mz + b * 0.2), 0.08, toon(0x9aa3ad), false)); post(mx, mz, 2, 34); for (let k = 0; k < 3; k++) g.add(box(0.5, 1.6, 0.3, 0xffffff, mx + (k - 1) * 0.9, 30, mz + 0.5, false)); g.add(ball(0.3, 0xff3030, mx, 34.4, mz)); }
+    loop(sx - 30, sz + 18, sx + 30, sz + 66, 6); loop(qx - 28, qz - 28, qx + 28, qz + 28, 6); loop(cx - 120, cz - 130, cx + 120, cz + 130, 3);
+    W.spawns.school = { name: 'Roz Nagar School and Park', pos: V(cx, 0, cz + 20), heading: 0 };
+  }, 'Roz Nagar School');
+
   // ---------- the river through the city ----------
   const solidOnly = (grp) => { grp.children.filter((c) => c.userData.keep).forEach((c) => grp.remove(c)); return grp; };   // parked decor drops its see-through glass (saves draw calls)
   const coastG = new THREE.Group();   // river and beach bake together, to keep draw calls down
@@ -827,7 +958,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const cuts = [ZMIN]; for (const r of RZ) cuts.push(r - ROAD_W / 2 - 0.5, r + ROAD_W / 2 + 0.5); cuts.push(SEA_Z + 2);
     for (let k = 0; k < cuts.length; k += 2) {
       const z0 = cuts[k], z1 = cuts[k + 1], len = z1 - z0;
-      riverGeos.push(tileUV(new THREE.PlaneGeometry(w, len), w, len, 40).rotateX(-Math.PI / 2).translate(mx, 0.08, (z0 + z1) / 2));
+      riverGeos.push(tileUV(segPlane(w, len), w, len, 40).rotateX(-Math.PI / 2).translate(mx, 0.08, (z0 + z1) / 2));
       W.water.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
       for (const bx of [x0 - 0.5, x1 + 0.5]) g.add(box(1.0, 0.35, len, 0xbdb3a3, bx, 0.17, (z0 + z1) / 2, false));   // stone banks
     }
@@ -862,7 +993,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     }, true);
     seaTex.repeat.set(0.5, 0.5); W.anim.push((dt) => { seaTex.offset.y += dt * 0.05; });
     const SW = 4200, SD = 2600;   // the sea runs on past the horizon
-    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, -0.03, B1 + SD / 2); scene.add(sea);   // just under the land, so the airport island sits on top
+    const sea = new THREE.Mesh(tileUV(segPlane(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, -0.03, B1 + SD / 2); scene.add(sea);   // just under the land, so the airport island sits on top
     // the sea wraps round the airport island; a causeway road joins it to the beach
     const AX0 = -700, AX1 = 500, AZ0 = 680, AZ1 = 960, CW0 = -162, CW1 = -138;
     W.water.push({ minX: XMIN, maxX: CW0, minZ: B1, maxZ: AZ0 }, { minX: CW1, maxX: XMAX, minZ: B1, maxZ: AZ0 }, { minX: AX1, maxX: XMAX, minZ: AZ0, maxZ: ZMAX },

@@ -2,6 +2,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// A round world: everything that takes part in the fog bends down with its distance from the camera, so the ground
+// curves away to the horizon like a small planet. The depth pass for shadows and the sky stay flat.
+export const CURVE_R = 5200;   // the planet's radius in metres, as it looks
+{
+  const pv = THREE.ShaderChunk.project_vertex, flat = 'mvPosition = modelViewMatrix * mvPosition;';
+  if (pv.includes(flat) && !pv.includes('cwP')) THREE.ShaderChunk.project_vertex = pv.replace(flat, `
+#if defined( USE_FOG ) && !defined( DEPTH_PACKING ) && !defined( NO_CURVE )
+	vec4 cwP = modelMatrix * mvPosition; vec2 cwD = cwP.xz - cameraPosition.xz; cwP.y -= dot( cwD, cwD ) * ${(1 / (2 * CURVE_R)).toFixed(8)};
+	mvPosition = viewMatrix * cwP;
+#else
+	${flat}
+#endif`);
+}
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const UP = V(0, 1, 0), ZAX = V(0, 0, 1);
 export const rand = (a, b) => a + Math.random() * (b - a);
@@ -92,7 +105,39 @@ export function prepGeo(geo, matrix, isLine, color) {
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   }
   g.morphAttributes = {};
-  return g;
+  return tessellate(g, isLine);
+}
+// The round world bends vertices, so long flat pieces (roads, the runway, big ground) get cut into shorter ones
+// that can follow the curve. Small pieces pass through untouched.
+const TESS = 60;
+export function tessellate(g, isLine = false, maxLen = TESS) {
+  const pos = g.attributes.position, n = pos.count, P = pos.array, M2 = maxLen * maxLen;
+  const d2 = (i, j) => { const dx = P[i * 3] - P[j * 3], dy = P[i * 3 + 1] - P[j * 3 + 1], dz = P[i * 3 + 2] - P[j * 3 + 2]; return dx * dx + dy * dy + dz * dz; };
+  let need = false;
+  if (isLine) { for (let i = 0; i + 1 < n && !need; i += 2) need = d2(i, i + 1) > M2; }
+  else for (let i = 0; i + 2 < n && !need; i += 3) need = d2(i, i + 1) > M2 || d2(i + 1, i + 2) > M2 || d2(i, i + 2) > M2;
+  if (!need) return g;
+  const names = Object.keys(g.attributes), attrs = names.map((k) => g.attributes[k]), out = names.map(() => []);
+  const vert = (i) => attrs.map((a) => Array.from(a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize)));
+  const mid = (a, b) => a.map((v, k) => v.map((x, j) => (x + b[k][j]) / 2));
+  const len2 = (a, b) => { const p = a[names.indexOf('position')], q = b[names.indexOf('position')]; return (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; };
+  const emit = (v) => v.forEach((arr, k) => { for (const x of arr) out[k].push(x); });
+  const seg = (a, b, depth) => { if (depth < 8 && len2(a, b) > M2) { const m = mid(a, b); seg(a, m, depth + 1); seg(m, b, depth + 1); } else { emit(a); emit(b); } };
+  const tri = (a, b, c, depth) => {
+    const ab = len2(a, b), bc = len2(b, c), ca = len2(c, a), m = Math.max(ab, bc, ca);
+    if (depth >= 10 || m <= M2) { emit(a); emit(b); emit(c); return; }
+    if (m === ab) { const x = mid(a, b); tri(a, x, c, depth + 1); tri(x, b, c, depth + 1); }
+    else if (m === bc) { const x = mid(b, c); tri(a, b, x, depth + 1); tri(a, x, c, depth + 1); }
+    else { const x = mid(c, a); tri(a, b, x, depth + 1); tri(x, b, c, depth + 1); }
+  };
+  if (isLine) for (let i = 0; i + 1 < n; i += 2) seg(vert(i), vert(i + 1), 0);
+  else for (let i = 0; i + 2 < n; i += 3) {
+    if (d2(i, i + 1) <= M2 && d2(i + 1, i + 2) <= M2 && d2(i, i + 2) <= M2) { emit(vert(i)); emit(vert(i + 1)); emit(vert(i + 2)); }
+    else tri(vert(i), vert(i + 1), vert(i + 2), 0);
+  }
+  const ng = new THREE.BufferGeometry();
+  names.forEach((k, i) => ng.setAttribute(k, new THREE.BufferAttribute(new Float32Array(out[i]), attrs[i].itemSize)));
+  return ng;
 }
 // plain coloured toon meshes all go into one vertex-coloured bucket: a whole district of colours in one draw
 const plainToon = (m) => m.isMeshToonMaterial && !m.map && !m.vertexColors && !m.transparent && m.side === THREE.FrontSide && m.emissive.getHex() === 0 && m.gradientMap === gradientMap;
