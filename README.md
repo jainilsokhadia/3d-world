@@ -7,7 +7,9 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 ## What's in it
 
 - **Fifteen districts** across a wider city. New: City Mall (car park, parking deck, shoppers), Food Street (24 stalls whose owners call out), Fashion Street, City Hospital (ambulance, helipad), Fun Game Zone (Ferris wheel, carousel, drop tower, bumper cars, bounce pads, Sky Ramp, skate bowl) and City Park (a lake for the boat, swan boats, playground). The original nine are original takes inspired by real places: an Amdavad pol with a stunt plaza, Dharavi gullies with a cricket ground, a Jantar Mantar mega ramp, the India Gate boulevard, a Motera-style stadium, a Statue of Unity riverside, a Goa beach with floating boat jumps, Jaisalmer dunes, fort and a few rideable pyramids, and a construction site.
-- **Twelve rides** (made-up names, no real brands): Lehar Jet (a jet boat for the Goa sea and the Narmada river), BMX, Desi Cycle, Thunder Bike, Dhak-Dhak 350 (a classic heavy thumper), Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
+- **A river, a beach and a sea**: a river runs north to south through the middle of the city under a bridge on every road, out across Sunset Beach (shacks, food stalls, volleyball, lifeguard towers, a jetty with a cruise ship) into the open Arabian Sea with a lighthouse island and boat jumps.
+- **A round world**: there are no edge walls. Ride off one side and you come back in on the other; ride north out of the city and you arrive on the beach.
+- **Fourteen rides** (made-up names, no real brands): Lehar Jet, Sagar Yacht and the Maharani Cruise (water rides that also drive on roads and sand), BMX, Desi Cycle, Thunder Bike, Dhak-Dhak 350 (a classic heavy thumper), Rani Scooter, Tuk-Tuk Riksha, Chhotu 800, Lord Tinku, Dabba-R, Bhaari Tempo and the Khudai Machine (a digger).
 - **Four heroes**: Raju, Pinky, Bunty and Golu.
 - **Busy streets**: hundreds of people, left-hand traffic of cars, autos, scooters, bikes, tempos, buses and trucks, plus wandering cows and desert camels.
 - **People talk back**, each in their own mood: some are polite, some sarcastic, and some use comic gaali when you cut past fast or knock them over (strong language is on by default and can be turned off in Settings), and some will chase you.
@@ -21,6 +23,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **Clock, time of day and seasons**: an on-screen clock shows your real date and time. The sky, sun, moon, stars, street lamps, traffic and crowds follow your clock (busy evenings, empty midnights), and the season follows your date: misty winter, sakura spring, bright summer, monsoon rain with splashy puddles, autumn leaves. Settings can fix any time or season, and can use your location for live rain (your browser asks first; weather from the free Open-Meteo service).
 - **Festivals**: Holi colours, a Ganpati procession with dhol, Uttarayan kites over Amdavad and Diwali diyas and fireworks. Auto picks one by date (approximate), or choose one in Settings.
 - **Coins and unlocks**: stunt combos and missions earn ₹ coins to unlock rides and outfits. Coins, unlocks and best scores stay on your device.
+- **Horns**: H or the 📯 button. Each ride has its own: a bell on the cycles, beeps on scooters, a long blast on the cruise ship.
 - **Map**: a small round map in the corner turns with you and shows mission targets, job starts, boat starts and the police jeep. Tap it (or press M) for the full map with every district named, tap – to tuck it away and 🗺️ to bring it back. On a phone it can be dragged like the other controls.
 - **Menus**: a start screen to pick hero, ride, spot and graphics; a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs.
 

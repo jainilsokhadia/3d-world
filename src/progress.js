@@ -1,5 +1,5 @@
 // Coins, unlocks and best scores, kept on this device only (localStorage).
-export const PRICES = { moto: 300, thumper: 500, lord: 400, dabba: 350, tempo: 600, jcb: 800 };   // the rest are free
+export const PRICES = { moto: 300, thumper: 500, lord: 400, dabba: 350, tempo: 600, jcb: 800, yacht: 700, cruise: 1200 };   // the rest are free
 export const OUTFITS = {
   classic: { name: 'Classic', price: 0 },
   team: { name: 'Team blue', price: 150, top: 0x1f6fff, accent: 0xff9933 },

@@ -56,6 +56,8 @@
             background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(27, 21, 48, .0) 0deg 7deg, rgba(27, 21, 48, .22) 7deg 9deg), radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 45%); }
   #impact.go { animation: impact .22s ease-out; } #impact.big.go { animation: impact .4s ease-out; }
   @keyframes impact { 0% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1); } }
+  #hornBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(118px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #ffd23f; color: var(--ink); font-size: 20px; box-shadow: 3px 3px 0 var(--ink); padding: 0; z-index: 12; }
+  #hornBtn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
   #respawnBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(64px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #fff; color: var(--ink); font-size: 22px; font-weight: 800; box-shadow: 3px 3px 0 var(--ink); padding: 0; }
   #pauseBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%;
               border: 3px solid var(--ink); background: #fff; color: var(--ink); font-size: 18px; font-weight: 800; box-shadow: 3px 3px 0 var(--ink); }
@@ -99,6 +101,8 @@
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .tabs button { border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font-weight: 800; font-size: 15px; padding: 6px 14px; }
   .tabs button.on { background: var(--saffron); color: #fff; }
+  .subTabs button { font-size: 13px; padding: 5px 10px; border-radius: 10px; }
+  .subTabs button.on { background: var(--ink); }
   .menuBtns { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 10px 0; }
   .menuBtns button, .small { border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font-weight: 800; font-size: 17px; padding: 8px 22px; min-width: 200px; }
   .menuBtns button.primary { background: var(--pink); color: #fff; }
@@ -227,7 +231,7 @@
   #arrange .comic { -webkit-text-stroke: 0; text-shadow: none; color: var(--ink); }
   #arrange button { border: 3px solid var(--ink); border-radius: 10px; background: #ff3d7f; color: #fff; font-weight: 800; padding: 6px 14px; }
   body.arranging #stick { opacity: 1 !important; pointer-events: auto; outline: 3px dashed #ffd23f; outline-offset: 4px; z-index: 35; }
-  body.arranging #btns button, body.arranging #respawnBtn, body.arranging #pauseBtn { outline: 3px dashed #ffd23f; outline-offset: 3px; z-index: 35; touch-action: none; }
+  body.arranging #btns button, body.arranging #respawnBtn, body.arranging #hornBtn, body.arranging #pauseBtn { outline: 3px dashed #ffd23f; outline-offset: 3px; z-index: 35; touch-action: none; }
   body.arranging #btns { display: grid; }
 
   /* map */
@@ -307,6 +311,7 @@
 <div id="flash" class="comic"></div>
 <button id="pauseBtn" aria-label="Pause">II</button>
 <button id="respawnBtn" aria-label="Get unstuck">⟲</button>
+<button id="hornBtn" aria-label="Horn">📯</button>
 <div id="mapBox"><canvas id="miniMap" aria-label="Map"></canvas><button class="mbtn" id="mapMax" aria-label="Open the full map">⤢</button><button class="mbtn" id="mapMin" aria-label="Hide the map">–</button><button id="mapOpen" aria-label="Show the map">🗺️</button></div>
 <div id="mapFull" hidden><div class="mapPanel"><canvas id="bigMap"></canvas><div class="mapLegend"><span><i class="me"></i>You</span><span><i style="background:#ff3d7f"></i>Mission</span><span><i style="background:#ffd23f"></i>Job start</span><span><i style="background:#fff"></i>Boat start</span><span><i style="background:#ff3d3d"></i>Police</span></div><button id="mapClose">Close map</button></div></div>
 <div id="stick"><div id="knob"></div></div>
@@ -338,11 +343,13 @@
     <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="settings">Settings</button></div>
     <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="matchBtn">Watch the last over (IND v AUS)</button><button id="quitMissionBtn">Quit mission</button><button id="menuBtn">Main menu</button></div><div id="pBest" class="note" style="text-align:center"></div></div>
     <div class="tab" data-tab="controls" hidden>
+      <div class="tabs subTabs" id="ctrlTabs"><button data-ctl="touch">📱 Phone and tablet (Android, iPhone, iPad)</button><button data-ctl="keys">💻 Computer (Windows, Mac, Linux)</button></div>
       <div id="ctrlKeys" class="keys">
         <kbd>W / ↑</kbd><span>Go. In the air: front flip</span>
         <kbd>S / ↓</kbd><span>Brake, reverse. In the air: back flip</span>
         <kbd>A D / ← →</kbd><span>Steer. In the air: spin</span>
         <kbd>Shift</kbd><span>Boost</span>
+        <kbd>H</kbd><span>Horn (every ride has its own)</span>
         <kbd>M</kbd><span>Map: small, full, hidden</span>
         <kbd>Space</kbd><span>Jump, or hop off a rail</span>
         <kbd>E</kbd><span>Hold for the ride's stunt: wheelie, stoppie (with S), two-wheel tilt, drift, JCB arm</span>
@@ -352,9 +359,11 @@
         <kbd>R / ⟲</kbd><span>Back to your last safe spot</span>
         <kbd>Esc / P</kbd><span>Pause</span>
         <kbd>O / B</kbd><span>Change graphics / speed test</span>
+        <kbd>Boats</kbd><span>Lehar Jet, Sagar Yacht and the Maharani Cruise ride the sea, the city river and the lakes, and drive on roads and the beach too</span>
+        <kbd>Edges</kbd><span>The world is round: ride off one edge and you come back in on the other side</span>
       </div>
       <div id="ctrlTouch" class="keys" hidden>
-        <kbd>Lower part</kbd><span>Put a thumb down anywhere in the bottom 40% of the screen and the stick appears there. Point to go (default): push the stick the way you want to ride on screen and your ride turns and goes that way. Push to the edge to boost. Pull back to brake and turn around. In the air it spins and flips. Classic mode in Settings: up to go, sideways to turn. Settings also has a fixed stick, sensitivity, sizes, and a way to drag the stick and buttons where you like.</span>
+        <kbd>Lower part</kbd><span>Put a thumb down anywhere in the bottom 40% of the screen and the stick appears there. Point to go (default): push the stick the way you want to ride on screen and your ride turns and goes that way. Push to the edge to boost. Pull straight back to brake, then reverse straight back (pull back and to one side to steer the tail). In the air it spins and flips. Classic mode in Settings: up to go, sideways to turn. Settings also has a fixed stick, sensitivity, sizes, and a way to drag the stick and buttons where you like.</span>
         <kbd>⟲ button</kbd><span>Back to your last safe spot if you get stuck</span>
         <kbd>Upper part</kbd><span>Drag anywhere above to turn the camera</span>
         <kbd>JUMP</kbd><span>Jump, or hop off a rail</span>
@@ -362,7 +371,9 @@
         <kbd>Trick</kbd><span>In the air: whip, no hand, superman, roll or spin. On the ground: 180</span>
         <kbd>Hit</kbd><span>Hit, horn or dig</span>
         <kbd>Map</kbd><span>Tap the small map (or ⤢) for the full map, – to tuck it away, 🗺️ to bring it back</span>
-        <kbd>Boat</kbd><span>Lehar Jet rides the Goa sea and the Narmada river. Stunt: carve; trick on the water: whirlpool spin</span>
+        <kbd>📯 button</kbd><span>Horn. Every ride has its own: a bell on cycles, beeps on scooters, a huge blast on the cruise ship</span>
+        <kbd>Boats</kbd><span>Lehar Jet, Sagar Yacht and the Maharani Cruise ride the sea, the city river and the lakes, and they can drive on roads and the beach too. Stunt: carve; trick: whirlpool spin</span>
+        <kbd>Edges</kbd><span>The world is round: ride off one edge and you come back in on the other side</span>
       </div>
       <div class="note">Chain tricks within 2.5 seconds to build a multiplier. Some mixes have names: try a flip with a spin, or a roll with a flip in the riksha.</div>
     </div>

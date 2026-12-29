@@ -15,9 +15,11 @@ export const VEHICLES = {
   dabba:   { name: 'Dabba-R', blurb: 'Tall box, two-wheel tilts', kind: 'car', max: 28, boost: 38, accel: 10, turn: 1.8, hop: 4.0, radius: 1.5, special: 'roll', stunt: 'drift', hit: 'horn' },
   tempo:   { name: 'Bhaari Tempo', blurb: 'Heavy, horn OK please', kind: 'car', max: 24, boost: 30, accel: 7, turn: 1.6, hop: 3.4, radius: 1.9, special: 'roll', stunt: 'drift', hit: 'horn' },
   boat:    { name: 'Lehar Jet', blurb: 'Sea and river only: jumps, rolls, whirlpools', kind: 'boat', max: 24, boost: 32, accel: 11, turn: 2.0, hop: 5.6, radius: 0.85, special: 'roll', stunt: 'surf', hit: 'horn' },
+  yacht:   { name: 'Sagar Yacht', blurb: 'Big, smooth, flybridge views. Water or road', kind: 'boat', max: 20, boost: 27, accel: 6, turn: 1.0, hop: 3.2, radius: 1.7, special: 'spin', stunt: 'surf', hit: 'horn' },
+  cruise:  { name: 'Maharani Cruise', blurb: 'A whole cruise ship. Slow, huge, unstoppable', kind: 'boat', max: 14, boost: 19, accel: 3.5, turn: 0.55, hop: 1.6, radius: 3.4, special: 'spin', stunt: 'surf', hit: 'horn' },
   jcb:     { name: 'Khudai Machine', blurb: 'Digs, scoops, spins in place', kind: 'jcb', max: 12, boost: 16, accel: 6, turn: 1.8, hop: 5.5, radius: 2.1, special: 'spin', stunt: 'arm', hit: 'dig' },
 };
-export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'boat'];
+export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'boat', 'yacht', 'cruise'];
 
 const glass = new THREE.MeshToonMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.45, depthWrite: false });
 const hornTex = canvasTex(256, 96, (x, w, h) => {
@@ -319,6 +321,69 @@ export const TRAFFIC_TYPES = [
 ];
 export const TRAFFIC_WEIGHTS = [5, 5, 4, 6, 4, 3, 3, 2, 1, 1];
 export { pick };
+
+// a pointed hull outline (nose towards -z), scaled to a length and width
+function hullShape(len, wid, nose = 0.32) {
+  const L = len / 2, Wd = wid / 2, sh = new THREE.Shape();
+  sh.moveTo(-Wd * 0.92, -L); sh.lineTo(Wd * 0.92, -L); sh.lineTo(Wd, -L * 0.3); sh.lineTo(Wd * 0.9, L * (1 - nose * 1.4));
+  sh.quadraticCurveTo(Wd * 0.55, L * (1 - nose * 0.35), 0, L); sh.quadraticCurveTo(-Wd * 0.55, L * (1 - nose * 0.35), -Wd * 0.9, L * (1 - nose * 1.4)); sh.lineTo(-Wd, -L * 0.3); sh.closePath();
+  return sh;
+}
+const slabOf = (sh, depth, y, c, bevel = 0.08) => mesh(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 8 }).rotateX(-Math.PI / 2).translate(0, y, 0), c);
+// a row of dark windows along one side of a deck
+function windowRow(body, len, x, y, z, h, n, c = 0x1f3550, side = 1) {
+  for (let i = 0; i < n; i++) body.add(box(0.04, h, len / n * 0.7, c, x + side * 0.02, y, z - len / 2 + (i + 0.5) * len / n, false));
+}
+
+// Yacht: sleek white hull with a blue stripe, a cabin with dark glass, a flybridge where you stand at the wheel.
+BUILDERS.yacht = function yacht(color = 0x1f6fff) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  const LEN = 11, WID = 3.4;
+  body.add(slabOf(hullShape(LEN, WID), 1.3, -0.55, 0xf7f6f2, 0.12));
+  body.add(slabOf(hullShape(LEN * 0.995, WID * 1.01), 0.18, 0.25, color, 0.03));          // stripe
+  body.add(slabOf(hullShape(LEN * 0.94, WID * 0.9), 0.12, 0.78, 0xc8955a, 0.03));       // teak deck
+  body.add(box(2.7, 1.3, 4.8, 0xf7f6f2, 0, 1.5, 0.6));                                     // cabin
+  for (const sx of [-1, 1]) windowRow(body, 4.2, sx * 1.35, 1.6, 0.6, 0.55, 4, 0x1f3550, sx);
+  const ws = mesh(new THREE.BoxGeometry(2.5, 0.7, 0.05), glass, { outline: false }); ws.position.set(0, 1.75, -1.85); ws.rotation.x = -0.6; body.add(ws);
+  body.add(box(2.9, 0.12, 5.4, 0xf7f6f2, 0, 2.2, 0.8));                                    // flybridge floor
+  body.add(box(1.0, 0.9, 0.6, 0xf7f6f2, 0, 2.7, -0.9));                                    // helm console
+  body.add(box(2.4, 0.5, 0.7, 0x2a2540, 0, 2.5, 1.2));                                     // sofa
+  for (const sx of [-1, 1]) { body.add(limb(V(sx * 1.3, 2.9, -1.8), V(sx * 1.2, 3.9, 0.4), 0.06, toon(0xd8dce6))); }   // radar arch
+  body.add(limb(V(-1.2, 3.9, 0.4), V(1.2, 3.9, 0.4), 0.06, toon(0xd8dce6))); body.add(box(0.7, 0.12, 0.25, 0x23202e, 0, 4.0, 0.4, false));
+  for (const sx of [-1, 1]) body.add(limb(V(sx * 1.45, 1.2, -3.6), V(sx * 0.5, 1.2, -5.0), 0.035, toon(0xd8dce6), false));   // bow rails
+  body.add(box(WID * 0.8, 0.12, 1.2, 0xc8955a, 0, 0.35, 5.8, false));                     // swim platform
+  const wheel = mesh(new THREE.TorusGeometry(0.28, 0.035, 6, 16), 0x23202e, { outline: false }); wheel.position.set(0, 3.25, -0.62); wheel.rotation.x = -0.4; body.add(wheel);
+  return finish({ group, wheels: [], statics: [body], height: 4.2, length: LEN, width: WID, boat: true,
+    pose: { hip: V(0, 3.25, 0.05), lean: 0.08, handL: V(-0.22, 3.3, -0.56), handR: V(0.22, 3.3, -0.56), footL: V(-0.18, 2.3, -0.05), footR: V(0.18, 2.3, 0.05), stand: true } });
+};
+
+// Cruise ship: tall white decks with rows of windows, lifeboats, a pool on top and a red funnel. You steer from the bridge wing.
+BUILDERS.cruise = function cruise(color = 0x16326b) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  const LEN = 32, WID = 7;
+  body.add(slabOf(hullShape(LEN, WID, 0.22), 2.2, -0.8, color, 0.15));                        // dark lower hull
+  body.add(slabOf(hullShape(LEN * 0.99, WID * 0.99, 0.22), 1.6, 1.4, 0xf7f6f2, 0.1));        // white upper hull
+  body.add(slabOf(hullShape(LEN * 0.995, WID * 1.0, 0.22), 0.16, 1.35, 0xd9332b, 0.02));     // red waterline stripe
+  for (const sx of [-1, 1]) windowRow(body, LEN * 0.7, sx * WID / 2 * 0.98, 2.3, 1.5, 0.35, 18, 0x1f3550, sx);   // portholes
+  const decks = [[6.4, 22, 3.0], [6.0, 19, 5.3], [5.4, 15, 7.6], [4.6, 10, 9.9]];
+  decks.forEach(([w, l, y], i) => {
+    body.add(box(w, 2.2, l, 0xf7f6f2, 0, y + 1.1, 1.5 + i * 0.6));
+    for (const sx of [-1, 1]) { windowRow(body, l * 0.92, sx * w / 2, y + 1.2, 1.5 + i * 0.6, 0.8, Math.round(l / 1.6), i === 0 ? 0x2a6fd1 : 0x1f3550, sx); body.add(box(0.06, 0.08, l, 0x9aa3ad, sx * (w / 2 + 0.06), y + 2.15, 1.5 + i * 0.6, false)); }
+    body.add(box(w * 0.9, 0.7, 0.06, 0x1f3550, 0, y + 1.2, 1.5 + i * 0.6 - l / 2 - 0.02, false));   // front windows
+  });
+  for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) body.add(box(0.7, 0.7, 2.2, 0xff7a1a, sx * 3.35, 4.1, -5 + k * 3.2));   // lifeboats
+  body.add(box(3.2, 0.3, 5, 0x35b6ff, 0, 12.3, 3.5, false));                                    // pool
+  const fun = cyl(1.1, 1.4, 4.2, 0xd9332b, 0, 14.0, 6.5, 12); body.add(fun); body.add(cyl(1.12, 1.12, 0.7, 0x1b1530, 0, 15.8, 6.5, 12, false));   // funnel
+  body.add(box(7.6, 0.3, 2.4, 0xf7f6f2, 0, 12.25, -3.4));                                        // bridge with wings
+  body.add(box(7.6, 0.8, 0.06, 0x1f3550, 0, 11.6, -4.62, false));
+  body.add(limb(V(0, 12.4, -3.6), V(0, 15.5, -3.0), 0.08, toon(0xd8dce6))); body.add(box(1.6, 0.12, 0.3, 0xd8dce6, 0, 15.2, -3.0, false));   // mast
+  for (const sx of [-1, 1]) body.add(limb(V(sx * 2.5, 3.0, -11), V(sx * 0.4, 3.0, -15.6), 0.05, toon(0xd8dce6), false));   // bow rails
+  for (let k = 0; k < 8; k++) body.add(box(0.5, 0.25, 0.08, [0xff4f6d, 0xffd23f, 0x2ec4ff, 0x7ed957][k % 4], 0, 14.2 - k * 0.5, -1.6 - k * 1.4, false));   // dressing flags
+  const wheel = mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 16), 0x23202e, { outline: false }); wheel.position.set(2.8, 13.35, -4.0); wheel.rotation.x = -0.4; body.add(wheel);
+  body.add(box(0.8, 0.9, 0.5, 0xf7f6f2, 2.8, 12.85, -4.3));
+  return finish({ group, wheels: [], statics: [body], height: 16, length: LEN, width: WID, boat: true, big: true,
+    pose: { hip: V(2.8, 13.4, -3.4), lean: 0.05, handL: V(2.58, 13.4, -3.95), handR: V(3.02, 13.4, -3.95), footL: V(2.6, 12.42, -3.4), footR: V(3.0, 12.42, -3.3), stand: true } });
+};
 
 // One-metre wheels for traffic: every traffic wheel of a kind is an instance of these, so they can all roll for a couple of draw calls.
 export function unitWheel(kind) {

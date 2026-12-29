@@ -172,6 +172,18 @@ const audio = (() => {
   return {
     unlock: () => { const a = ctx(); if (a && a.state === 'suspended') a.resume(); },
     horn: (p = 1) => { tone(420 * p, 0.35, 'square', 0.05); tone(530 * p, 0.35, 'square', 0.04); },
+    // a horn for each kind of ride
+    honk: (kind) => {
+      if (kind === 'bell') { tone(2100, 0.12, 'sine', 0.06); tone(2650, 0.12, 'sine', 0.03); setTimeout(() => { tone(2100, 0.2, 'sine', 0.06); tone(2650, 0.2, 'sine', 0.03); }, 150); }
+      else if (kind === 'beep') { tone(620, 0.14, 'square', 0.04); setTimeout(() => tone(620, 0.2, 'square', 0.04), 170); }
+      else if (kind === 'thump') { tone(360, 0.5, 'sawtooth', 0.04); tone(452, 0.5, 'square', 0.03); }
+      else if (kind === 'truck') { tone(190, 0.7, 'sawtooth', 0.05); tone(240, 0.7, 'square', 0.04); setTimeout(() => { tone(290, 0.35, 'square', 0.03); tone(360, 0.35, 'square', 0.03); }, 720); }
+      else if (kind === 'ship') { tone(82, 1.6, 'sawtooth', 0.07); tone(123, 1.6, 'sine', 0.06); }
+      else if (kind === 'yacht') { tone(196, 0.9, 'sawtooth', 0.05); tone(247, 0.9, 'sine', 0.04); }
+      else if (kind === 'toot') { tone(330, 0.25, 'square', 0.04); setTimeout(() => tone(330, 0.3, 'square', 0.04), 290); }
+      else if (kind === 'jcb') { tone(150, 0.6, 'square', 0.05); tone(225, 0.6, 'square', 0.03); }
+      else { tone(420, 0.35, 'square', 0.05); tone(530, 0.35, 'square', 0.04); }
+    },
     thud: () => { tone(90, 0.18, 'sine', 0.12, -40); noise(0.08, 0.05); },
     whistle: () => { tone(2600, 0.25, 'square', 0.04, 200); setTimeout(() => tone(2600, 0.45, 'square', 0.04, -100), 300); },
     siren: () => { tone(700, 0.4, 'sawtooth', 0.02, 300); setTimeout(() => tone(1000, 0.4, 'sawtooth', 0.02, -300), 420); },

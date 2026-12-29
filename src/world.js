@@ -8,11 +8,14 @@ import { buildVehicle } from './vehicles.js';
 import { createSignAtlas, jp, JP_FONT, styleAt } from './signs.js';
 
 export const T = 300;                 // district size
-export const RX = [-750, -450, -150, 150, 450, 750];   // north-south roads (the city is wider east to west)
+export const RX = [-750, -450, -150, 150, 250, 550, 850];   // north-south roads; 150 and 250 run along both banks of the river
+export const RIVER = { x0: 161, x1: 239 };   // the river through the city, between the Amdavad and stadium columns
 export const RZ = [-450, -150, 150, 450];              // east-west roads
 export const ROADS = RZ;
 export const ROAD_W = 18;
-export const LIMX = 770, LIMZ = 470;
+export const LIMX = 870, LIMZ = 470;   // LIMZ is the city's south and north edge
+export const XMIN = -770, XMAX = 870, ZMIN = -470, ZCITY = 470, SEA_Z = 600, ZMAX = 1000;   // the beach runs from the last road to SEA_Z, then open sea
+const SHIFT = (i) => (i >= 1 ? 100 : 0);   // districts east of the river sit 100 m further east
 export const LIM = LIMZ;
 
 export const POSTER_LINES = [
@@ -196,25 +199,25 @@ export function buildWorld(scene, { shadows = true } = {}) {
   const roadG = new THREE.Group();
   const asphalt = new THREE.MeshToonMaterial({ color: 0xbfc4d6, map: asphaltTex, gradientMap });
   {
-    const spanX = LIMX * 2, spanZ = LIMZ * 2;
+    const spanX = XMAX - XMIN, spanZ = LIMZ * 2, midX = (XMIN + XMAX) / 2;
     for (const r of RX) {   // north-south
       const along = new THREE.Mesh(tileUV(new THREE.BoxGeometry(ROAD_W, 0.04, spanZ), ROAD_W, spanZ, 9), asphalt); along.position.set(r, 0.02, 0); roadG.add(along);
       for (const s of [-1, 1]) roadG.add(box(0.25, 0.05, spanZ, 0xffffff, r + s * (ROAD_W / 2 - 0.6), 0.03, 0, false));
     }
     for (const r of RZ) {   // east-west
-      const across = new THREE.Mesh(tileUV(new THREE.BoxGeometry(spanX, 0.04, ROAD_W), spanX, ROAD_W, 9), asphalt); across.position.set(0, 0.021, r); roadG.add(across);
-      for (const s of [-1, 1]) roadG.add(box(spanX, 0.05, 0.25, 0xffffff, 0, 0.031, r + s * (ROAD_W / 2 - 0.6), false));
+      const across = new THREE.Mesh(tileUV(new THREE.BoxGeometry(spanX, 0.04, ROAD_W), spanX, ROAD_W, 9), asphalt); across.position.set(midX, 0.021, r); roadG.add(across);
+      for (const s of [-1, 1]) roadG.add(box(spanX, 0.05, 0.25, 0xffffff, midX, 0.031, r + s * (ROAD_W / 2 - 0.6), false));
     }
     // yellow centre dashes, instanced
     const m4 = new THREE.Matrix4(), dash = [];
     for (const r of RX) for (let t = -LIMZ; t <= LIMZ; t += 7) { if (!RZ.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeTranslation(r, 0.06, t)); }
-    for (const r of RZ) for (let t = -LIMX; t <= LIMX; t += 7) { if (!RX.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(t, 0.06, r)); }
+    for (const r of RZ) for (let t = XMIN; t <= XMAX; t += 7) { if (!RX.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(t, 0.06, r)); }
     const d = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.3, 3).rotateX(-Math.PI / 2), glow(0xffd23f), dash.length);
     dash.forEach((m, i) => d.setMatrixAt(i, m)); scene.add(d);
     // street lamps along the main roads, instanced
     const lamps = [];
     for (const r of RX) for (let t = -LIMZ + 20; t <= LIMZ - 20; t += 45) { if (!RZ.some((q) => Math.abs(t - q) < 14)) lamps.push([r - ROAD_W / 2 - 1, t, 1], [r + ROAD_W / 2 + 1, t, -1]); }
-    for (const r of RZ) for (let t = -LIMX + 20; t <= LIMX - 20; t += 45) { if (!RX.some((q) => Math.abs(t - q) < 14)) lamps.push([t, r - ROAD_W / 2 - 1, 2], [t, r + ROAD_W / 2 + 1, -2]); }
+    for (const r of RZ) for (let t = XMIN + 20; t <= XMAX - 20; t += 45) { if (!RX.some((q) => Math.abs(t - q) < 14) && !(t > RIVER.x0 - 2 && t < RIVER.x1 + 2)) lamps.push([t, r - ROAD_W / 2 - 1, 2], [t, r + ROAD_W / 2 + 1, -2]); }
     const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6).translate(0, 3.5, 0);
     const headGeo = new THREE.BoxGeometry(2.2, 0.2, 0.5).translate(1.0, 6.9, 0);
     const poles = new THREE.InstancedMesh(poleGeo, toon(0x5a6080), lamps.length), heads = new THREE.InstancedMesh(headGeo, new THREE.MeshToonMaterial({ color: 0xfffbe6, gradientMap, emissive: 0xffd27a, emissiveIntensity: 0 }), lamps.length);
@@ -239,7 +242,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
 
   // ---------- districts ----------
   const district = (name, i, j, groundColor, fn, label) => {
-    const g = new THREE.Group(), cx = i * T, cz = j * T;
+    const g = new THREE.Group(), cx = i * T + SHIFT(i), cz = j * T;
     ground(g, cx, cz, T - ROAD_W, T - ROAD_W, groundColor);
     W.zones.push({ name, label, color: groundColor, cx, cz, minX: cx - T / 2, maxX: cx + T / 2, minZ: cz - T / 2, maxZ: cz + T / 2 });
     fn(g, cx, cz);
@@ -399,7 +402,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   district('unity', -1, -1, 0x86cf62, (g, cx, cz) => {
     const RZ0 = cz - 30, RZ1 = cz + 30, BX0 = cx + 55, BX1 = cx + 85;
     const water = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(T - ROAD_W - 4, RZ1 - RZ0), T, RZ1 - RZ0, 14).rotateX(-Math.PI / 2), waterMat(0x2a9fe0)); water.position.set(cx, 0.08, (RZ0 + RZ1) / 2); scene.add(water);
-    W.water.push({ minX: cx - IN, maxX: BX0, minZ: RZ0, maxZ: RZ1 }, { minX: BX1, maxX: cx + IN, minZ: RZ0, maxZ: RZ1 });
+    W.water.push({ minX: cx - T / 2 + ROAD_W / 2 - 0.5, maxX: BX0, minZ: RZ0, maxZ: RZ1 }, { minX: BX1, maxX: cx + IN, minZ: RZ0, maxZ: RZ1 });
     g.add(box(BX1 - BX0, 0.5, RZ1 - RZ0 + 10, 0xd8d0c4, (BX0 + BX1) / 2, 0.25, cz, false));   // bridge deck
     for (const s of [BX0, BX1]) { rail(g, s + (s === BX0 ? 0.8 : -0.8), RZ0 - 5, s + (s === BX0 ? 0.8 : -0.8), RZ1 + 5, 1.0); }
     // dam wall at the east end
@@ -807,6 +810,108 @@ export function buildWorld(scene, { shadows = true } = {}) {
     W.spawns.park = { name: 'City Park', pos: V(cx, 0, cz + 70), heading: Math.PI };
   }, 'City Park');
 
+  // ---------- the river through the city ----------
+  const solidOnly = (grp) => { grp.children.filter((c) => c.userData.keep).forEach((c) => grp.remove(c)); return grp; };   // parked decor drops its see-through glass (saves draw calls)
+  const coastG = new THREE.Group();   // river and beach bake together, to keep draw calls down
+  {
+    const g = coastG, x0 = RIVER.x0, x1 = RIVER.x1, mx = (x0 + x1) / 2, w = x1 - x0, riverGeos = [];
+    const riverTex = canvasTex(128, 128, (x, cw, ch) => {
+      x.fillStyle = '#2f9fe8'; x.fillRect(0, 0, cw, ch);
+      x.strokeStyle = 'rgba(255,255,255,0.45)'; x.lineWidth = 3;
+      for (let k = 0; k < 6; k++) { const cx0 = (k * 47) % cw; x.beginPath(); x.moveTo(cx0, k * 21); x.lineTo(cx0 + 6, k * 21 + 14); x.stroke(); }
+    }, true);
+    riverTex.repeat.set(2, 1); W.anim.push((dt) => { riverTex.offset.y -= dt * 0.12; });   // flowing south to the sea
+    const rMat = waterMat(0xffffff, riverTex);
+    // water between the bridges (each east-west road crosses on a bridge)
+    const cuts = [ZMIN]; for (const r of RZ) cuts.push(r - ROAD_W / 2 - 0.5, r + ROAD_W / 2 + 0.5); cuts.push(SEA_Z + 2);
+    for (let k = 0; k < cuts.length; k += 2) {
+      const z0 = cuts[k], z1 = cuts[k + 1], len = z1 - z0;
+      riverGeos.push(tileUV(new THREE.PlaneGeometry(w, len), w, len, 40).rotateX(-Math.PI / 2).translate(mx, 0.08, (z0 + z1) / 2));
+      W.water.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+      for (const bx of [x0 - 0.5, x1 + 0.5]) g.add(box(1.0, 0.35, len, 0xbdb3a3, bx, 0.17, (z0 + z1) / 2, false));   // stone banks
+    }
+    scene.add(new THREE.Mesh(mergeGeometries(riverGeos, false), rMat));
+    // bridges: grindable railings, arches over the water and lamp-lit piers
+    for (const r of RZ) {
+      for (const sd of [-1, 1]) {
+        const z = r + sd * (ROAD_W / 2 + 0.4);
+        rail(g, x0 - 1, z, x1 + 1, z, 1.0);
+        g.add(box(w + 2, 0.5, 0.6, 0xd8d0c4, mx, 0.25, z));
+        const arch = mesh(new THREE.TorusGeometry(w / 2 - 4, 0.7, 6, 18, Math.PI), 0xc9a45a); arch.position.set(mx, 0.2, z); g.add(arch);
+      }
+      for (const bx of [x0 - 1.5, x1 + 1.5]) for (const sd of [-1, 1]) { g.add(cyl(0.7, 0.9, 3.2, 0xd8d0c4, bx, 1.6, r + sd * (ROAD_W / 2 + 0.4), 8)); post(bx, r + sd * (ROAD_W / 2 + 0.4), 0.9, 3.2); }
+    }
+    // boats moored along the banks, kicker ramps on the water
+    for (let k = 0; k < 6; k++) { const z = -400 + k * 140 + rand(-20, 20); if (RZ.some((r) => Math.abs(z - r) < 25)) continue; const bm = buildVehicle('boat', pick([0xff4f8b, 0x2ec4ff, 0xffd23f])), bb = solidOnly(bakeWhole(bm.group)); bb.position.set(k % 2 ? x0 + 3 : x1 - 3, 0, z); bb.rotation.y = rand(-0.2, 0.2); g.add(bb); }
+    seaKicker(g, mx, -300, 0, -1, 9, 6, 2.2); seaKicker(g, mx, 0, 0, 1, 9, 6, 2.2); seaKicker(g, mx, 300, 0, -1, 10, 6, 2.6);
+    W.boatSpots.river = { name: 'City river', pos: V(mx, 0, 60), heading: Math.PI };
+    W.zones.push({ name: 'river', label: 'City River', color: 0x3aa8ff, cx: mx, cz: 0, minX: x0 - 2, maxX: x1 + 2, minZ: ZMIN, maxZ: ZCITY });
+  }
+
+  // ---------- Sunset Beach and the open sea ----------
+  {
+    const g = coastG, B0 = RZ[RZ.length - 1] + ROAD_W / 2, B1 = SEA_Z, bz = (B0 + B1) / 2, midX = (XMIN + XMAX) / 2;
+    // sand on both sides of the river mouth, a darker wet strip and a surf line
+    for (const [a0, a1] of [[XMIN, RIVER.x0], [RIVER.x1, XMAX]]) { ground(g, (a0 + a1) / 2, bz, a1 - a0, B1 - B0, 0xf2dca0); g.add(box(a1 - a0, 0.03, 10, 0xd8bf86, (a0 + a1) / 2, 0.02, B1 - 5, false)); }
+    g.add(box(XMAX - XMIN, 0.06, 2.5, 0xffffff, midX, 0.09, B1 + 1, false));
+    const seaTex = canvasTex(128, 128, (x, cw, ch) => {
+      x.fillStyle = '#35b6ff'; x.fillRect(0, 0, cw, ch);
+      x.strokeStyle = 'rgba(255,255,255,0.7)'; x.lineWidth = 4;
+      for (let k = 0; k < 3; k++) { x.beginPath(); for (let i = 0; i <= cw; i += 8) x.lineTo(i, k * 43 + 18 + Math.sin(i / 10) * 5); x.stroke(); }
+    }, true);
+    seaTex.repeat.set(0.5, 0.5); W.anim.push((dt) => { seaTex.offset.y += dt * 0.05; });
+    const SW = 4200, SD = 2600;   // the sea runs on past the horizon
+    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, 0.06, B1 + SD / 2); scene.add(sea);
+    W.water.push({ minX: XMIN, maxX: XMAX, minZ: B1, maxZ: ZMAX });
+    // shacks and food stalls along the back of the beach
+    const shackC = [0xff9933, 0x40c4b0, 0xff6fa5, 0xffd23f, 0x9b5de5];
+    for (let k = 0; k < 14; k++) {
+      const x = XMIN + 60 + k * 108; if (x > RIVER.x0 - 12 && x < RIVER.x1 + 12) continue; const z = B0 + 18;
+      g.add(box(10, 4, 7, shackC[k % 5], x, 2, z)); solid(x - 5.2, x + 5.2, z - 3.7, z + 3.7);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(8, 3, 4), toon(0xc9a45a)); roof.rotation.y = Math.PI / 4; roof.position.set(x, 5.5, z); g.add(roof);
+      for (let f = 0; f < 4; f++) g.add(box(0.8, 0.5, 0.02, pick([0xff4f6d, 0xffd23f, 0x2ec4ff, 0x7ed957]), x - 4 + f * 2.6, 4.6, z + 3.9, false));
+    }
+    const STALLS = [['Coconut', 0x7ed957, ['Nariyal paani, ekdum thanda!', 'Malai wala chahiye?', 'Pachas ka ek']], ['Bhel Puri', 0xffb627, ['Bhel, sev puri, sab hai!', 'Teekha ya meetha?', 'Beach pe bhel nahi khaaya toh kya khaaya']],
+      ['Ice Gola', 0xff4f6d, ['Kala khatta ya rose?', 'Gola le lo, garmi bhagao!', 'Double syrup, extra maza']], ['Chai', 0x8a5a3a, ['Cutting chai, sunset ke saath', 'Adrak wali hai', 'Ek aur?']],
+      ['Kulfi', 0x9b5de5, ['Matka kulfi, malai wali!', 'Pista ya kesar?', 'Pighalne se pehle kha lo']], ['Bhutta', 0xffd23f, ['Garam bhutta, nimbu masala!', 'Koyle pe seka', 'Ek do, ek free nahi hai']]];
+    STALLS.forEach(([nm, c, lines], k) => { const x = XMIN + 110 + k * 260; if (x > RIVER.x0 - 15 && x < RIVER.x1 + 15) return; stall(g, x, B0 + 40, Math.PI, nm, c, lines); });
+    // umbrellas, loungers and palms
+    for (let k = 0; k < 70; k++) {
+      const x = rand(XMIN + 20, XMAX - 20), z = rand(B0 + 55, B1 - 18); if (x > RIVER.x0 - 8 && x < RIVER.x1 + 8) continue;
+      g.add(cyl(0.06, 0.06, 2.6, 0xffffff, x, 1.3, z, 5, false)); g.add(mesh(new THREE.ConeGeometry(2, 0.8, 8), pick([0xff4f6d, 0xffd23f, 0x2ec4ff, 0xff9f1c, 0x7ed957])).translateX(x).translateY(2.8).translateZ(z));
+      g.add(box(0.9, 0.3, 2, 0xffffff, x + 1.6, 0.3, z, false)); post(x, z, 0.25);
+    }
+    for (let k = 0; k < 90; k++) { const x = rand(XMIN + 10, XMAX - 10), z = rand(B0 + 4, B0 + 50); if (x > RIVER.x0 - 10 && x < RIVER.x1 + 10) continue; treeSpots.palm.push({ x, z }); post(x, z, 0.45, 6); }
+    // beach volleyball courts, a game going on
+    for (const vx of [XMIN + 200, 520]) {
+      const vz = B0 + 80;
+      g.add(box(16, 0.04, 9, 0xe9cf8f, vx, 0.03, vz, false));
+      for (const sd of [-1, 1]) { g.add(cyl(0.1, 0.1, 2.6, 0xffffff, vx, 1.3, vz + sd * 4.8, 6)); post(vx, vz + sd * 4.8, 0.2, 2.6); }
+      g.add(box(0.05, 0.9, 9.6, 0x23202e, vx, 2.0, vz, false)); g.add(box(0.07, 0.1, 9.6, 0xffffff, vx, 2.45, vz, false));
+      for (const [px, pz] of [[-5, -2], [-4, 2.5], [5, 1.5], [3.5, -2.5]]) person(g, vx + px, vz + pz, px < 0 ? -Math.PI / 2 : Math.PI / 2, pick([0xff4f6d, 0x2ec4ff, 0xffd23f, 0x7ed957]));
+      signAt(g, 'Volleyball', vx, 4, vz - 6, 0, 5, 2, { bg: '#ff9933', style: 'en' });
+    }
+    // lifeguard towers
+    for (const lx of [XMIN + 330, -60, 420, 760]) { const lz = B1 - 30; deck(g, lx, lz, 1.6, 1.6, 3, 0xff4f6d); ramp(g, lx, lz + 4.3, 0, -1, 5, 2, 3, 0xffffff); g.add(box(3.4, 0.2, 3.4, 0xffd23f, lx, 5.2, lz, false)); }
+    // sand ramps for stunts
+    ramp(g, -500, B0 + 95, 1, 0, 8, 6, 2, 0xe7c27c, false); ramp(g, 60, B0 + 70, -1, 0, 8, 6, 2.4, 0xe7c27c, false); ramp(g, 700, B0 + 100, 0, 1, 7, 6, 1.8, 0xe7c27c, false);
+    // the jetty, with a cruise ship tied up and yachts at anchor
+    deck(g, 400, B1 + 40, 4, 40, 1.1, 0xb07a4a, 0, 1); ramp(g, 400, B1 - 6, 0, 1, 6, 8, 1.1, 0xb07a4a);
+    { const cs = buildVehicle('cruise'), cb = solidOnly(bakeWhole(cs.group)); cb.position.set(420, 0, B1 + 60); cb.rotation.y = Math.PI / 2; g.add(cb); solid(404, 436, B1 + 56.5, B1 + 63.5); }
+    for (const [yx, yz, ry] of [[-250, B1 + 70, 0.4], [-120, B1 + 120, -0.8], [620, B1 + 90, 1.9]]) { const ym = buildVehicle('yacht', pick([0x1f6fff, 0xd9332b, 0x2e9e5b])), yb = solidOnly(bakeWhole(ym.group)); yb.position.set(yx, 0, yz); yb.rotation.y = ry; g.add(yb); solid(yx - 2.5, yx + 2.5, yz - 2.5, yz + 2.5); }
+    // a lighthouse on a little island, buoys and jumps out at sea
+    { const ix = -480, iz = B1 + 220; deck(g, ix, iz, 14, 14, 1.2, 0xe9cf8f); g.add(cyl(2.6, 3.4, 18, 0xffffff, ix, 10, iz, 12)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 8, iz, 12, false)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 14, iz, 12, false)); g.add(cyl(1.8, 1.8, 2, 0xffe27a, ix, 20, iz, 10)); solid(ix - 3.4, ix + 3.4, iz - 3.4, iz + 3.4); for (let k = 0; k < 6; k++) treeSpots.palm.push({ x: ix + rand(-11, 11), z: iz + rand(-11, 11) }); }
+    for (let k = 0; k < 22; k++) { const bx = rand(XMIN + 40, XMAX - 40), bzz = rand(B1 + 40, ZMAX - 40); g.add(cyl(0.5, 0.7, 1.4, pick([0xff4f6d, 0xffd23f, 0xffffff]), bx, 0.5, bzz, 10)); post(bx, bzz, 0.7, 1.4); }
+    seaKicker(g, -300, B1 + 60, 0, 1); seaKicker(g, 0, B1 + 90, 0, 1, 10, 6, 2.8); seaKicker(g, 250, B1 + 70, 0, 1); seaKicker(g, -620, B1 + 150, 1, 0, 9, 5, 2.4);
+    seaKicker(g, 150, B1 + 200, -1, 0, 12, 7, 3.2); seaKicker(g, 600, B1 + 220, 0, -1, 10, 6, 2.6); seaKicker(g, -150, B1 + 300, 0, 1, 12, 7, 3.4);
+    loop(XMIN + 40, B0 + 60, RIVER.x0 - 20, B1 - 25, 5); loop(RIVER.x1 + 20, B0 + 60, XMAX - 40, B1 - 25, 4); loop(XMIN + 40, B0 + 28, XMAX - 40, B0 + 48, 3);
+    W.zones.push({ name: 'beach', label: 'Sunset Beach', color: 0xf2dca0, cx: midX, cz: bz, minX: XMIN, maxX: XMAX, minZ: B0, maxZ: B1 });
+    W.zones.push({ name: 'sea', label: 'Arabian Sea', color: 0x3aa8ff, cx: midX, cz: (B1 + ZMAX) / 2, minX: XMIN, maxX: XMAX, minZ: B1, maxZ: ZMAX });
+    W.spawns.beach = { name: 'Sunset Beach', pos: V(-300, 0, B0 + 62), heading: Math.PI };
+    W.boatSpots.beach = { name: 'Arabian Sea', pos: V(-60, 0, B1 + 40), heading: Math.PI };
+    bakeWorld(g, scene, shadows);
+  }
+
   // ---------- trees, instanced per type ----------
   {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = V(1, 1, 1), p = V();
@@ -853,7 +958,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     return h;
   };
   W.blockedSolid = (x, z, pad) => {
-    if (Math.abs(x) > LIMX || Math.abs(z) > LIMZ) return true;
+    if (x < XMIN || x > XMAX || z < ZMIN || z > ZMAX) return true;
     for (const s of W.solids) if (x > s.minX - pad && x < s.maxX + pad && z > s.minZ - pad && z < s.maxZ + pad) return true;
     return false;
   };
@@ -869,7 +974,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   W.pushOut = (x, z, y, rad = 0.45) => {
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
-      x = clamp(x, -LIMX + rad, LIMX - rad); z = clamp(z, -LIMZ + rad, LIMZ - rad);
+      x = clamp(x, XMIN + rad, XMAX - rad); z = clamp(z, ZMIN + rad, ZMAX - rad);
       for (const s of W.solids) {
         if (x <= s.minX - rad || x >= s.maxX + rad || z <= s.minZ - rad || z >= s.maxZ + rad) continue;
         const dl = x - (s.minX - rad), dr = s.maxX + rad - x, dn = z - (s.minZ - rad), ds = s.maxZ + rad - z, m = Math.min(dl, dr, dn, ds);
@@ -904,6 +1009,21 @@ export function buildWorld(scene, { shadows = true } = {}) {
   };
   W.inWater = (x, z) => W.water.some((w) => x > w.minX && x < w.maxX && z > w.minZ && z < w.maxZ);
   W.inWaterR = (x, z, r) => W.inWater(x - r, z) && W.inWater(x + r, z) && W.inWater(x, z - r) && W.inWater(x, z + r);
+  // water rides can also drive on the roads and the beach
+  W.onRoad = (x, z) => (z > ZMIN && z < ZCITY && RX.some((r) => Math.abs(x - r) < ROAD_W / 2)) || (x > XMIN && x < XMAX && RZ.some((r) => Math.abs(z - r) < ROAD_W / 2));
+  W.onBeach = (x, z) => z > RZ[RZ.length - 1] + ROAD_W / 2 - 0.5 && z < SEA_Z + 1 && x > XMIN && x < XMAX;
+  // The world wraps round like a globe: ride off one edge and you come back in at the other.
+  // Going north from the city you arrive on the beach (or, on the water, at the far side of the sea).
+  W.wrap = (x, z, boat, rad = 0.5) => {
+    const m = rad + 0.6; let nx = x, nz = z, hit = false;
+    if (x < XMIN + m) { nx = XMAX - m - 1.5; hit = true; } else if (x > XMAX - m) { nx = XMIN + m + 1.5; hit = true; }
+    if (z < ZMIN + m) { nz = boat ? ZMAX - m - 1.5 : SEA_Z - m - 4; hit = true; } else if (z > ZMAX - m) { nz = ZMIN + m + 1.5; hit = true; }
+    if (!hit) return null;
+    if (boat ? !W.boatOKR(nx, nz, rad) : (W.inWater(nx, nz) || W.blockedSolid(nx, nz, rad))) return null;
+    return { x: nx, z: nz };
+  };
+  W.boatOK = (x, z) => W.inWater(x, z) || W.onRoad(x, z) || W.onBeach(x, z);
+  W.boatOKR = (x, z, r) => W.boatOK(x, z) && W.boatOK(x - r, z) && W.boatOK(x + r, z) && W.boatOK(x, z - r) && W.boatOK(x, z + r);
   const nearest = (list, pos) => list.reduce((b, s) => (!b || Math.hypot(s.pos.x - pos.x, s.pos.z - pos.z) < Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) ? s : b), null);
   W.nearestWater = (pos) => nearest(Object.values(W.boatSpots), pos);
   W.nearestLand = (pos) => nearest(Object.values(W.spawns), pos);

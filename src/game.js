@@ -57,7 +57,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   let foamI = 0, foamT = 0;
   const isBoat = () => P.stats.kind === 'boat';
   // a boat needs water under the whole hull; everything else needs dry land
-  const fits = (x, z, rad) => (isBoat() ? W.inWaterR(x, z, rad) : !W.inWater(x, z));
+  const fits = (x, z, rad) => (isBoat() ? W.boatOKR(x, z, rad) : !W.inWater(x, z));   // water rides go on water, roads and the beach
   const fitSpawn = (sp) => (isBoat() ? (W.inWaterR(sp.pos.x, sp.pos.z, 1.2) ? sp : W.nearestWater(sp.pos)) : (W.inWater(sp.pos.x, sp.pos.z) ? W.nearestLand(sp.pos) : sp)) || sp;
 
   const P = {
@@ -168,8 +168,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
         if (Math.hypot(dx, dz) < reach && Math.abs(t.pos.y - P.pos.y) < 1.5 && t.knock(V(dx, 0, dz).normalize(), 6 + Math.abs(P.speed) * 0.3)) { ui.impact(false); P.score += 15; ui.setScore(P.score); addTrick('hit', P.hitAlt ? 'DHISHOOM' : 'LAAT', 40); return; }
       }
     } else if (hit === 'horn') {
-      if (P.hornT > 0) return; P.hornT = 0.6; audio.horn(P.type === 'tempo' ? 0.7 : 1);
-      crowd.scare(P.pos, 16); ui.flash('PEEP PEEP!', 'info');
+      honk();
     } else if (hit === 'dig') {
       if (P.digT > 0) return; P.digT = 1.0; audio.thud();
       const f = P.pos.clone().addScaledVector(P.dir, 3);
@@ -178,6 +177,16 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       addTrick('khudai', 'KHUDAI', 60); ui.setScore(P.score);
     }
   }
+  // every ride has a horn: a bell on the cycles, beeps on scooters, a big blast on the ships. People jump out of the way.
+  const HORN = { bmx: 'bell', cycle: 'bell', scooter: 'beep', moto: 'beep', thumper: 'thump', riksha: 'toot', tempo: 'truck', jcb: 'jcb', boat: 'toot', yacht: 'yacht', cruise: 'ship' };
+  const HORN_TEXT = { bell: 'TRING TRING!', beep: 'PEEP PEEP!', thump: 'POOOM!', toot: 'PON PON!', truck: 'HORN OK PLEASE!', jcb: 'BAAP RE BAAP!', yacht: 'HOOONK!', ship: 'BHOOOOOOM!' };
+  function honk() {
+    if (P.hornT > 0) return;
+    const k = HORN[P.type] || 'car'; P.hornT = k === 'ship' ? 1.6 : 0.5;
+    if (audio.honk) audio.honk(k); else audio.horn();
+    crowd.scare(P.pos, k === 'ship' ? 40 : k === 'bell' ? 10 : 18); ui.flash(HORN_TEXT[k] || 'PEEP PEEP!', 'info');
+  }
+  P.honk = honk;
   function trickAction() {
     const s = P.stats;
     if (!P.grounded && !P.grind) {
@@ -201,7 +210,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   const fwd = V(), tmp = V();
   function step(dt, inp) {
     const s = P.stats, kind = s.kind;
-    P.shoreT = (P.shoreT || 0) - dt; P.hornT -= dt; P.digT -= dt; P.punchT -= dt; P.kickT -= dt; P.nohandT -= dt; P.superT -= dt;
+    P.wrapT = (P.wrapT || 0) - dt; P.shoreT = (P.shoreT || 0) - dt; P.hornT -= dt; P.digT -= dt; P.punchT -= dt; P.kickT -= dt; P.nohandT -= dt; P.superT -= dt;
     if (P.crashed) {
       P.crashT += dt; P.speed = damp(P.speed, 0, 3, dt);
       airG.rotation.z = damp(airG.rotation.z, kind === 'two' ? 1.4 : 0.4, 6, dt);
@@ -211,6 +220,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     }
     if (inp.pressed.trick) trickAction();
     if (inp.pressed.hit) hitAction();
+    if (inp.pressed.horn) honk();
     if (inp.pressed.respawn) { respawn(); return; }
     P.steerLast = inp.steer || P.steerLast || 0;
 
@@ -346,10 +356,16 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   function moveXZ(dt) {
     fwd.set(-Math.sin(P.vHead), 0, -Math.cos(P.vHead));
     const mx = fwd.x * P.speed * dt, mz = fwd.z * P.speed * dt, nx = P.pos.x + mx, nz = P.pos.z + mz;
+    const wr = W.wrap(nx, nz, isBoat(), P.radius);
+    if (wr) {   // round the globe and back in from the other side
+      P.pos.x = wr.x; P.pos.z = wr.z; cam.init = false; P.safe.copy(P.pos); P.safeHeading = P.heading;
+      if (!(P.wrapT > 0)) { ui.flash(pick(['DUNIYA GOL HAI!', 'GHOOM KE AA GAYE!', 'PRITHVI GOL HAI BHAI!']), 'info'); P.wrapT = 3; }
+      return;
+    }
     const r = W.pushOut(nx, nz, P.pos.y, P.radius);
-    if (isBoat() && !W.inWaterR(r.x, r.z, P.radius * 0.8)) {   // the shore stops a boat like a wall
-      if (W.inWaterR(r.x, P.pos.z, P.radius * 0.8)) r.z = P.pos.z;
-      else if (W.inWaterR(P.pos.x, r.z, P.radius * 0.8)) r.x = P.pos.x;
+    if (isBoat() && !W.boatOKR(r.x, r.z, P.radius * 0.8)) {   // grass and buildings stop a water ride like a wall (roads and sand are fine)
+      if (W.boatOKR(r.x, P.pos.z, P.radius * 0.8)) r.z = P.pos.z;
+      else if (W.boatOKR(P.pos.x, r.z, P.radius * 0.8)) r.x = P.pos.x;
       else { r.x = P.pos.x; r.z = P.pos.z; }
     }
     const cx = r.x - nx, cz = r.z - nz, c = Math.hypot(cx, cz), m = Math.hypot(mx, mz);
@@ -481,12 +497,16 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     for (const a of aura) { if (a.t <= 0) continue; a.t -= dt; a.sp.material.opacity = Math.max(0, a.t / 0.45) * 0.55; a.sp.scale.setScalar(1 + (0.45 - a.t) * 4); if (a.t <= 0) a.sp.visible = false; }
     if (s.kind === 'boat') {
       const t = performance.now() * 0.001;
-      if (P.grounded) { root.position.y += Math.sin(t * 2.3) * 0.05 + 0.02; tiltG.rotation.z += Math.sin(t * 1.7) * 0.03; }
+      const wet = W.inWater(P.pos.x, P.pos.z);
+      if (P.grounded && wet) { root.position.y += Math.sin(t * 2.3) * 0.05 * (m.big ? 0.5 : 1) + 0.02; tiltG.rotation.z += Math.sin(t * 1.7) * 0.03 * (m.big ? 0.3 : 1); }
+      if (P.grounded && !wet && Math.abs(P.speed) > 3 && !P.wasDry) ui.flash(pick(['SADAK PE NAAV!', 'JUGAAD JAHAAZ!', 'ROAD PE BOAT!']), 'info');
+      P.wasDry = P.grounded && !wet;
       foamT -= dt;
-      if (P.grounded && Math.abs(P.speed) > 3 && foamT <= 0) {
+      if (P.grounded && wet && Math.abs(P.speed) > 3 && foamT <= 0) {
         foamT = 0.035; const f = foam[foamI++ % foam.length]; f.t = 0.9; f.sp.visible = true;
         f.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 2.4) * 0.5).add(V(rand(-0.35, 0.35), 0.2, rand(-0.35, 0.35)));
-        f.big = 0.6 + Math.abs(P.speed) / s.max * 0.9;
+        f.big = (0.6 + Math.abs(P.speed) / s.max * 0.9) * (m.big ? 3 : (m.length || 2.5) > 6 ? 1.8 : 1);
+        if (m.big || (m.length || 2.5) > 6) f.sp.position.add(V(rand(-1, 1) * (m.width || 1) * 0.4, 0, 0));
       }
     }
     for (const f of foam) { if (f.t <= 0) continue; f.t -= dt; f.sp.material.opacity = Math.max(0, f.t / 0.9) * 0.7; f.sp.scale.setScalar(f.big * (0.6 + (0.9 - f.t) * 2.2)); if (f.t <= 0) f.sp.visible = false; }

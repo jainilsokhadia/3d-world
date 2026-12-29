@@ -1,14 +1,14 @@
 // The map: a small corner map that turns with you, a full map you can open, or tucked away to a button.
 // Drawn on a 2D canvas from the world's own layout, so it costs almost nothing to show.
-import { LIMX, LIMZ, RX, RZ, ROAD_W } from './world.js';
+import { XMIN, XMAX, ZMIN, ZMAX, ZCITY, RX, RZ, ROAD_W } from './world.js';
 
 const hexCss = (c) => '#' + c.toString(16).padStart(6, '0');
 
 export function createMinimap(W, ui) {
   const $ = (id) => document.getElementById(id);
   const box = $('mapBox'), mini = $('miniMap'), big = $('bigMap'), full = $('mapFull');
-  const NW = 1280, S = NW / (LIMX * 2), NH = Math.round(LIMZ * 2 * S);   // base map: whole world, pixels per metre
-  const toX = (x) => (x + LIMX) * S, toY = (z) => (z + LIMZ) * S;
+  const NW = 1280, S = NW / (XMAX - XMIN), NH = Math.round((ZMAX - ZMIN) * S);   // base map: whole world, pixels per metre
+  const toX = (x) => (x - XMIN) * S, toY = (z) => (z - ZMIN) * S;
   const base = document.createElement('canvas'); base.width = NW; base.height = NH;
   const g = base.getContext('2d');
   // ---- the static layer, drawn once ----
@@ -17,9 +17,10 @@ export function createMinimap(W, ui) {
     for (const zn of W.zones) { g.fillStyle = hexCss(zn.color ?? 0xcccccc); g.fillRect(toX(zn.minX), toY(zn.minZ), (zn.maxX - zn.minX) * S, (zn.maxZ - zn.minZ) * S); }
     g.fillStyle = '#3aa8ff'; for (const w of W.water) g.fillRect(toX(w.minX), toY(w.minZ), (w.maxX - w.minX) * S, (w.maxZ - w.minZ) * S);
     g.fillStyle = '#5b5f72';
-    for (const r of RX) g.fillRect(toX(r - ROAD_W / 2), 0, ROAD_W * S, NH); for (const r of RZ) g.fillRect(0, toY(r - ROAD_W / 2), NW, ROAD_W * S);
+    const CH = toY(ZCITY);   // north-south roads stop at the beach
+    for (const r of RX) g.fillRect(toX(r - ROAD_W / 2), 0, ROAD_W * S, CH); for (const r of RZ) g.fillRect(0, toY(r - ROAD_W / 2), NW, ROAD_W * S);
     g.strokeStyle = 'rgba(255, 210, 63, .8)'; g.lineWidth = 1; g.setLineDash && g.setLineDash([4, 4]);
-    for (const r of RX) { g.beginPath(); g.moveTo(toX(r), 0); g.lineTo(toX(r), NH); g.stroke(); } for (const r of RZ) { g.beginPath(); g.moveTo(0, toY(r)); g.lineTo(NW, toY(r)); g.stroke(); }
+    for (const r of RX) { g.beginPath(); g.moveTo(toX(r), 0); g.lineTo(toX(r), CH); g.stroke(); } for (const r of RZ) { g.beginPath(); g.moveTo(0, toY(r)); g.lineTo(NW, toY(r)); g.stroke(); }
     g.setLineDash && g.setLineDash([]);
     const rect = (cx, cz, ux, uz, hu, hv, fill) => {
       g.save(); g.translate(toX(cx), toY(cz)); g.rotate(Math.atan2(uz, ux)); g.fillStyle = fill; g.fillRect(-hu * S, -hv * S, hu * 2 * S, hv * 2 * S); g.restore();
