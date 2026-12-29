@@ -861,8 +861,12 @@ export function buildWorld(scene, { shadows = true } = {}) {
     }, true);
     seaTex.repeat.set(0.5, 0.5); W.anim.push((dt) => { seaTex.offset.y += dt * 0.05; });
     const SW = 4200, SD = 2600;   // the sea runs on past the horizon
-    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, 0.06, B1 + SD / 2); scene.add(sea);
-    W.water.push({ minX: XMIN, maxX: XMAX, minZ: B1, maxZ: ZMAX });
+    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, -0.03, B1 + SD / 2);   // just under the land, so the airport island sits on top scene.add(sea);
+    // the sea wraps round the airport island; a causeway road joins it to the beach
+    const AX0 = -700, AX1 = 500, AZ0 = 680, AZ1 = 960, CW0 = -162, CW1 = -138;
+    W.water.push({ minX: XMIN, maxX: CW0, minZ: B1, maxZ: AZ0 }, { minX: CW1, maxX: XMAX, minZ: B1, maxZ: AZ0 }, { minX: AX1, maxX: XMAX, minZ: AZ0, maxZ: ZMAX },
+      { minX: XMIN, maxX: AX0, minZ: AZ0, maxZ: ZMAX }, { minX: AX0, maxX: AX1, minZ: AZ1, maxZ: ZMAX });
+    W.airportRect = { minX: AX0, maxX: AX1, minZ: AZ0, maxZ: AZ1 }; W.causeway = { minX: CW0, maxX: CW1, minZ: B1 - 2, maxZ: AZ0 + 2 };
     // shacks and food stalls along the back of the beach
     const shackC = [0xff9933, 0x40c4b0, 0xff6fa5, 0xffd23f, 0x9b5de5];
     for (let k = 0; k < 14; k++) {
@@ -898,12 +902,114 @@ export function buildWorld(scene, { shadows = true } = {}) {
     // the jetty, with a cruise ship tied up and yachts at anchor
     deck(g, 400, B1 + 40, 4, 40, 1.1, 0xb07a4a, 0, 1); ramp(g, 400, B1 - 6, 0, 1, 6, 8, 1.1, 0xb07a4a);
     { const cs = buildVehicle('cruise'), cb = solidOnly(bakeWhole(cs.group)); cb.position.set(420, 0, B1 + 60); cb.rotation.y = Math.PI / 2; g.add(cb); solid(404, 436, B1 + 56.5, B1 + 63.5); }
-    for (const [yx, yz, ry] of [[-250, B1 + 70, 0.4], [-120, B1 + 120, -0.8], [620, B1 + 90, 1.9]]) { const ym = buildVehicle('yacht', pick([0x1f6fff, 0xd9332b, 0x2e9e5b])), yb = solidOnly(bakeWhole(ym.group)); yb.position.set(yx, 0, yz); yb.rotation.y = ry; g.add(yb); solid(yx - 2.5, yx + 2.5, yz - 2.5, yz + 2.5); }
+    for (const [yx, yz, ry] of [[-250, B1 + 50, 0.4], [650, B1 + 160, -0.8], [620, B1 + 70, 1.9]]) { const ym = buildVehicle('yacht', pick([0x1f6fff, 0xd9332b, 0x2e9e5b])), yb = solidOnly(bakeWhole(ym.group)); yb.position.set(yx, 0, yz); yb.rotation.y = ry; g.add(yb); solid(yx - 2.5, yx + 2.5, yz - 2.5, yz + 2.5); }
     // a lighthouse on a little island, buoys and jumps out at sea
-    { const ix = -480, iz = B1 + 220; deck(g, ix, iz, 14, 14, 1.2, 0xe9cf8f); g.add(cyl(2.6, 3.4, 18, 0xffffff, ix, 10, iz, 12)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 8, iz, 12, false)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 14, iz, 12, false)); g.add(cyl(1.8, 1.8, 2, 0xffe27a, ix, 20, iz, 10)); solid(ix - 3.4, ix + 3.4, iz - 3.4, iz + 3.4); for (let k = 0; k < 6; k++) treeSpots.palm.push({ x: ix + rand(-11, 11), z: iz + rand(-11, 11) }); }
-    for (let k = 0; k < 22; k++) { const bx = rand(XMIN + 40, XMAX - 40), bzz = rand(B1 + 40, ZMAX - 40); g.add(cyl(0.5, 0.7, 1.4, pick([0xff4f6d, 0xffd23f, 0xffffff]), bx, 0.5, bzz, 10)); post(bx, bzz, 0.7, 1.4); }
-    seaKicker(g, -300, B1 + 60, 0, 1); seaKicker(g, 0, B1 + 90, 0, 1, 10, 6, 2.8); seaKicker(g, 250, B1 + 70, 0, 1); seaKicker(g, -620, B1 + 150, 1, 0, 9, 5, 2.4);
-    seaKicker(g, 150, B1 + 200, -1, 0, 12, 7, 3.2); seaKicker(g, 600, B1 + 220, 0, -1, 10, 6, 2.6); seaKicker(g, -150, B1 + 300, 0, 1, 12, 7, 3.4);
+    { const ix = 720, iz = B1 + 260; deck(g, ix, iz, 14, 14, 1.2, 0xe9cf8f); g.add(cyl(2.6, 3.4, 18, 0xffffff, ix, 10, iz, 12)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 8, iz, 12, false)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 14, iz, 12, false)); g.add(cyl(1.8, 1.8, 2, 0xffe27a, ix, 20, iz, 10)); solid(ix - 3.4, ix + 3.4, iz - 3.4, iz + 3.4); for (let k = 0; k < 6; k++) treeSpots.palm.push({ x: ix + rand(-11, 11), z: iz + rand(-11, 11) }); }
+    for (let k = 0, n = 0; k < 200 && n < 22; k++) { const bx = rand(XMIN + 20, XMAX - 20), bzz = rand(B1 + 20, ZMAX - 20); const inW = (x, z) => W.water.some((w) => x > w.minX && x < w.maxX && z > w.minZ && z < w.maxZ); if (!inW(bx, bzz) || !inW(bx, bzz - 30)) continue; n++; g.add(cyl(0.5, 0.7, 1.4, pick([0xff4f6d, 0xffd23f, 0xffffff]), bx, 0.5, bzz, 10)); post(bx, bzz, 0.7, 1.4); }
+    seaKicker(g, -300, B1 + 40, 1, 0); seaKicker(g, 0, B1 + 45, -1, 0, 10, 6, 2.8); seaKicker(g, 300, B1 + 40, 1, 0); seaKicker(g, -600, B1 + 40, -1, 0, 9, 5, 2.4);
+    seaKicker(g, 620, B1 + 220, 0, -1, 12, 7, 3.2); seaKicker(g, 760, B1 + 330, 0, 1, 10, 6, 2.6); seaKicker(g, 560, B1 + 380, -1, 0, 12, 7, 3.4);
+
+    // ---------- Aasmaan International Airport, on its own island ----------
+    {
+      const ax = (AX0 + AX1) / 2, az = (AZ0 + AZ1) / 2, RWZ = 915, TWZ = 865, TX0 = -420, TX1 = -60, TZ0 = 705, TZ1 = 775, tcx = (TX0 + TX1) / 2;
+      const asphaltM = new THREE.MeshToonMaterial({ color: 0x8e93a6, map: asphaltTex, gradientMap });
+      ground(g, ax, az, AX1 - AX0, AZ1 - AZ0, 0x9cc77a, 0.015);                            // grass
+      g.add(box(AX1 - AX0 + 4, 1.2, AZ1 - AZ0 + 4, 0xbdb3a3, ax, -0.6, az, false));   // sea wall around the island
+      g.add(box(CW1 - CW0, 0.05, AZ0 - B1 + 4, 0x8e93a6, (CW0 + CW1) / 2, 0.04, (B1 + AZ0) / 2, false));   // causeway road
+      for (const sx of [CW0 - 0.4, CW1 + 0.4]) rail(g, sx, B1 + 2, sx, AZ0 - 2, 0.9);
+      const slab = (x0, x1, z0, z1, color, y = 0.03) => g.add(box(x1 - x0, 0.04, z1 - z0, color, (x0 + x1) / 2, y, (z0 + z1) / 2, false));
+      slab(-680, -20, 680, 705, 0x8e93a6);                       // drop-off road and car park
+      for (let k = 0; k < 16; k++) slab(-660 + k * 38, -656 + k * 38, 684, 702, 0xffffff, 0.05);
+      slab(-680, 480, TZ1, 850, 0xc9cbd1);                       // apron
+      const rw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(1180, 0.05, 46), 1180, 46, 12), asphaltM); rw.position.set(-100, 0.045, RWZ); g.add(rw);
+      const tw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(1160, 0.05, 22), 1160, 22, 12), asphaltM); tw.position.set(-100, 0.044, TWZ); g.add(tw);
+      for (const x of [-620, -300, 100, 420]) slab(x - 11, x + 11, 850, RWZ - 20, 0x8e93a6, 0.046);   // taxiway links
+      for (let x = -660; x < 460; x += 30) slab(x, x + 14, RWZ - 0.4, RWZ + 0.4, 0xffffff, 0.07);    // centre line
+      for (const end of [-680, 470]) for (let k = 0; k < 8; k++) slab(end, end + 22, RWZ - 20 + k * 5.4, RWZ - 17.6 + k * 5.4, 0xffffff, 0.07);   // threshold stripes
+      for (let x = -680; x <= 480; x += 40) for (const sd of [-1, 1]) g.add(box(0.5, 0.5, 0.5, sd > 0 ? 0xfff2b0 : 0xffffff, x, 0.25, RWZ + sd * 24, false));   // edge lights
+      for (let x = -670; x <= 470; x += 30) g.add(box(0.35, 0.3, 0.35, 0x2ec4ff, x, 0.15, TWZ + 11.5, false));   // blue taxiway lights
+      // terminal: glass front, check-in, security, shops, gates; you can ride or walk in through the doors
+      const tGlass = new THREE.MeshToonMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.35, depthWrite: false, gradientMap });
+      const pane = (w, h, x, y, z, rotY = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.15), tGlass); m.position.set(x, y, z); m.rotation.y = rotY; m.userData.keep = true; g.add(m); };
+      ground(g, tcx, (TZ0 + TZ1) / 2, TX1 - TX0, TZ1 - TZ0, 0xece6dc, 0.06);
+      const roof = box(TX1 - TX0 + 8, 1.2, TZ1 - TZ0 + 10, 0xf4f1ea, tcx, 13.5, (TZ0 + TZ1) / 2); g.add(roof);
+      for (let x = TX0; x <= TX1; x += 20) for (const z of [TZ0, TZ1]) g.add(cyl(0.5, 0.5, 13, 0xd8dce6, x, 6.5, z, 8, false));
+      const doors = [-330, -240, -150];
+      for (let x = TX0; x < TX1; x += 10) { const mid = x + 5; if (doors.some((d) => Math.abs(mid - d) < 6)) continue; pane(10, 12.6, mid, 6.4, TZ0); solid(x, x + 10, TZ0 - 0.5, TZ0 + 0.5); }
+      for (const d of doors) { g.add(box(10, 1.2, 0.6, 0x2a6fd1, d, 12.2, TZ0)); }
+      pane(TX1 - TX0, 12.6, tcx, 6.4, TZ1); solid(TX0, TX1, TZ1 - 0.5, TZ1 + 0.5);
+      for (const x of [TX0, TX1]) { g.add(box(1, 12.6, TZ1 - TZ0, 0xe8e2d6, x, 6.3, (TZ0 + TZ1) / 2)); solid(x - 0.5, x + 0.5, TZ0, TZ1); }
+      signAt(g, 'Aasmaan Airport', tcx, 16.5, TZ0 - 3, 0, 40, 6, { bg: '#2a6fd1', style: 'jp' });
+      signAt(g, 'Departures', -240, 11, TZ0 - 0.5, 0, 12, 2.4, { bg: '#1b1530', fg: '#ffd23f', style: 'en' });
+      // check-in hall
+      for (let k = 0; k < 8; k++) {
+        const x = TX0 + 22 + k * 11, z = TZ0 + 22;
+        g.add(box(6, 1.1, 1.4, 0xd8dce6, x, 0.55, z)); g.add(box(6.2, 0.1, 1.6, 0x2a6fd1, x, 1.15, z, false)); solid(x - 3, x + 3, z - 0.7, z + 0.7);
+        g.add(box(1.6, 0.4, 1.0, 0x23202e, x + 2, 0.2, z - 1.4, false));   // bag belt
+        person(g, x - 1, z + 1.2, Math.PI, 0x2a6fd1); if (k % 2 === 0) { person(g, x - 1, z - 2.4, 0, pick([0xff4f6d, 0x7ed957, 0xffd23f, 0xffffff])); g.add(box(0.5, 0.7, 0.3, pick([0x23202e, 0x9b5de5, 0xff7a1a]), x - 0.2, 0.35, z - 2.7, false)); }
+      }
+      signAt(g, 'Check-in', TX0 + 60, 6, TZ0 + 22, 0, 10, 2.2, { bg: '#2a6fd1', style: 'hi' });
+      g.add(box(16, 3, 0.4, 0x1b1530, TX0 + 60, 8.5, TZ0 + 18)); for (let r = 0; r < 5; r++) g.add(box(14, 0.25, 0.05, r % 2 ? 0xffd23f : 0x7ed957, TX0 + 60, 9.6 - r * 0.5, TZ0 + 17.75, false));   // departures board
+      // security
+      for (let k = 0; k < 4; k++) {
+        const x = -230 + k * 14, z = TZ0 + 40;
+        g.add(limb(V(x - 1, 0, z), V(x - 1, 2.3, z), 0.12, toon(0xb8bcc8), false)); g.add(limb(V(x + 1, 0, z), V(x + 1, 2.3, z), 0.12, toon(0xb8bcc8), false)); g.add(limb(V(x - 1, 2.3, z), V(x + 1, 2.3, z), 0.12, toon(0xb8bcc8), false));
+        g.add(box(1.2, 1.1, 3.4, 0x5a6080, x + 4, 0.55, z)); g.add(box(1.0, 0.05, 6, 0x23202e, x + 4, 0.75, z, false)); solid(x + 3.4, x + 4.6, z - 1.7, z + 1.7);
+        person(g, x + 2.2, z + 1.5, -Math.PI / 2, 0x1f3a6b); post(x - 1, z, 0.2, 2.4); post(x + 1, z, 0.2, 2.4);
+      }
+      signAt(g, 'Security', -200, 5.5, TZ0 + 36, 0, 10, 2.2, { bg: '#d9332b', style: 'en' });
+      // shops along the east side
+      for (const [nm, c, z] of [['Duty Free', '#9b5de5', TZ0 + 14], ['Chai', '#8a5a3a', TZ0 + 30], ['Books', '#2e9e5b', TZ0 + 46], ['Coffee', '#6b4a36', TZ0 + 60]]) {
+        const x = TX1 - 10; g.add(box(12, 4, 10, 0xf4f1ea, x, 2, z)); solid(x - 6, x + 6, z - 5, z + 5); signAt(g, nm, x - 6.1, 4.8, z, -Math.PI / 2, 6, 2, { bg: c });
+        person(g, x - 7, z, -Math.PI / 2, 0xffffff);
+      }
+      // gates: seats, gate signs, pilots and crew heading out
+      for (let k = 0; k < 4; k++) {
+        const gx = TX0 + 40 + k * 80, gz = TZ1 - 10;
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) g.add(box(0.8, 0.5, 0.8, 0x2a6fd1, gx - 6 + c * 1.1, 0.25, gz - 6 + r * 2.4, false));
+        signAt(g, 'Gate ' + (k + 1), gx, 6, TZ1 - 1, Math.PI, 6, 2, { bg: '#1b1530', fg: '#ffd23f', style: 'en' });
+        person(g, gx + 8, gz - 2, Math.PI / 2, 0xffffff); person(g, gx + 9, gz - 2.5, Math.PI / 2, 0xffffff);   // pilots
+        person(g, gx - 9, gz, 0, 0xd9332b);   // cabin crew
+      }
+      loop(TX0 + 15, TZ0 + 8, TX1 - 25, TZ0 + 30, 6); loop(TX0 + 15, TZ0 + 48, TX1 - 25, TZ1 - 18, 6); loop(-680, 682, -40, 703, 2);
+      // jet bridges and airliners at the gates, ground crew, carts, a fuel truck and a marshaller
+      for (let k = 0; k < 4; k++) {
+        const gx = TX0 + 40 + k * 80, pz = TZ1 + 46;
+        if (k !== 2) {
+          const pm = buildVehicle('airliner', pick([0xff9933, 0x2a6fd1, 0xd9332b])), pb = solidOnly(bakeWhole(pm.group)); pb.position.set(gx + 3, 0, pz); g.add(pb); solid(gx + 0.4, gx + 5.6, pz - 20, pz + 20);
+          g.add(box(3, 3, 22, 0xd8dce6, gx - 1.5, 4.6, TZ1 + 11)); g.add(box(3.2, 0.3, 22.2, 0x9aa3ad, gx - 1.5, 6.2, TZ1 + 11, false));
+          for (const zz of [TZ1 + 8, TZ1 + 18]) { g.add(limb(V(gx - 1.5, 0, zz), V(gx - 1.5, 3.1, zz), 0.25, toon(0x5a6080), false)); post(gx - 1.5, zz, 0.4, 3.2); }
+          for (let c = 0; c < 4; c++) { const cx2 = gx + 12 + c * 2.8, cz2 = pz - 4; g.add(box(1.6, 0.9, 2.2, c ? 0xb8bcc8 : 0xffd23f, cx2, 0.6, cz2)); }
+          person(g, gx + 10, pz - 7, Math.PI / 2, 0xff7a1a); person(g, gx + 8, pz + 6, 0, 0xff7a1a);
+        } else {
+          // empty stand with a marshaller waving you in
+          const mx = gx + 3, mz = pz - 10; person(g, mx, mz, Math.PI, 0xff7a1a);
+          g.add(limb(V(mx - 0.4, 1.3, mz), V(mx - 0.7, 2.2, mz), 0.06, toon(0xff3030), false)); g.add(limb(V(mx + 0.4, 1.3, mz), V(mx + 0.7, 2.2, mz), 0.06, toon(0xff3030), false));
+          for (let z = TZ1 + 6; z < pz + 30; z += 4) slab(gx + 2.8, gx + 3.2, z, z + 2, 0xffd23f, 0.06);
+        }
+      }
+      { const fx = 20, fz = TZ1 + 30; g.add(box(2.4, 2.4, 6.5, 0xffffff, fx, 1.6, fz)); g.add(box(2.4, 1.8, 2, 0x2e9e5b, fx, 1.3, fz - 4.2)); solid(fx - 1.2, fx + 1.2, fz - 5.2, fz + 3.3); }   // fuel truck
+      { const sx2 = -20, sz2 = TZ1 + 30; ramp(g, sx2, sz2, 0, -1, 7, 2.2, 3.2, 0xffffff); }   // passenger stairs you can ride up
+      // control tower
+      { const cx2 = -560, cz2 = 745; g.add(cyl(3.2, 4.2, 34, 0xe8e2d6, cx2, 17, cz2, 14)); g.add(cyl(7, 5, 5, 0xe8e2d6, cx2, 36.5, cz2, 14)); const cab = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 6.6, 3.6, 14), tGlass); cab.position.set(cx2, 40.8, cz2); cab.userData.keep = true; g.add(cab); g.add(cyl(7.6, 7.6, 0.8, 0x2a6fd1, cx2, 43, cz2, 14)); g.add(limb(V(cx2, 43, cz2), V(cx2, 48, cz2), 0.15, toon(0xd9332b), false)); solid(cx2 - 4.2, cx2 + 4.2, cz2 - 4.2, cz2 + 4.2); }
+      // hangars, with a jet and a helicopter parked inside
+      for (const [hx, hz] of [[160, 740], [300, 740]]) {
+        const shell = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 46, 20, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, 0.62, 1), new THREE.MeshToonMaterial({ color: 0xb8bcc8, side: THREE.DoubleSide, gradientMap }));
+        shell.position.set(hx, 0, hz); g.add(shell);   // curved roof, open to the taxiway
+        g.add(box(60, 18, 1, 0x9aa3ad, hx, 9, hz - 23)); signAt(g, 'Hangar', hx, 15, hz + 23.2, 0, 10, 2.6, { bg: '#2a6fd1', style: 'en' }); solid(hx - 30, hx + 30, hz - 23.5, hz - 22.5); solid(hx - 30.5, hx - 29.5, hz - 23, hz + 23); solid(hx + 29.5, hx + 30.5, hz - 23, hz + 23);
+      }
+      { const jm = buildVehicle('jet', 0xd9332b), jb = solidOnly(bakeWhole(jm.group)); jb.position.set(160, 0, 742); jb.rotation.y = Math.PI; g.add(jb); }
+      { const hm = buildVehicle('heli', 0x2e9e5b), hb = solidOnly(bakeWhole(hm.group)); hb.position.set(300, 0, 742); g.add(hb); }
+      // helipad, windsock, fire station
+      { const hx = -460, hz = 800; g.add(cyl(9, 9, 0.08, 0x5a6080, hx, 0.08, hz, 24, false)); g.add(box(1.2, 0.1, 9, 0xffffff, hx - 2.5, 0.14, hz, false)); g.add(box(1.2, 0.1, 9, 0xffffff, hx + 2.5, 0.14, hz, false)); g.add(box(5, 0.1, 1.2, 0xffffff, hx, 0.14, hz, false)); }
+      g.add(limb(V(380, 0, 880), V(380, 6, 880), 0.1, toon(0xd8dce6), false)); { const sock = mesh(new THREE.ConeGeometry(0.6, 3, 10, 1, true).rotateZ(Math.PI / 2), 0xff7a1a); sock.position.set(381.5, 5.8, 880); g.add(sock); } post(380, 880, 0.3, 6);
+      { const fx = -620, fz = 820; g.add(box(18, 7, 14, 0xd9332b, fx, 3.5, fz)); solid(fx - 9, fx + 9, fz - 7, fz + 7); signAt(g, 'Fire Station', fx, 5, fz + 7.1, 0, 8, 2, { bg: '#d9332b', style: 'en' }); }
+      W.mapRects = [{ minX: -690, maxX: 490, minZ: RWZ - 23, maxZ: RWZ + 23, color: '#5b5f72' }, { minX: -680, maxX: 480, minZ: TWZ - 11, maxZ: TWZ + 11, color: '#6e7387' }, { minX: -680, maxX: 480, minZ: TZ1, maxZ: 850, color: '#b8bcc6' }, { minX: TX0, maxX: TX1, minZ: TZ0, maxZ: TZ1, color: '#e8e2d6' }, { minX: W.causeway.minX, maxX: W.causeway.maxX, minZ: W.causeway.minZ, maxZ: W.causeway.maxZ, color: '#5b5f72' }];
+      W.airSpots = { runway: { name: 'Runway 09', pos: V(-650, 0, RWZ), heading: -Math.PI / 2 }, runway2: { name: 'Runway 09', pos: V(-610, 0, RWZ), heading: -Math.PI / 2 } };
+      W.spawns.airport = { name: 'Aasmaan Airport', pos: V(-240, 0, 690), heading: Math.PI };
+      W.spawns.helipad = { name: 'Airport helipad', pos: V(-460, 0, 800), heading: -Math.PI / 2 };
+      W.zones.push({ name: 'airport', label: 'Aasmaan Airport', color: 0xcfd3db, cx: ax, cz: az, minX: AX0, maxX: AX1, minZ: AZ0, maxZ: AZ1 });
+    }
     loop(XMIN + 40, B0 + 60, RIVER.x0 - 20, B1 - 25, 5); loop(RIVER.x1 + 20, B0 + 60, XMAX - 40, B1 - 25, 4); loop(XMIN + 40, B0 + 28, XMAX - 40, B0 + 48, 3);
     W.zones.push({ name: 'beach', label: 'Sunset Beach', color: 0xf2dca0, cx: midX, cz: bz, minX: XMIN, maxX: XMAX, minZ: B0, maxZ: B1 });
     W.zones.push({ name: 'sea', label: 'Arabian Sea', color: 0x3aa8ff, cx: midX, cz: (B1 + ZMAX) / 2, minX: XMIN, maxX: XMAX, minZ: B1, maxZ: ZMAX });
@@ -1010,15 +1116,17 @@ export function buildWorld(scene, { shadows = true } = {}) {
   W.inWater = (x, z) => W.water.some((w) => x > w.minX && x < w.maxX && z > w.minZ && z < w.maxZ);
   W.inWaterR = (x, z, r) => W.inWater(x - r, z) && W.inWater(x + r, z) && W.inWater(x, z - r) && W.inWater(x, z + r);
   // water rides can also drive on the roads and the beach
-  W.onRoad = (x, z) => (z > ZMIN && z < ZCITY && RX.some((r) => Math.abs(x - r) < ROAD_W / 2)) || (x > XMIN && x < XMAX && RZ.some((r) => Math.abs(z - r) < ROAD_W / 2));
+  W.onRoad = (x, z) => (W.causeway && x > W.causeway.minX && x < W.causeway.maxX && z > W.causeway.minZ && z < W.causeway.maxZ) || onGrid(x, z);
+  const onGrid = (x, z) => (z > ZMIN && z < ZCITY && RX.some((r) => Math.abs(x - r) < ROAD_W / 2)) || (x > XMIN && x < XMAX && RZ.some((r) => Math.abs(z - r) < ROAD_W / 2));
   W.onBeach = (x, z) => z > RZ[RZ.length - 1] + ROAD_W / 2 - 0.5 && z < SEA_Z + 1 && x > XMIN && x < XMAX;
   // The world wraps round like a globe: ride off one edge and you come back in at the other.
   // Going north from the city you arrive on the beach (or, on the water, at the far side of the sea).
   W.wrap = (x, z, boat, rad = 0.5) => {
     const m = rad + 0.6; let nx = x, nz = z, hit = false;
     if (x < XMIN + m) { nx = XMAX - m - 1.5; hit = true; } else if (x > XMAX - m) { nx = XMIN + m + 1.5; hit = true; }
-    if (z < ZMIN + m) { nz = boat ? ZMAX - m - 1.5 : SEA_Z - m - 4; hit = true; } else if (z > ZMAX - m) { nz = ZMIN + m + 1.5; hit = true; }
+    if (z < ZMIN + m) { nz = boat === 'air' ? ZMAX - m - 1.5 : boat ? ZMAX - m - 1.5 : SEA_Z - m - 4; hit = true; } else if (z > ZMAX - m) { nz = ZMIN + m + 1.5; hit = true; }
     if (!hit) return null;
+    if (boat === 'air') return { x: nx, z: nz };   // aircraft wrap anywhere
     if (boat ? !W.boatOKR(nx, nz, rad) : (W.inWater(nx, nz) || W.blockedSolid(nx, nz, rad))) return null;
     return { x: nx, z: nz };
   };

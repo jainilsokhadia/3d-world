@@ -20,9 +20,12 @@ export const VEHICLES = {
   cruise:  { name: 'Maharani Cruise', blurb: 'A whole cruise ship. Slow, huge, unstoppable', kind: 'boat', max: 14, boost: 19, accel: 3.5, turn: 0.55, hop: 1.6, radius: 3.4, special: 'spin', stunt: 'surf', hit: 'horn' },
   bus:     { name: 'City Bus', blurb: 'Grabbed off the road', kind: 'car', max: 19, boost: 24, accel: 5, turn: 1.3, hop: 2.4, radius: 2.0, special: 'roll', stunt: 'drift', hit: 'horn' },
   truck:   { name: 'Truck', blurb: 'Grabbed off the road', kind: 'car', max: 21, boost: 26, accel: 5.5, turn: 1.4, hop: 2.6, radius: 2.0, special: 'roll', stunt: 'drift', hit: 'horn' },
+  heli:    { name: 'Udan Khatola Heli', blurb: 'Hover anywhere. Jump climbs, Stunt drops', kind: 'air', heli: true, max: 30, boost: 42, accel: 8, turn: 1.6, hop: 0, radius: 2.4, special: 'spin', stunt: 'none', hit: 'horn' },
+  jet:     { name: 'Toofan Jet', blurb: 'Fast stunt jet. Takes off from the airport runway', kind: 'air', max: 85, boost: 120, accel: 14, turn: 1.1, vrot: 38, vstall: 28, climb: 24, hop: 0, radius: 3, special: 'roll', stunt: 'none', hit: 'horn' },
+  airliner: { name: 'Aasmaan Airliner', blurb: 'A big passenger jet. Needs the long runway', kind: 'air', max: 78, boost: 92, accel: 5, turn: 0.45, vrot: 55, vstall: 40, climb: 11, hop: 0, radius: 6, special: 'roll', stunt: 'none', hit: 'horn' },
   jcb:     { name: 'Khudai Machine', blurb: 'Digs, scoops, spins in place', kind: 'jcb', max: 12, boost: 16, accel: 6, turn: 1.8, hop: 5.5, radius: 2.1, special: 'spin', stunt: 'arm', hit: 'dig' },
 };
-export const VEHICLE_ORDER = ['walk', 'bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'boat', 'yacht', 'cruise'];
+export const VEHICLE_ORDER = ['walk', 'bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'boat', 'yacht', 'cruise', 'heli', 'jet', 'airliner'];
 
 const glass = new THREE.MeshToonMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.45, depthWrite: false });
 const hornTex = canvasTex(256, 96, (x, w, h) => {
@@ -392,6 +395,63 @@ BUILDERS.cruise = function cruise(color = 0x16326b) {
   body.add(box(0.8, 0.9, 0.5, 0xf7f6f2, 2.8, 12.85, -4.3));
   return finish({ group, wheels: [], statics: [body], height: 16, length: LEN, width: WID, boat: true, big: true,
     pose: { hip: V(2.8, 13.4, -3.4), lean: 0.05, handL: V(2.58, 13.4, -3.95), handR: V(3.02, 13.4, -3.95), footL: V(2.6, 12.42, -3.4), footR: V(3.0, 12.42, -3.3), stand: true } });
+};
+
+// ---------- aircraft ----------
+// Helicopter: rounded cabin with a bubble windscreen, tail boom, skids, and rotors that really spin.
+BUILDERS.heli = function heli(color = 0xff3d7f) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  body.add(mesh(new THREE.SphereGeometry(1.4, 16, 10).scale(1, 0.9, 1.5), color).translateY(1.6));
+  const bubble = mesh(new THREE.SphereGeometry(1.15, 14, 9, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.9, 1.1), glass, { outline: false }); bubble.rotation.x = -Math.PI / 2.4; bubble.position.set(0, 1.75, -0.9); body.add(bubble);
+  body.add(limb(V(0, 1.8, 1.6), V(0, 2.2, 6.6), 0.26, toon(color)));                  // tail boom
+  body.add(box(0.12, 1.4, 1.0, color, 0, 2.8, 6.6)); body.add(box(1.8, 0.08, 0.6, color, 0, 2.2, 6.3, false));   // fin and stabiliser
+  for (const sx of [-0.85, 0.85]) { body.add(limb(V(sx, 0.08, -1.6), V(sx, 0.08, 1.6), 0.07, toon(0x23202e))); body.add(limb(V(sx, 0.08, -0.8), V(sx * 0.7, 1.0, -0.6), 0.05, toon(0x23202e), false)); body.add(limb(V(sx, 0.08, 0.8), V(sx * 0.7, 1.0, 0.7), 0.05, toon(0x23202e), false)); }
+  body.add(cyl(0.18, 0.18, 0.5, 0x5a6080, 0, 3.0, 0.1, 8));                             // mast
+  body.add(box(0.9, 0.45, 1.4, 0x3b3550, 0, 2.75, 0.4));                                  // engine hump
+  const rotor = new THREE.Group(); rotor.position.set(0, 3.3, 0.1); group.add(rotor);
+  for (let i = 0; i < 4; i++) { const bl = box(0.36, 0.05, 5.4, 0x23202e, 0, 0, 2.7, false); const arm = new THREE.Group(); arm.rotation.y = i * Math.PI / 2; arm.add(bl); rotor.add(arm); }
+  rotor.add(cyl(0.25, 0.25, 0.2, 0xb8bcc8, 0, 0, 0, 8, false));
+  const tail = new THREE.Group(); tail.position.set(0.22, 2.3, 6.7); group.add(tail);
+  for (let i = 0; i < 2; i++) { const b = box(0.04, 1.3, 0.14, 0x23202e, 0, 0, 0, false); b.rotation.x = i * Math.PI / 2; tail.add(b); }
+  return finish({ group, wheels: [], statics: [body], rotor, tailRotor: tail, height: 3.6, length: 9, width: 2.6, air: true,
+    pose: { hip: V(0, 1.35, -0.5), lean: 0.05, handL: V(-0.2, 1.3, -1.0), handR: V(0.2, 1.3, -1.0), footL: V(-0.18, 0.75, -1.35), footR: V(0.18, 0.75, -1.35), seated: true } });
+};
+// Stunt jet: slim fuselage, delta wings, twin fins, bubble canopy, and an afterburner that lights up on boost.
+BUILDERS.jet = function jet(color = 0x2a6fd1) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  body.add(mesh(new THREE.CylinderGeometry(0.75, 0.95, 9, 14).rotateX(Math.PI / 2), color).translateY(1.6).translateZ(0.5));
+  body.add(mesh(new THREE.ConeGeometry(0.75, 3.2, 14).rotateX(-Math.PI / 2), color).translateY(1.6).translateZ(-5.6));
+  const nose = mesh(new THREE.ConeGeometry(0.25, 0.8, 10).rotateX(-Math.PI / 2), 0x23202e); nose.position.set(0, 1.6, -7.4); body.add(nose);
+  const canopy = mesh(new THREE.SphereGeometry(0.62, 12, 8).scale(1, 0.75, 2.2), glass, { outline: false }); canopy.position.set(0, 2.25, -2.6); body.add(canopy);
+  const wing = new THREE.Shape(); wing.moveTo(0, -1.5); wing.lineTo(4.6, 2.6); wing.lineTo(4.6, 3.4); wing.lineTo(0, 3.6); wing.closePath();
+  for (const sx of [-1, 1]) { const w = mesh(new THREE.ExtrudeGeometry(wing, { depth: 0.12, bevelEnabled: false }).rotateX(Math.PI / 2).scale(sx, 1, 1), color); w.position.set(sx * 0.6, 1.45, 0); body.add(w); }
+  for (const sx of [-0.55, 0.55]) { const f = box(0.1, 1.9, 1.7, color, sx, 2.6, 4.3); f.rotation.z = sx > 0 ? -0.25 : 0.25; body.add(f); }
+  for (const sx of [-1, 1]) body.add(box(2.4, 0.08, 1.0, color, sx * 1.5, 1.55, 4.6, false));
+  body.add(box(1.2, 0.12, 9, 0xffffff, 0, 2.15, 0.5, false));                             // stripe
+  body.add(cyl(0.7, 0.7, 0.4, 0x23202e, 0, 1.6, 5.1, 12).rotateX(Math.PI / 2));           // nozzle
+  for (const [x, z] of [[0, -4.2], [-1.3, 1.2], [1.3, 1.2]]) { body.add(limb(V(x, 1.2, z), V(x, 0.35, z), 0.06, toon(0x9aa3ad), false)); body.add(cyl(0.3, 0.3, 0.2, 0x23202e, x, 0.3, z, 10).rotateZ(Math.PI / 2)); }
+  return finish({ group, wheels: [], statics: [body], exhaust: V(0, 1.6, 5.4), height: 3.4, length: 13, width: 9.5, air: true,
+    pose: { hip: V(0, 1.95, -2.3), lean: 0.12, handL: V(-0.18, 1.9, -2.9), handR: V(0.18, 1.9, -2.9), footL: V(-0.18, 1.55, -3.6), footR: V(0.18, 1.55, -3.6), seated: true } });
+};
+// Airliner: a long white fuselage with rows of windows, swept wings, two engines and a tall tail in its own made-up colours.
+BUILDERS.airliner = function airliner(color = 0xff9933) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  const R = 2.5, L = 34, Y = 3.6;
+  body.add(mesh(new THREE.CylinderGeometry(R, R, L, 18).rotateX(Math.PI / 2), 0xf7f6f2).translateY(Y));
+  body.add(mesh(new THREE.SphereGeometry(R, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 1, 1.5), 0xf7f6f2).translateY(Y).translateZ(-L / 2));
+  body.add(mesh(new THREE.ConeGeometry(R, 7, 18).rotateX(Math.PI / 2), 0xf7f6f2).translateY(Y + 0.6).translateZ(L / 2 + 3.5));
+  for (const sx of [-1, 1]) { windowRow(body, L * 0.86, sx * R * 0.99, Y + 0.6, -0.8, 0.45, 30, 0x1f3550, sx); body.add(box(0.04, 0.5, L * 0.9, color, sx * R * 1.0, Y - 0.5, 0, false)); body.add(box(0.04, 0.18, L * 0.9, 0x2e9e5b, sx * R * 0.99, Y - 0.9, 0, false)); }
+  body.add(box(2.6, 0.5, 0.05, 0x1f3550, 0, Y + 1.0, -L / 2 - 3.4, false));                // cockpit windows
+  const wing = new THREE.Shape(); wing.moveTo(0, -3.2); wing.lineTo(17, 4.5); wing.lineTo(17, 6); wing.lineTo(0, 4.2); wing.closePath();
+  for (const sx of [-1, 1]) { const w = mesh(new THREE.ExtrudeGeometry(wing, { depth: 0.3, bevelEnabled: false }).rotateX(Math.PI / 2).scale(sx, 1, 1), 0xdfe3ea); w.position.set(sx * 1.8, Y - 1.2, -1); body.add(w);
+    const eng = cyl(1.0, 1.0, 4.2, 0xb8bcc8, sx * 6.5, Y - 2.6, -2.4, 14); eng.rotation.x = Math.PI / 2; body.add(eng); body.add(cyl(0.7, 0.7, 0.1, 0x23202e, sx * 6.5, Y - 2.6, -4.55, 12).rotateX(Math.PI / 2)); }
+  const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.lineTo(5.5, 0); fin.lineTo(7.5, 7.5); fin.lineTo(4.8, 7.5); fin.closePath();
+  const f = mesh(new THREE.ExtrudeGeometry(fin, { depth: 0.3, bevelEnabled: false }).rotateY(-Math.PI / 2), color); f.position.set(0.15, Y + 1.8, L / 2 - 1); body.add(f);
+  for (const sx of [-1, 1]) body.add(box(6.5, 0.2, 2.6, 0xdfe3ea, sx * 3.6, Y + 0.6, L / 2 + 3.2, false));
+  for (const [x, z] of [[0, -L / 2 + 1], [-3, 1.5], [3, 1.5]]) { body.add(limb(V(x, Y - 1.5, z), V(x, 0.6, z), 0.15, toon(0x9aa3ad), false)); for (const dx of [-0.35, 0.35]) body.add(cyl(0.6, 0.6, 0.35, 0x23202e, x + dx, 0.6, z, 12).rotateZ(Math.PI / 2)); }
+  body.add(box(0.3, 0.3, 0.3, 0xff3030, -20, Y - 1.2, 4.8, false)); body.add(box(0.3, 0.3, 0.3, 0x2ecc40, 20, Y - 1.2, 4.8, false));   // nav lights
+  return finish({ group, wheels: [], statics: [body], exhaust: V(6.5, Y - 2.6, -0.3), height: 12, length: 44, width: 36, air: true, big: true,
+    pose: { hip: V(-0.6, Y + 0.3, -L / 2 - 1.8), lean: 0.05, handL: V(-0.8, Y + 0.3, -L / 2 - 2.4), handR: V(-0.4, Y + 0.3, -L / 2 - 2.4), footL: V(-0.75, Y - 0.35, -L / 2 - 2.6), footR: V(-0.45, Y - 0.35, -L / 2 - 2.6), seated: true } });
 };
 
 // One-metre wheels for traffic: every traffic wheel of a kind is an instance of these, so they can all roll for a couple of draw calls.

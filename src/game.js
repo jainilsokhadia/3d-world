@@ -58,7 +58,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   const isBoat = () => P.stats.kind === 'boat';
   // a boat needs water under the whole hull; everything else needs dry land
   const fits = (x, z, rad) => (isBoat() ? W.boatOKR(x, z, rad) : !W.inWater(x, z));   // water rides go on water, roads and the beach
-  const fitSpawn = (sp) => (isBoat() ? (W.inWaterR(sp.pos.x, sp.pos.z, 1.2) ? sp : W.nearestWater(sp.pos)) : (W.inWater(sp.pos.x, sp.pos.z) ? W.nearestLand(sp.pos) : sp)) || sp;
+  const isAir = () => P.stats.kind === 'air';
+  const fitSpawnLand = (sp) => (isBoat() ? (W.inWaterR(sp.pos.x, sp.pos.z, 1.2) ? sp : W.nearestWater(sp.pos)) : (W.inWater(sp.pos.x, sp.pos.z) ? W.nearestLand(sp.pos) : sp)) || sp;
 
   const P = {
     type: 'bmx', charId: 'raju', stats: VEHICLES.bmx, model: null, rig: null,
@@ -83,7 +84,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     tiltIn.add(rig.root);
     const hc = (m.height || 1) * 0.5; airG.position.y = hc; airIn.position.y = -hc;
     // engines: gears, nitro flame out of the exhaust
-    P.motor = !!m.exhaust; P.gear = 1; P.shiftT = 0; P.crankA = 0; P.wheelA = 0; P.barA = 0; P.lift = 0;
+    P.motor = !!m.exhaust && P.stats.kind !== 'air'; P.thr = 0; P.flyT = 0; P.gear = 1; P.shiftT = 0; P.crankA = 0; P.wheelA = 0; P.barA = 0; P.lift = 0;
     P.flame = null;
     if (m.exhaust) {
       const fl = new THREE.Group(); fl.position.copy(m.exhaust); fl.visible = false;
@@ -100,6 +101,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     Object.assign(P, { spin: 0, flip: 0, roll: 0, whip: 0, pitch: 0, tilt: 0, lean: 0, grind: null, pivotT: 0, specialT: 0, airTricks: [] });
     if (P.model && P.model.framePivot) P.model.framePivot.rotation.set(0, 0, 0);
   }
+  // planes start on the runway; helicopters can start anywhere on land
+  const fitSpawn = (sp) => (isAir() && !P.stats.heli && W.airSpots ? (P.type === 'airliner' ? W.airSpots.runway : W.airSpots.runway2 || W.airSpots.runway) : fitSpawnLand(sp));
   function spawn(sp) {
     sp = fitSpawn(sp); P.placed = true;
     P.pos.copy(sp.pos); P.pos.y = W.heightAt(sp.pos.x, sp.pos.z, 50);
@@ -178,8 +181,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     }
   }
   // every ride has a horn: a bell on the cycles, beeps on scooters, a big blast on the ships. People jump out of the way.
-  const HORN = { bmx: 'bell', cycle: 'bell', scooter: 'beep', moto: 'beep', thumper: 'thump', riksha: 'toot', tempo: 'truck', jcb: 'jcb', boat: 'toot', yacht: 'yacht', cruise: 'ship' };
-  const HORN_TEXT = { bell: 'TRING TRING!', beep: 'PEEP PEEP!', thump: 'POOOM!', toot: 'PON PON!', truck: 'HORN OK PLEASE!', jcb: 'BAAP RE BAAP!', yacht: 'HOOONK!', ship: 'BHOOOOOOM!' };
+  const HORN = { bmx: 'bell', cycle: 'bell', scooter: 'beep', moto: 'beep', thumper: 'thump', riksha: 'toot', tempo: 'truck', jcb: 'jcb', boat: 'toot', yacht: 'yacht', cruise: 'ship', heli: 'chime', jet: 'chime', airliner: 'chime', bus: 'truck', truck: 'truck', walk: 'whistle' };
+  const HORN_TEXT = { bell: 'TRING TRING!', beep: 'PEEP PEEP!', thump: 'POOOM!', toot: 'PON PON!', truck: 'HORN OK PLEASE!', jcb: 'BAAP RE BAAP!', yacht: 'HOOONK!', ship: 'BHOOOOOOM!', chime: 'DING DONG!', whistle: 'SEETI!', car: 'PAAN PAAN!' };
   function honk() {
     if (P.hornT > 0) return;
     const k = HORN[P.type] || 'car'; P.hornT = k === 'ship' ? 1.6 : 0.5;
@@ -258,9 +261,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       if (W.inWater(x, z) || W.blocked(x, z, 0, r) || W.heightAt(x, z, 0) > 0.05 || parked.some((pk) => Math.hypot(pk.pos.x - x, pk.pos.z - z) < 12)) continue;
       park(type, V(x, 0, z), heading, pick(cols)); made++;
     }
-    for (const [type, x, z, h] of [['boat', 166, -300, 0], ['yacht', 232, 60, Math.PI], ['boat', 166, 330, 0], ['boat', -200, 640, Math.PI], ['yacht', 120, 660, Math.PI / 2], ['cruise', -600, 700, Math.PI / 2]]) {
+    for (const [type, x, z, h] of [['boat', 166, -300, 0], ['yacht', 232, 60, Math.PI], ['boat', 166, 330, 0], ['boat', -200, 640, Math.PI], ['yacht', 120, 650, Math.PI / 2], ['cruise', 680, 820, Math.PI / 2]]) {
       if (W.inWaterR(x, z, VEHICLES[type].radius + 0.5)) park(type, V(x, 0, z), h, pick(cols));
     }
+    // aircraft waiting at the airport
+    for (const [type, x, z, h] of [['heli', -480, 800, -Math.PI / 2], ['jet', -600, 860, -Math.PI / 2], ['heli', 60, 520, 0]]) if (!W.blocked(x, z, 0, 2)) park(type, V(x, 0, z), h, pick(cols));
     // a few right on the beach
     for (const [type, x, z, h] of [['moto', -260, 500, Math.PI / 2], ['scooter', 300, 505, -Math.PI / 2], ['riksha', 620, 495, Math.PI / 2]]) if (!W.blocked(x, z, 0, 1.5)) park(type, V(x, 0, z), h, pick(cols));
   };
@@ -302,6 +307,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (inp.pressed.hit) hitAction();
     if (inp.pressed.horn) honk();
     if (inp.pressed.door) door();
+    if (kind === 'air') { flight(dt, inp); finishStep(dt); return; }
     if (inp.pressed.respawn) { respawn(); return; }
     P.steerLast = inp.steer || P.steerLast || 0;
 
@@ -479,12 +485,64 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     }
     respawn('WAPAS SAFE JAGAH');
   }
+  // ---------------- flying ----------------
+  // Helicopter: W/S fly forward and back, A/D turn, Jump climbs, Stunt drops. Planes: W/S open and close the throttle,
+  // A/D bank and turn, Jump pulls up (once you're fast enough to take off), Stunt pushes the nose down.
+  function flight(dt, inp) {
+    const s = P.stats, heli = !!s.heli;
+    const gh = W.heightAt(P.pos.x, P.pos.z, P.pos.y + 0.5), low = P.pos.y - gh < 0.15;
+    const climb = (inp.up ? 1 : 0) - (inp.down ? 1 : 0);
+    const boosting = inp.boost && (heli ? inp.throttle > 0 : P.thr > 0.6);
+    if (heli) {
+      const tgt = inp.throttle > 0 ? (boosting ? s.boost : s.max) * inp.throttle : inp.throttle * s.max * 0.35;
+      P.speed = damp(P.speed, low && climb <= 0 ? 0 : tgt, 1.1, dt);
+      P.vy = damp(P.vy, climb * 9, 3, dt);
+      P.heading -= inp.steer * s.turn * dt;
+      P.roll = damp(P.roll, -inp.steer * 0.25, 4, dt); P.pitch = damp(P.pitch, -P.speed / s.max * 0.28 + (inp.throttle < 0 ? 0.12 : 0), 3, dt);
+    } else {
+      P.thr = clamp(P.thr + inp.throttle * 0.45 * dt, 0, 1);
+      const tgt = P.thr * (boosting ? s.boost : s.max);
+      P.speed += clamp(tgt - P.speed, -s.accel * 0.6 * dt, s.accel * dt * (boosting ? 1.5 : 1));
+      if (low && inp.throttle < 0) P.speed = Math.max(0, P.speed - 14 * dt);   // wheel brakes on the ground
+      const fly = P.speed > s.vrot;
+      if (low) {
+        P.heading -= inp.steer * s.turn * 0.6 * clamp(P.speed / 8, 0, 1) * dt;
+        P.vy = fly && climb > 0 ? 3 : 0;
+        if (P.speed > s.vrot * 0.85 && !fly && !(P.rotHint > 0)) { ui.flash('JUMP DABAO, UDO!', 'info'); P.rotHint = 4; }
+      } else {
+        if (P.speed < s.vstall) P.vy -= 9.8 * 0.7 * dt;                                  // too slow: it sinks
+        else P.vy = damp(P.vy, climb * s.climb, 1.4, dt);
+        P.heading -= inp.steer * s.turn * clamp(P.speed / s.vrot, 0.4, 1.2) * dt;
+      }
+      P.rotHint = (P.rotHint || 0) - dt;
+      P.roll = damp(P.roll, low ? 0 : -inp.steer * 0.7, 3, dt);
+      P.pitch = damp(P.pitch, low ? 0 : clamp(Math.atan2(P.vy, Math.max(P.speed, 5)), -0.45, 0.55), 3, dt);
+    }
+    P.vHead = P.heading;
+    // move: low down you still bump into things; high up you clear the rooftops
+    fwd.set(-Math.sin(P.heading), 0, -Math.cos(P.heading));
+    let nx = P.pos.x + fwd.x * P.speed * dt, nz = P.pos.z + fwd.z * P.speed * dt;
+    const wr = W.wrap(nx, nz, 'air', P.radius);
+    if (wr) { nx = wr.x; nz = wr.z; cam.init = false; if (!(P.wrapT > 0)) { ui.flash(pick(['DUNIYA GOL HAI!', 'GHOOM KE AA GAYE!']), 'info'); P.wrapT = 3; } }
+    if (P.pos.y - gh < 6) { const r = W.pushOut(nx, nz, P.pos.y, P.radius); if (Math.hypot(r.x - nx, r.z - nz) > 0.05 && Math.abs(P.speed) > 12 && !low) { crash('DHADAAM! PLANE THOK GAYA'); } nx = r.x; nz = r.z; }
+    P.pos.x = nx; P.pos.z = nz;
+    P.pos.y = Math.min(450, P.pos.y + P.vy * dt);
+    const g2 = W.heightAt(P.pos.x, P.pos.z, P.pos.y + 0.5);
+    if (P.pos.y <= g2) {
+      if (W.inWater(P.pos.x, P.pos.z) && !W.boatOK(P.pos.x, P.pos.z) && P.vy <= 0) { audio.splash(); respawn('SAMUNDAR MEIN GIR GAYE!'); return; }
+      const hard = P.vy < -9 || (!heli && Math.abs(P.roll) > 0.5);
+      if (!P.grounded && P.flyT > 2) { if (hard) { P.speed *= 0.2; P.shake = 0.8; audio.thud(); ui.flash('CRASH LANDING!', 'bad'); } else { ui.flash(heli ? 'TOUCHDOWN!' : 'SAFE LANDING!', 'info'); addTrick('land', heli ? 'TOUCHDOWN' : 'SAFE LANDING', Math.round(80 + P.flyT * 5)); audio.thud(); } }
+      P.pos.y = g2; P.vy = Math.max(0, P.vy); P.grounded = true; P.flyT = 0;
+    } else { P.grounded = false; P.flyT += dt; if (P.flyT > 1 && !(P.tookOff)) { P.tookOff = true; ui.flash(heli ? 'UDAAN!' : 'TAKE OFF!', 'info'); } }
+    if (P.grounded) P.tookOff = false;
+  }
   function airControl(dt, inp) {
     const s = P.stats;
-    if (Math.abs(inp.steer) > 0.2) { P.spin -= inp.steer * 7 * dt; P.spinning = true; }
-    else P.spin = damp(P.spin, nearestMul(P.spin, Math.PI), 4, dt);
-    if (Math.abs(inp.pitch) > 0.3 && s.kind !== 'jcb' && P.airT > 0.12) P.flip -= inp.pitch * 6.5 * dt;
-    else P.flip = damp(P.flip, nearestMul(P.flip, TAU), 4, dt);
+    // A jump is just a jump: steering turns you gently, forward or back only tilts the ride (no automatic flips).
+    if (Math.abs(inp.steer) > 0.2) P.heading -= inp.steer * 1.4 * dt;
+    if (P.specialKind !== 'spin' || !(P.specialT > 0)) P.spin = damp(P.spin, nearestMul(P.spin, Math.PI), 4, dt);
+    const tilt = s.kind === 'jcb' ? 0 : -clamp(inp.pitch, -1, 1) * 0.42;
+    P.flip = damp(P.flip, tilt, 6, dt);
     if (P.specialT > 0) {
       const k = P.specialKind, dur = k === 'whip' ? 0.45 : k === 'roll' ? 0.7 : k === 'spin' ? 0.8 : 0.9;
       if (k === 'whip' && P.model.framePivot) P.whip += TAU / dur * dt;
@@ -552,6 +610,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     // pedals turn while you pedal and stop when you coast
     if (m.crank) { if (inp.throttle > 0 && P.grounded && P.speed > -0.2) P.crankA -= Math.max(2.5, P.speed / 0.34 / 2.4) * dt; m.crank.rotation.x = P.crankA; }
     if (m.steerWheel) m.steerWheel.spin.rotation.z = -P.wheelA * 2.6;
+    if (m.rotor) { P.rotorW = damp(P.rotorW || 0, P.grounded && Math.abs(P.speed) < 0.5 && !inp.up ? 8 : 34, 1.5, dt); m.rotor.rotation.y += P.rotorW * dt; m.tailRotor.rotation.x += P.rotorW * 1.6 * dt; }
     if (P.flame) {
       const on = !!(inp.boost && inp.throttle > 0 && Math.abs(P.speed) > s.max * 0.8 && !P.crashed);
       P.flame.visible = on; if (on) P.flame.scale.set(1, 1, rand(0.75, 1.35));
@@ -638,6 +697,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   // The reference direction is locked when the thumb lands, so the ride settles on that heading instead of circling.
   function pointControl(inp, dt) {
     const pt = inp.point; if (!pt) return inp;
+    if (P.stats.kind === 'air') return { ...inp, steer: clamp(pt.x * 1.3, -1, 1), throttle: pt.mag < 0.2 ? 0 : clamp(-pt.y * 1.3, -1, 1), boost: pt.mag > 0.97 && -pt.y > 0.7, pitch: 0 };   // flying: stick up/down is the throttle
     if (inp.pointStart || P.pointRef === undefined) { P.pointRef = P.heading + cam.yawOff; P.pointAng = undefined; }
     if (pt.mag < 0.2) return { ...inp, steer: 0, throttle: 0 };
     const off = Math.atan2(pt.x, -pt.y);   // 0 = up the screen, +90 degrees = right

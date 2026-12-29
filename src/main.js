@@ -174,16 +174,37 @@ const audio = (() => {
     unlock: () => { const a = ctx(); if (a && a.state === 'suspended') a.resume(); },
     horn: (p = 1) => { tone(420 * p, 0.35, 'square', 0.05); tone(530 * p, 0.35, 'square', 0.04); },
     // a horn for each kind of ride
+    // horns that sound like the real thing: each is a few tones shaped by a filter like the horn's own trumpet or bell
     honk: (kind) => {
-      if (kind === 'bell') { tone(2100, 0.12, 'sine', 0.06); tone(2650, 0.12, 'sine', 0.03); setTimeout(() => { tone(2100, 0.2, 'sine', 0.06); tone(2650, 0.2, 'sine', 0.03); }, 150); }
-      else if (kind === 'beep') { tone(620, 0.14, 'square', 0.04); setTimeout(() => tone(620, 0.2, 'square', 0.04), 170); }
-      else if (kind === 'thump') { tone(360, 0.5, 'sawtooth', 0.04); tone(452, 0.5, 'square', 0.03); }
-      else if (kind === 'truck') { tone(190, 0.7, 'sawtooth', 0.05); tone(240, 0.7, 'square', 0.04); setTimeout(() => { tone(290, 0.35, 'square', 0.03); tone(360, 0.35, 'square', 0.03); }, 720); }
-      else if (kind === 'ship') { tone(82, 1.6, 'sawtooth', 0.07); tone(123, 1.6, 'sine', 0.06); }
-      else if (kind === 'yacht') { tone(196, 0.9, 'sawtooth', 0.05); tone(247, 0.9, 'sine', 0.04); }
-      else if (kind === 'toot') { tone(330, 0.25, 'square', 0.04); setTimeout(() => tone(330, 0.3, 'square', 0.04), 290); }
-      else if (kind === 'jcb') { tone(150, 0.6, 'square', 0.05); tone(225, 0.6, 'square', 0.03); }
-      else { tone(420, 0.35, 'square', 0.05); tone(530, 0.35, 'square', 0.04); }
+      const a = ctx(); if (!a) return;
+      const t0 = a.currentTime, out = a.createGain(); out.gain.value = 1; out.connect(a.destination);
+      // a horn voice: oscillators at freqs, through a resonant filter, with an attack/hold/release envelope and optional wobble
+      const voice = (freqs, { type = 'sawtooth', dur = 0.45, at = 0.015, rel = 0.08, f = 'bandpass', ff = 1200, q = 2, vol = 0.05, bend = 0, vib = 0, start = 0 } = {}) => {
+        const st = t0 + start, g = a.createGain(), fl = a.createBiquadFilter(); fl.type = f; fl.frequency.value = ff; fl.Q.value = q;
+        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(vol, st + at); g.gain.setValueAtTime(vol, st + dur - rel); g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
+        fl.connect(g).connect(out);
+        for (const fr of freqs) {
+          const o = a.createOscillator(); o.type = type; o.frequency.setValueAtTime(fr, st); if (bend) o.frequency.linearRampToValueAtTime(fr + bend, st + dur);
+          if (vib) { const l = a.createOscillator(), lg = a.createGain(); l.frequency.value = 5.5; lg.gain.value = vib; l.connect(lg).connect(o.frequency); l.start(st); l.stop(st + dur); }
+          o.connect(fl); o.start(st); o.stop(st + dur + 0.02);
+        }
+      };
+      // a struck metal bell: a few out-of-tune partials that ring and fade
+      const bell = (start, base) => { for (const [m, v, d] of [[1, 0.05, 0.9], [1.012, 0.04, 0.9], [2.38, 0.025, 0.55], [3.1, 0.015, 0.35], [4.6, 0.01, 0.25]]) {
+        const st = t0 + start, o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = base * m;
+        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(v, st + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, st + d); o.connect(g).connect(out); o.start(st); o.stop(st + d + 0.02); } };
+      if (kind === 'bell') { bell(0, 2350); bell(0.16, 2350); }                                                    // cycle bell: tring-tring
+      else if (kind === 'beep') { voice([405, 410], { type: 'square', dur: 0.32, f: 'bandpass', ff: 1900, q: 3, vol: 0.06 }); voice([405, 410], { type: 'square', dur: 0.36, f: 'bandpass', ff: 1900, q: 3, vol: 0.06, start: 0.4 }); }   // small scooter/bike horn: meep meep
+      else if (kind === 'thump') voice([310, 318], { type: 'sawtooth', dur: 0.6, f: 'bandpass', ff: 1100, q: 2.5, vol: 0.07 });   // heavy bike: one deep buzz
+      else if (kind === 'toot') { voice([270], { type: 'sawtooth', dur: 0.22, bend: -40, f: 'bandpass', ff: 900, q: 4, vol: 0.08 }); voice([270], { type: 'sawtooth', dur: 0.26, bend: -40, f: 'bandpass', ff: 900, q: 4, vol: 0.08, start: 0.3 }); }   // riksha / jet boat: pom pom
+      else if (kind === 'truck') { voice([185, 233, 277], { type: 'sawtooth', dur: 1.2, at: 0.08, rel: 0.2, f: 'lowpass', ff: 1500, q: 1.5, vol: 0.05, vib: 2 }); }   // air horn chord
+      else if (kind === 'yacht') voice([150, 189], { type: 'sawtooth', dur: 1.2, at: 0.1, rel: 0.25, f: 'lowpass', ff: 900, q: 1.2, vol: 0.07 });
+      else if (kind === 'ship') { voice([73, 110], { type: 'sawtooth', dur: 2.2, at: 0.25, rel: 0.5, f: 'lowpass', ff: 420, q: 1.5, vol: 0.12, vib: 0.8 }); voice([55], { type: 'sine', dur: 2.2, at: 0.25, rel: 0.5, f: 'lowpass', ff: 300, q: 0.7, vol: 0.12 }); }   // ship's foghorn
+      else if (kind === 'jcb') voice([355, 445], { type: 'square', dur: 0.7, f: 'bandpass', ff: 1300, q: 2, vol: 0.05 });
+      else if (kind === 'whistle') { voice([2200], { type: 'sine', dur: 0.18, bend: 500, f: 'lowpass', ff: 6000, q: 0.5, vol: 0.05 }); voice([2400], { type: 'sine', dur: 0.32, bend: -300, f: 'lowpass', ff: 6000, q: 0.5, vol: 0.05, start: 0.22 }); }   // on foot: a whistle
+      else if (kind === 'chime') { bell(0, 988); bell(0.45, 784); }                                                  // aircraft cabin chime: ding-dong
+      else { voice([420, 500], { type: 'square', dur: 0.5, f: 'bandpass', ff: 1500, q: 2.5, vol: 0.06 }); }      // car: classic two-tone
+      setTimeout(() => out.disconnect(), 3000);
     },
     thud: () => { tone(90, 0.18, 'sine', 0.12, -40); noise(0.08, 0.05); },
     whistle: () => { tone(2600, 0.25, 'square', 0.04, 200); setTimeout(() => tone(2600, 0.45, 'square', 0.04, -100), 300); },
@@ -411,7 +432,8 @@ function tick(now) {
     fest.update(dt, env);
     splashCheck(dt); shopTalk(dt);
   }
-  env.apply(dt, player, camera); sunLight.target.position.copy(player.pos);
+  env.apply(dt, player, camera);
+  if (player.pos.y > 25) { const k = 1 + Math.min(3, (player.pos.y - 25) / 50); scene.fog.far *= k; scene.fog.near *= k; }   // see further when flying high sunLight.target.position.copy(player.pos);
   clockT -= dt; if (clockT <= 0) { clockT = 1; ui.setClock(new Date(), env); if (player.enabled) progress.run(player.score); }
   sky.position.copy(camera.position); skyBits.position.copy(camera.position);
   ui.tick(dt); ui.updateBubbles(camera, dt);

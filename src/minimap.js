@@ -25,6 +25,7 @@ export function createMinimap(W, ui) {
     const rect = (cx, cz, ux, uz, hu, hv, fill) => {
       g.save(); g.translate(toX(cx), toY(cz)); g.rotate(Math.atan2(uz, ux)); g.fillStyle = fill; g.fillRect(-hu * S, -hv * S, hu * 2 * S, hv * 2 * S); g.restore();
     };
+    for (const r of W.mapRects || []) { g.fillStyle = r.color; g.fillRect(toX(r.minX), toY(r.minZ), (r.maxX - r.minX) * S, (r.maxZ - r.minZ) * S); }
     for (const b of W.boxes) rect(b.cx, b.cz, b.ux, b.uz, b.hu, b.hv, b.top > 2 ? '#8a7aa8' : '#b9a6d6');
     for (const r of W.ramps) rect(r.cx, r.cz, r.ux, r.uz, r.L / 2, r.Wd / 2, '#ffb347');
     g.fillStyle = '#6b5a8a'; for (const s of W.solids) g.fillRect(toX(s.minX), toY(s.minZ), (s.maxX - s.minX) * S, (s.maxZ - s.minZ) * S);

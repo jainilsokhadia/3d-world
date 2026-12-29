@@ -7,7 +7,7 @@ import { OUTFITS, OUTFIT_ORDER } from './progress.js';
 import { FESTIVALS, FEST_NAMES } from './festivals.js';
 
 const $ = (id) => document.getElementById(id);
-const ICON = { walk: '🚶', bus: '🚌', truck: '🚛', bmx: '🚲', cycle: '🚲', moto: '🏍️', thumper: '🏍️', scooter: '🛵', riksha: '🛺', car800: '🚗', lord: '🚗', dabba: '🚙', tempo: '🚚', jcb: '🚜', boat: '🚤', yacht: '🛥️', cruise: '🛳️' };
+const ICON = { walk: '🚶', bus: '🚌', truck: '🚛', bmx: '🚲', cycle: '🚲', moto: '🏍️', thumper: '🏍️', scooter: '🛵', riksha: '🛺', car800: '🚗', lord: '🚗', dabba: '🚙', tempo: '🚚', jcb: '🚜', boat: '🚤', yacht: '🛥️', cruise: '🛳️', heli: '🚁', jet: '🛩️', airliner: '✈️' };
 const STUNT_LABEL = { none: '—', manual: 'WHEELIE', tilt: 'TILT', drift: 'DRIFT', arm: 'ARM', surf: 'CARVE' };
 const TRICK_LABEL = { whip: 'WHIP', nohand: 'NO HAND', superman: 'SUPER', salute: 'SALUTE', roll: 'ROLL', spin: 'SPIN' };
 const HIT_LABEL = { punch: 'HIT', horn: 'HORN', dig: 'DIG' };
@@ -301,7 +301,7 @@ export function createUI(host) {
   const holds = {};
   document.querySelectorAll('#btns button').forEach((b) => {
     const k = b.dataset.k;
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('on'); if (b.dataset.hold) holds[k] = true; else pressed[k] = true; });
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('on'); holds[k] = true; if (!b.dataset.hold) pressed[k] = true; });
     const up = () => { b.classList.remove('on'); holds[k] = false; };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
   });
@@ -323,6 +323,7 @@ export function createUI(host) {
     }
     inp.throttle = thr; inp.steer = st; inp.pitch = thr; inp.boost = boost;
     inp.stunt = k('KeyE') || !!holds.stunt;
+    inp.up = k('Space') || !!holds.jump; inp.down = k('KeyE', 'KeyC', 'ControlLeft') || !!holds.stunt;   // flying: climb and descend
     inp.lookX = look.x; inp.lookY = look.y; inp.zoom = look.zoom; look.x = look.y = look.zoom = 0;
     return inp;
   };
