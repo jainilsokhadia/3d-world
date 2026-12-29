@@ -155,13 +155,13 @@
   .court .scene.on { display: block; }
   .court .who { position: absolute; bottom: 18px; width: 56px; height: 150px; transform-origin: 50% 100%; }
   .court .who .kid { left: 0; bottom: 0; }
-  .court .who.small { transform: scale(.72); }
+  .court .who.mini { transform: scale(.72); }
   .kid.libero .body { background: #ffd23f; } .kid.libero .body::after { content: "L"; color: #1b1530; }
   .kid.blue .body { background: #2ec4ff; } .kid.blue .body::after { content: "10"; }
   .kid.green .body { background: #7ed957; } .kid.green .body::after { content: "4"; }
   .kid.girl .hair { height: 34px; border-radius: 26px 26px 14px 14px; } .kid.girl .hair::before, .kid.girl .hair::after { display: none; }
-  .court .net { position: absolute; left: 150px; bottom: 18px; width: 6px; height: 64px; background: #1b1530; border-radius: 3px; }
-  .court .net::after { content: ""; position: absolute; left: -3px; top: 0; width: 12px; height: 38px; border: 2px solid #1b1530; box-sizing: border-box;
+  .court .net { position: absolute; left: 150px; bottom: 18px; width: 6px; height: 74px; background: #1b1530; border-radius: 3px; }
+  .court .net::after { content: ""; position: absolute; left: -3px; top: 0; width: 14px; height: 40px; border: 2px solid #1b1530; box-sizing: border-box;
         background: repeating-linear-gradient(0deg, #fff 0 4px, #1b1530 4px 5px), #fff; }
   .court .floor { position: absolute; left: -20px; right: -20px; bottom: 14px; height: 4px; background: #e4a85c; border-radius: 2px; }
   .court .sb { position: absolute; width: 44px; height: 44px; }
@@ -174,25 +174,25 @@
   .s-spike .arm.r { animation: sswing 1.6s ease-in-out infinite; }
   .s-spike .arm.l { animation: sreach 1.6s ease-in-out infinite; }
   .s-spike .sb { animation: sball 1.6s infinite; }
-  .s-spike .pow { left: 96px; bottom: 210px; animation: spow 1.6s infinite; }
+  .s-spike .pow { left: 112px; bottom: 170px; animation: spow 1.6s infinite; }
   @keyframes sjump { 0%, 100% { transform: translateY(0); } 22% { transform: translateY(6px) scaleY(.92); } 50% { transform: translateY(-70px); } 62% { transform: translateY(-62px); } 82% { transform: translateY(0); } }
   @keyframes sswing { 0%, 30% { transform: rotate(10deg); } 46% { transform: rotate(-35deg); } 54% { transform: rotate(115deg); } 72% { transform: rotate(150deg); } 100% { transform: rotate(10deg); } }
   @keyframes sreach { 0%, 30% { transform: rotate(-10deg); } 48% { transform: rotate(-25deg); } 60% { transform: rotate(-140deg); } 100% { transform: rotate(-10deg); } }
-  @keyframes sball { 0% { left: -10px; bottom: 120px; opacity: 1; animation-timing-function: cubic-bezier(.2, .7, .5, 1); } 28% { left: 40px; bottom: 250px; animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
-        50% { left: 80px; bottom: 200px; animation-timing-function: linear; } 61% { left: 200px; bottom: 18px; animation-timing-function: ease-out; } 70% { left: 220px; bottom: 48px; opacity: 1; } 74%, 100% { left: 230px; bottom: 30px; opacity: 0; } }
+  @keyframes sball { 0% { left: -10px; bottom: 120px; opacity: 1; animation-timing-function: cubic-bezier(.2, .7, .5, 1); } 28% { left: 44px; bottom: 214px; animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
+        50% { left: 80px; bottom: 196px; animation-timing-function: linear; } 61% { left: 200px; bottom: 18px; animation-timing-function: ease-out; } 70% { left: 220px; bottom: 48px; opacity: 1; } 74%, 100% { left: 230px; bottom: 30px; opacity: 0; } }
   @keyframes spow { 0%, 48% { opacity: 0; transform: scale(.4) rotate(-12deg); } 53% { opacity: 1; transform: scale(1.15) rotate(-12deg); } 66% { opacity: 1; transform: scale(1) rotate(-12deg); } 74%, 100% { opacity: 0; } }
 
   /* underhand pass: two kids bump the ball back and forth */
   .s-pass .who.a { left: -6px; } .s-pass .who.b { left: 170px; }
   .s-pass .who .kid { animation: pdip 2.4s ease-out infinite; }
-  .s-pass .who .arm { animation: pbump 2.4s ease-out infinite; }
+  .s-pass .who .arm { animation: pbump 2.4s ease-out infinite; z-index: 2; }
   .s-pass .who.b .kid, .s-pass .who.b .arm { animation-delay: -1.2s; }
   .s-pass .bx { position: absolute; left: 0; bottom: 0; width: 44px; height: 44px; animation: pbx 2.4s linear infinite; }
   .s-pass .sb { left: 0; animation: pby 1.2s infinite; }
   @keyframes pdip { 0% { transform: translateY(5px) scaleY(.93); } 12% { transform: translateY(-3px) scaleY(1.03); } 30%, 100% { transform: translateY(0); } }
   @keyframes pbump { 0% { transform: rotate(calc(var(--side) * -138deg)); } 14% { transform: rotate(calc(var(--side) * -128deg)); } 40%, 100% { transform: rotate(calc(var(--side) * -162deg)); } }
   @keyframes pbx { 0%, 100% { left: 20px; } 50% { left: 156px; } }
-  @keyframes pby { 0%, 100% { bottom: 62px; animation-timing-function: cubic-bezier(.25, .6, .5, 1); } 50% { bottom: 215px; animation-timing-function: cubic-bezier(.5, 0, .75, .4); } }
+  @keyframes pby { 0%, 100% { bottom: 62px; animation-timing-function: cubic-bezier(.25, .6, .5, 1); } 50% { bottom: 200px; animation-timing-function: cubic-bezier(.5, 0, .75, .4); } }
 
   /* libero: dives flat out and digs the ball up */
   .s-dig .who { left: 0; animation: ddive 1.8s ease-in-out infinite; }
@@ -201,8 +201,8 @@
   .s-dig .pow { left: 120px; bottom: 120px; animation: dpow 1.8s infinite; }
   @keyframes ddive { 0%, 8% { transform: translateX(0) rotate(0); } 20% { transform: translateX(-4px) rotate(-10deg) scaleY(.93); } 44% { transform: translateX(24px) rotate(82deg); } 66% { transform: translateX(28px) rotate(84deg); } 88%, 100% { transform: translateX(0) rotate(0); } }
   @keyframes dflick { 0%, 40% { transform: rotate(calc(var(--side) * 6deg)); } 46% { transform: rotate(calc(var(--side) * -12deg)); } 60%, 100% { transform: rotate(calc(var(--side) * 6deg)); } }
-  @keyframes dball { 0% { left: 250px; bottom: 300px; opacity: 0; animation-timing-function: cubic-bezier(.4, 0, .9, .5); } 8% { opacity: 1; } 44% { left: 156px; bottom: 36px; animation-timing-function: cubic-bezier(.2, .7, .5, 1); }
-        72% { left: 100px; bottom: 240px; opacity: 1; animation-timing-function: ease-in; } 86%, 100% { left: 70px; bottom: 300px; opacity: 0; } }
+  @keyframes dball { 0% { left: 220px; bottom: 210px; opacity: 0; animation-timing-function: cubic-bezier(.4, 0, .9, .5); } 8% { opacity: 1; } 44% { left: 156px; bottom: 36px; animation-timing-function: cubic-bezier(.2, .7, .5, 1); }
+        72% { left: 104px; bottom: 200px; opacity: 1; animation-timing-function: ease-in; } 86%, 100% { left: 80px; bottom: 214px; opacity: 0; } }
   @keyframes dpow { 0%, 42% { opacity: 0; transform: scale(.4) rotate(8deg); } 47% { opacity: 1; transform: scale(1.15) rotate(8deg); } 62% { opacity: 1; transform: scale(1) rotate(8deg); } 70%, 100% { opacity: 0; } }
   #loader .tip { color: var(--ink); font-weight: 800; font-size: 16px; min-height: 24px; text-align: center; padding: 0 16px; }
   #loader .bar { width: min(260px, 70vw); height: 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; overflow: hidden; }
@@ -267,7 +267,7 @@
     <div class="kid "><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div>
     <div class="ballWrap"><div class="ball"></div></div></div>
     <div class="scene s-spike" data-name="Spike!"><div class="floor"></div><div class="net"></div><div class="who"><div class="kid blue"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="sb"><div class="ball"></div></div><div class="pow">BAM!</div></div>
-    <div class="scene s-pass" data-name="Underhand passing"><div class="floor"></div><div class="who small a"><div class="kid green"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="who small b"><div class="kid girl"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="bx"><div class="sb"><div class="ball"></div></div></div></div>
+    <div class="scene s-pass" data-name="Underhand passing"><div class="floor"></div><div class="who mini a"><div class="kid green"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="who mini b"><div class="kid girl"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="bx"><div class="sb"><div class="ball"></div></div></div></div>
     <div class="scene s-dig" data-name="Libero save"><div class="floor"></div><div class="who"><div class="kid libero"><div class="leg l"></div><div class="leg r"></div><div class="shoe l"></div><div class="shoe r"></div><div class="arm l"></div><div class="arm r"></div><div class="body"></div><div class="hair"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div></div><div class="sb"><div class="ball"></div></div><div class="pow">SAVE!</div></div>
   </div>
   <div class="clipName" id="clipName"></div>
