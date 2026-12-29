@@ -302,6 +302,11 @@ export function createTraffic(scene, W, count, say) {
         else if (v.turnPlan) { const dd = Math.hypot(v.way.x - v.pos.x, v.way.z - v.pos.z); if (dd < 16) target = Math.min(target, 8 + dd * 0.5); }   // ease off before a corner
         v.speed = damp(v.speed, target, target < v.speed ? 4 : 1.2, dt);
         if (v.spinV) { v.spin += v.spinV * dt; v.spinV = damp(v.spinV, 0, 2, dt); if (Math.abs(v.spinV) < 0.1) v.spinV = 0; }
+        else if (v.spin) {   // after a knock the driver straightens up before driving on, instead of carrying on sideways
+          const want = Math.round(v.spin / (Math.PI * 2)) * Math.PI * 2;
+          v.spin = damp(v.spin, want, 2.5, dt); if (Math.abs(v.spin - want) < 0.01) v.spin = 0;
+          if (Math.abs(v.spin - want) > 0.15) v.speed = damp(v.speed, 0, 4, dt);
+        }
         if (v.turn) {
           // follow the curve through the junction, slowing for it
           const tp = v.turn;
