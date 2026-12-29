@@ -168,7 +168,14 @@ export function bakeGroupColored(group) {
 export function bakeWhole(group) {
   group.updateMatrixWorld(true);
   const inv = group.matrixWorld.clone().invert(), kept = [];
-  group.traverse((o) => { if (o.isMesh && o.userData.keep) { const k = new THREE.Mesh(o.geometry, o.material); new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld).decompose(k.position, k.quaternion, k.scale); k.userData.keep = true; kept.push(k); } });
+  // see-through parts sharing a material (windows, signs) are merged into one mesh each
+  const byMat = new Map();
+  group.traverse((o) => { if (o.isMesh && o.userData.keep) { const g = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(g); } });
+  for (const [mat, gs] of byMat) {
+    let geo = gs[0];
+    if (gs.length > 1) { const norm = gs.map((g) => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(k)) n.deleteAttribute(k); return n; }); geo = mergeGeometries(norm, false) || gs[0]; }
+    const k = new THREE.Mesh(geo, mat); k.userData.keep = true; kept.push(k);
+  }
   const out = new THREE.Group(); out.add(bakeColored(group)); kept.forEach((k) => out.add(k));
   return out;
 }

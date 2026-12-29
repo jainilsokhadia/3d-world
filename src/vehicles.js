@@ -27,20 +27,20 @@ const hornTex = canvasTex(256, 96, (x, w, h) => {
 const hornMat = texMat(hornTex, THREE.DoubleSide);
 
 // ---------- wheels ----------
-function bikeWheel(r, w, tire = 0x23203a, rim = 0xe6ecff, spokes = 8) {
+function bikeWheel(r, w, tire = 0x23203a, rim = 0xe6ecff, spokes = 8, sk = 0.01) {
   const g = new THREE.Group();
   g.add(mesh(new THREE.TorusGeometry(r, w, 8, 26).rotateY(Math.PI / 2), tire));
   g.add(mesh(new THREE.TorusGeometry(r - w, 0.015, 6, 24).rotateY(Math.PI / 2), rim, { outline: false }));
-  for (let i = 0; i < spokes / 2; i++) { const s = mesh(new THREE.BoxGeometry(0.01, (r - w) * 2, 0.012), rim, { outline: false }); s.rotation.x = i * Math.PI / (spokes / 2); g.add(s); }
+  for (let i = 0; i < spokes / 2; i++) { const s = mesh(new THREE.BoxGeometry(sk, (r - w) * 2, sk * 1.2), rim, { outline: false }); s.rotation.x = i * Math.PI / (spokes / 2); g.add(s); }
   g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8).rotateZ(Math.PI / 2), 0x2a2540, { outline: false }));
-  const baked = bakeColored(g); const out = new THREE.Group(); out.add(baked); out.userData.r = r; return out;
+  const baked = bakeColored(g); const out = new THREE.Group(); out.add(baked); out.userData.r = r; out.userData.kind = 'bike'; return out;
 }
 function carWheel(r, w, hub = 0xcfd6e6) {
   const g = new THREE.Group();
   g.add(mesh(new THREE.CylinderGeometry(r, r, w, 16).rotateZ(Math.PI / 2), 0x23203a));
   g.add(mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 12).rotateZ(Math.PI / 2), hub, { outline: false }));
-  for (let i = 0; i < 3; i++) { const s = mesh(new THREE.BoxGeometry(w + 0.04, 0.05, r * 1.1), 0x8a90a6, { outline: false }); s.rotation.x = i * Math.PI / 3; g.add(s); }
-  const baked = bakeColored(g); const out = new THREE.Group(); out.add(baked); out.userData.r = r; return out;
+  for (let i = 0; i < 3; i++) { const s = mesh(new THREE.BoxGeometry(w + 0.04, Math.max(0.05, r * 0.16), r * 1.1), 0x8a90a6, { outline: false }); s.rotation.x = i * Math.PI / 3; g.add(s); }
+  const baked = bakeColored(g); const out = new THREE.Group(); out.add(baked); out.userData.r = r; out.userData.kind = 'car'; return out;
 }
 // pedals that turn with the rider's feet (kept separate from the baked frame so they can spin)
 function crankSet(BB, r, CH) {
@@ -319,3 +319,10 @@ export const TRAFFIC_TYPES = [
 ];
 export const TRAFFIC_WEIGHTS = [5, 5, 4, 6, 4, 3, 3, 2, 1, 1];
 export { pick };
+
+// One-metre wheels for traffic: every traffic wheel of a kind is an instance of these, so they can all roll for a couple of draw calls.
+export function unitWheel(kind) {
+  const out = kind === 'bike' ? bikeWheel(1, 0.15, 0x23203a, 0xe6ecff, 6, 0.06) : carWheel(1, 0.7);
+  const m = out.children[0], ink = m.children.find((c) => c.userData.ink);
+  return { geo: m.geometry, ink: ink ? ink.geometry : null };
+}

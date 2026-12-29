@@ -1,7 +1,7 @@
 // People, traffic and animals, plus what they shout. Rude lines are comic gaali, never aimed at any group.
 import * as THREE from 'three';
-import { V, rand, pick, clamp, damp, angleDiff, toon, gradientMap, outlineThin, mesh, box, cyl, ball, bakeColored, bakeWhole, INK } from './core.js';
-import { buildVehicle, driverBust, TRAFFIC_TYPES, TRAFFIC_WEIGHTS } from './vehicles.js';
+import { V, rand, pick, clamp, damp, angleDiff, toon, gradientMap, outlineThin, outlineMid, vcMat, mesh, box, cyl, ball, bakeColored, bakeWhole, INK } from './core.js';
+import { buildVehicle, driverBust, unitWheel, TRAFFIC_TYPES, TRAFFIC_WEIGHTS } from './vehicles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const LINES = {
@@ -238,7 +238,11 @@ export function createTraffic(scene, W, count, say) {
     if (m.driver) bust.position.copy(m.driver).add(V(0, -0.15, 0));
     else if (m.pose) bust.position.set(0, m.pose.hip.y - 0.05, m.pose.hip.z + 0.05);
     m.group.add(bust);
-    m.group = bakeWhole(m.group); m.wheels = [];   // traffic: the whole vehicle is 2 or 3 draw calls
+    // pull the wheels off before baking: they're drawn as shared instances below, so they can roll
+    m.group.updateMatrixWorld(true);
+    const inv = m.group.matrixWorld.clone().invert(), wl = [];
+    for (const w of m.wheels) { const p = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().multiplyMatrices(inv, w.matrixWorld)); wl.push({ p, r: w.userData.r || 0.3, kind: w.userData.kind || 'car', front: !!w.userData.front }); w.parent.remove(w); }
+    m.group = bakeWhole(m.group); m.wheels = []; m.wl = wl;   // traffic: the whole vehicle is 2 or 3 draw calls
     m.group.children[0].castShadow = true;
     scene.add(m.group);
     const A = pick(nodes), B = pick(A.adj), C = pick(B.adj.filter((n) => n !== A)) || A;
@@ -248,6 +252,30 @@ export function createTraffic(scene, W, count, say) {
       speed: 0, cruise: type === 'bus' || type === 'truck' ? 11 : type === 'riksha' ? 10 : rand(12, 17), radius: Math.max(1, (m.width || 0.9) * 0.6), len: m.length || 2, wait: 0, honk: rand(0, 4), spin: 0, spinV: 0, mood: pickMood() };
     plan(v);
     cars.push(v);
+  }
+  // shared rolling wheels: one instanced mesh (plus its outline) per wheel kind
+  const WH = {};
+  for (const kind of ['car', 'bike']) {
+    const n = cars.reduce((a, v) => a + v.m.wl.filter((w) => w.kind === kind).length, 0); if (!n) continue;
+    const u = unitWheel(kind), im = new THREE.InstancedMesh(u.geo, vcMat, n); im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.userData.trafficWheels = kind; scene.add(im);
+    let ink = null; if (u.ink) { ink = new THREE.InstancedMesh(u.ink, outlineMid, n); ink.frustumCulled = false; ink.instanceMatrix = im.instanceMatrix; ink.userData.ink = true; scene.add(ink); }
+    WH[kind] = { im, ink };
+  }
+  const wm = new THREE.Matrix4(), wq = new THREE.Quaternion(), we = new THREE.Euler(0, 0, 0, 'YXZ'), ws = new THREE.Vector3(), wp = new THREE.Vector3();
+  function drawWheels(camPos) {
+    const cnt = { car: 0, bike: 0 };
+    for (const v of cars) {
+      if (v.off) continue;
+      if (camPos && (v.pos.x - camPos.x) ** 2 + (v.pos.z - camPos.z) ** 2 > 220 * 220) continue;   // too far to see them turn
+      v.m.group.updateMatrix();
+      for (const w of v.m.wl) {
+        const W2 = WH[w.kind]; if (!W2) continue;
+        we.set(-v.roll / w.r, w.front ? v.steerA : 0, 0); wq.setFromEuler(we); ws.setScalar(w.r);
+        wm.compose(wp.copy(w.p), wq, ws).premultiply(v.m.group.matrix);
+        W2.im.setMatrixAt(cnt[w.kind]++, wm);
+      }
+    }
+    for (const k in WH) { WH[k].im.count = cnt[k]; if (WH[k].ink) WH[k].ink.count = cnt[k]; WH[k].im.instanceMatrix.needsUpdate = true; }
   }
   const fwd = V(), rel = V();
   return {
@@ -295,8 +323,12 @@ export function createTraffic(scene, W, count, say) {
           }
         }
         v.m.group.position.copy(v.pos); v.m.group.rotation.y = v.heading + v.spin;
-        for (const w of v.m.wheels) w.rotation.x -= v.speed / (w.userData.r || 0.3) * dt;
+        // wheels: roll with the distance driven, front wheels point into the turn
+        v.roll = (v.roll || 0) + v.speed * dt;
+        const yaw = angleDiff(v.heading, v.lastH === undefined ? v.heading : v.lastH) / Math.max(dt, 1e-3); v.lastH = v.heading;
+        v.steerA = damp(v.steerA || 0, clamp(yaw * 0.35, -0.45, 0.45), 8, dt);
       }
+      drawWheels(player.pos);
     },
   };
 }
