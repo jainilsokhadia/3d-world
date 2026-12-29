@@ -18,7 +18,7 @@ export function createUI(host) {
   const store = (() => { try { return JSON.parse(window.localStorage.getItem('desi-world') || '{}'); } catch (e) { return {}; } })();
   const save = () => { try { window.localStorage.setItem('desi-world', JSON.stringify(sel)); } catch (e) { /* private mode */ } };
   const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps, strong: store.strong !== false,
-    outfit: store.outfit || 'classic', time: store.time || 'live', season: store.season || 'live', fest: store.fest || 'auto' };
+    outfit: store.outfit || 'classic', steer: store.steer || 'point', time: store.time || 'live', season: store.season || 'live', fest: store.fest || 'auto' };
   const prog = host.progress;
 
   // ---------------- start screen ----------------
@@ -94,6 +94,9 @@ export function createUI(host) {
   $('resumeBtn').onclick = resume;
   $('restartBtn').onclick = () => { resume(); host.restart(); };
   $('menuBtn').onclick = () => { state.paused = false; state.playing = false; $('pause').hidden = true; $('start').hidden = false; syncCards(); host.toMenu(); };
+  const steerBtns = () => document.querySelectorAll('#steerRow button').forEach((b) => b.classList.toggle('on', b.dataset.s === sel.steer));
+  document.querySelectorAll('#steerRow button').forEach((b) => { b.onclick = () => { sel.steer = b.dataset.s; save(); steerBtns(); }; }); steerBtns();
+  $('respawnBtn').onclick = () => { if (ui.playing) pressed.respawn = true; };
   $('quitMissionBtn').onclick = () => { resume(); host.quitMission(); };
   $('locBtn').onclick = () => { $('locMsg').textContent = 'Asking your browser...'; host.useLocation().then((m) => { $('locMsg').textContent = m; }); };
   document.querySelectorAll('#challan button').forEach((b) => { b.onclick = () => host.challan(b.dataset.c); });
@@ -217,12 +220,12 @@ export function createUI(host) {
 
   // touch: a see-through stick appears wherever a thumb lands in the lower 40% of the screen; drags above that turn the camera
   const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }, camTouch = { id: null, x: 0, y: 0 };
-  const stick = $('stick'), knob = $('knob'), R = () => Math.min(70, window.innerWidth * 0.13);
+  const stick = $('stick'), knob = $('knob'), R = () => Math.min(72, Math.max(56, window.innerWidth * 0.15));
   const touchZone = $('look');
   touchZone.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || !ui.playing) return;
     if (e.clientY > window.innerHeight * 0.6 && joy.id === null) {
-      joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0;
+      joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; joy.fresh = true;
       stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.classList.add('on'); knob.style.transform = 'translate(-50%, -50%)';
     } else if (camTouch.id === null) { camTouch.id = e.pointerId; camTouch.x = e.clientX; camTouch.y = e.clientY; }
     touchZone.setPointerCapture?.(e.pointerId);
@@ -255,7 +258,10 @@ export function createUI(host) {
     let thr = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
     let st = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0);
     let boost = k('ShiftLeft', 'ShiftRight');
-    if (joy.id !== null) {
+    inp.point = null; inp.pointStart = false;
+    if (joy.id !== null && sel.steer === 'point') {
+      inp.point = { x: joy.x, y: joy.y, mag: Math.min(1, Math.hypot(joy.x, joy.y)) }; inp.pointStart = !!joy.fresh; joy.fresh = false;
+    } else if (joy.id !== null) {
       const jx = Math.abs(joy.x) < 0.12 ? 0 : joy.x, jy = Math.abs(joy.y) < 0.15 ? 0 : -joy.y;
       st = clamp(st + jx * 1.15, -1, 1); thr = clamp(thr + jy * 1.2, -1, 1);
       if (-joy.y > 0.92) boost = true;

@@ -24,7 +24,7 @@
   #chain { width: 120px; height: 6px; background: rgba(27, 21, 48, .35); border-radius: 4px; margin-top: 4px; opacity: 0; transition: opacity .2s; overflow: hidden; }
   #chainBar { height: 100%; background: var(--pink); transform-origin: left; }
   .coins { color: #7ed957; margin-left: 10px; }
-  #clock { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: calc(66px + env(safe-area-inset-right)); background: rgba(27, 21, 48, .55); color: #fff; padding: 4px 10px; border-radius: 10px; font-size: 13px; font-weight: 800; pointer-events: none; white-space: nowrap; }
+  #clock { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: calc(118px + env(safe-area-inset-right)); background: rgba(27, 21, 48, .55); color: #fff; padding: 4px 10px; border-radius: 10px; font-size: 13px; font-weight: 800; pointer-events: none; white-space: nowrap; }
   #mission { position: fixed; top: calc(92px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); background: rgba(255, 250, 240, .92); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; padding: 6px 10px; font-size: 14px; max-width: 70vw; pointer-events: none; }
   #mission b { color: #ff3d7f; }
   #wanted { position: fixed; top: calc(52px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); background: #ff3d3d; color: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: 4px 10px; font-weight: 800; font-size: 14px; animation: blink .6s steps(2) infinite; pointer-events: none; }
@@ -56,6 +56,7 @@
             background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(27, 21, 48, .0) 0deg 7deg, rgba(27, 21, 48, .22) 7deg 9deg), radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 45%); }
   #impact.go { animation: impact .22s ease-out; } #impact.big.go { animation: impact .4s ease-out; }
   @keyframes impact { 0% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1); } }
+  #respawnBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(64px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #fff; color: var(--ink); font-size: 22px; font-weight: 800; box-shadow: 3px 3px 0 var(--ink); padding: 0; }
   #pauseBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%;
               border: 3px solid var(--ink); background: #fff; color: var(--ink); font-size: 18px; font-weight: 800; box-shadow: 3px 3px 0 var(--ink); }
   /* touch: a see-through stick that appears under the thumb, and four buttons */
@@ -141,6 +142,7 @@
 <div id="combo" class="comic"></div>
 <div id="flash" class="comic"></div>
 <button id="pauseBtn" aria-label="Pause">II</button>
+<button id="respawnBtn" aria-label="Get unstuck">⟲</button>
 <div id="stick"><div id="knob"></div></div>
 <div id="btns">
   <button data-k="trick" id="bTrick">TRICK</button><button data-k="stunt" data-hold="1" id="bStunt">STUNT</button>
@@ -179,12 +181,13 @@
         <kbd>Q</kbd><span>Trick. In the air: tailwhip, no-hander, superman, salute, barrel roll or spin. On the ground: 180 turn (a full smoky donut on the Dhak-Dhak 350)</span>
         <kbd>F</kbd><span>Hit and kick on two wheels, horn in autos and cars, dig with the JCB</span>
         <kbd>Mouse</kbd><span>Drag to look, wheel to zoom</span>
-        <kbd>R</kbd><span>Respawn</span>
+        <kbd>R / ⟲</kbd><span>Back to your last safe spot</span>
         <kbd>Esc / P</kbd><span>Pause</span>
         <kbd>O / B</kbd><span>Change graphics / speed test</span>
       </div>
       <div id="ctrlTouch" class="keys" hidden>
-        <kbd>Lower part</kbd><span>Put a thumb down anywhere in the bottom 40% of the screen and the stick appears there. Push up to go, down to brake, sideways to steer. All the way up boosts. In the air it spins and flips.</span>
+        <kbd>Lower part</kbd><span>Put a thumb down anywhere in the bottom 40% of the screen and the stick appears there. Point to go (default): push the stick the way you want to ride on screen and your ride turns and goes that way. Push to the edge to boost. Pull back to brake and turn around. In the air it spins and flips. Classic mode in Settings: up to go, sideways to turn.</span>
+        <kbd>⟲ button</kbd><span>Back to your last safe spot if you get stuck</span>
         <kbd>Upper part</kbd><span>Drag anywhere above to turn the camera</span>
         <kbd>JUMP</kbd><span>Jump, or hop off a rail</span>
         <kbd>Stunt</kbd><span>Hold: wheelie, tilt, drift or JCB arm (the label changes with the ride)</span>
@@ -206,6 +209,8 @@
       <h4>Festival</h4><div class="row" id="pFest"></div>
       <button class="small" id="locBtn">Use my location for live weather</button>
       <div class="note" id="locMsg">Optional. Your browser asks first. Without it, the game uses your time zone and date.</div>
+      <h4>Phone steering</h4>
+      <div class="tabs" id="steerRow"><button data-s="point">Point to go</button><button data-s="classic">Classic (up = go, sideways = turn)</button></div>
       <label style="display:block;margin:8px 0;font-weight:800"><input type="checkbox" id="fpsToggle"> Show FPS</label>
       <label style="display:block;margin:8px 0;font-weight:800"><input type="checkbox" id="strongToggle" checked> Strong gaali (adult language)</label>
       <button class="small" id="benchBtn">Test speed</button>

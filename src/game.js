@@ -200,9 +200,9 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     const stuntHeld = inp.stunt && P.grounded && !P.grind;
     const drifting = stuntHeld && kind === 'car' && sp > 7;
     if (P.grounded && !P.grind) {
-      let rate = s.turn * clamp(sp / 5, kind === 'jcb' ? 0.35 : 0, 1) * (sp > 20 ? 0.8 : 1);
+      let rate = s.turn * clamp(sp / 5, kind === 'jcb' ? 0.35 : Math.abs(inp.steer) > 0.1 ? 0.45 : 0, 1) * (sp > 20 ? 0.8 : 1);   // you can always turn a little, even when stopped against a wall
       if (drifting) rate *= 1.7;
-      P.heading -= inp.steer * rate * dt * (kind === 'jcb' && sp < 1 ? 1 : sgn);
+      P.heading -= inp.steer * rate * dt * (sp < 1 ? 1 : sgn);
     }
     // ground pivot trick
     if (P.pivotT > 0) {
@@ -293,15 +293,37 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     }
     finishStep(dt);
   }
+  // Move, then push out of anything solid: sliding along walls and poles instead of sticking to them.
   function moveXZ(dt) {
     fwd.set(-Math.sin(P.vHead), 0, -Math.cos(P.vHead));
-    const nx = P.pos.x + fwd.x * P.speed * dt, nz = P.pos.z + fwd.z * P.speed * dt;
-    const bx = W.blocked(nx, P.pos.z, P.pos.y, P.radius), bz = W.blocked(P.pos.x, nz, P.pos.y, P.radius);
-    if (!bx) P.pos.x = nx; if (!bz) P.pos.z = nz;
-    if (bx && bz) {
-      if (Math.abs(P.speed) > 14 && P.grounded && P.stats.kind === 'two') crash('DEEWAR SE PYAAR!');
-      P.speed *= -0.25; P.shake = Math.max(P.shake, 0.25);
-    } else if (bx || bz) P.speed *= 1 - 2.5 * dt;
+    const mx = fwd.x * P.speed * dt, mz = fwd.z * P.speed * dt, nx = P.pos.x + mx, nz = P.pos.z + mz;
+    const r = W.pushOut(nx, nz, P.pos.y, P.radius);
+    const cx = r.x - nx, cz = r.z - nz, c = Math.hypot(cx, cz), m = Math.hypot(mx, mz);
+    P.pos.x = r.x; P.pos.z = r.z;
+    if (c > 1e-4 && m > 1e-4) {
+      const head = -(cx * mx + cz * mz) / (c * m);   // 1 means straight into it
+      if (head > 0.8) {
+        if (Math.abs(P.speed) > 14 && P.grounded && P.stats.kind === 'two') crash('DEEWAR SE PYAAR!');
+        if (Math.abs(P.speed) > 3) { P.speed *= -0.25; P.shake = Math.max(P.shake, 0.25); } else P.speed *= 0.5;
+      } else P.speed *= 1 - 2.5 * Math.max(0, head) * dt;   // glancing: slide along it
+    }
+  }
+  // Fallback: if you hold the throttle and go nowhere for 2 seconds, hop to the nearest free spot.
+  const lastPos = V();
+  function unstick(dt, inp) {
+    if (!P.grounded || P.crashed || P.grind || Math.abs(inp.throttle) < 0.3 || lastPos.distanceTo(P.pos) > 3) { P.stuckT = 0; P.stuckCheck = 0; lastPos.copy(P.pos); return; }
+    P.stuckCheck = (P.stuckCheck || 0) + dt;
+    if (P.stuckCheck < 0.5) return;
+    const moved = Math.hypot(P.pos.x - lastPos.x, P.pos.z - lastPos.z); P.stuckCheck = 0; lastPos.copy(P.pos);
+    P.stuckT = moved < 0.25 ? (P.stuckT || 0) + 0.5 : 0;
+    if (P.stuckT < 2) return;
+    P.stuckT = 0;
+    for (let rr = 1; rr <= 8; rr += 1) for (let a = 0; a < 12; a++) {
+      const th = a / 12 * Math.PI * 2 + P.heading, x = P.pos.x - Math.sin(th) * rr, z = P.pos.z - Math.cos(th) * rr;
+      if (W.blocked(x, z, P.pos.y, P.radius + 0.3)) continue;
+      P.pos.x = x; P.pos.z = z; P.pos.y = W.heightAt(x, z, P.pos.y + 0.5); P.speed = 0; ui.flash('NIKAL GAYE!', 'info'); return;
+    }
+    respawn('WAPAS SAFE JAGAH');
   }
   function airControl(dt, inp) {
     const s = P.stats;
@@ -406,8 +428,23 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   }
 
   let acc = 0;
-  P.update = (dt, inp, camObj) => {
+  // Phone "point to go": push the stick the way you want to ride, relative to the screen. The ride turns to face it.
+  // The reference direction is locked when the thumb lands, so the ride settles on that heading instead of circling.
+  function pointControl(inp, dt) {
+    const pt = inp.point; if (!pt) return inp;
+    if (inp.pointStart || P.pointRef === undefined) P.pointRef = P.heading + cam.yawOff;
+    if (pt.mag < 0.2) return { ...inp, steer: 0, throttle: 0 };
+    const off = Math.atan2(pt.x, -pt.y);   // 0 = up the screen, +90 degrees = right
+    if (!P.grounded && !P.grind) return { ...inp, steer: clamp(pt.x * 1.3, -1, 1), pitch: clamp(-pt.y * 1.3, -1, 1), throttle: 0 };
+    if (Math.abs(off) < 0.4) P.pointRef += angleDiff(P.heading, P.pointRef) * Math.min(1, dt * 1.5);   // pushing ahead: follow the camera
+    const want = P.pointRef - off, diff = angleDiff(want, P.heading);
+    const behind = Math.abs(diff) > 2.4;
+    return { ...inp, steer: clamp(-diff * 2.4, -1, 1), throttle: behind && P.speed > 7 ? -1 : clamp(pt.mag * 1.25, 0, 1), boost: pt.mag > 0.97 && !behind, pitch: 0 };
+  }
+  P.update = (dt, rawInp, camObj) => {
+    const inp = pointControl(rawInp, dt);
     if (!P.enabled) { visuals(dt, inp); camera(camObj, dt, inp); return; }
+    unstick(dt, inp);
     acc += Math.min(dt, 0.1);
     let first = true;
     while (acc >= 1 / 120) { step(1 / 120, first ? inp : { ...inp, pressed: {} }); first = false; acc -= 1 / 120; }

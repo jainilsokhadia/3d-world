@@ -26,7 +26,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 
 Keyboard: W/S go and brake (flip in the air), A/D steer (spin in the air), Shift boost, Space jump, E hold for the ride's stunt, Q trick, F hit/horn/dig, R respawn, Esc pause. The full list is in the pause menu's Controls tab.
 
-Phone: put a thumb down anywhere in the bottom 40% of the screen and a see-through stick appears under it; push all the way up to boost. Drag anywhere above that to turn the camera. Four buttons: Jump, Stunt (hold), Trick and Hit, and their labels change with the ride.
+Phone: put a thumb down anywhere in the bottom 40% of the screen and a see-through stick appears under it. By default it's "point to go": push the stick the way you want to ride on screen and your ride turns and heads that way; push to the edge to boost. Classic steering (up to go, sideways to turn) is in Settings. Drag anywhere above to turn the camera. The ⟲ button takes you back to your last safe spot. Four buttons: Jump, Stunt (hold), Trick and Hit, and their labels change with the ride.
 
 ## Graphics
 

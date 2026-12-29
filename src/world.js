@@ -480,6 +480,38 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (const p of W.posts) { if (y > p.top) continue; const dx = x - p.x, dz = z - p.z, rr = p.r + rad * 0.6; if (dx * dx + dz * dz < rr * rr) return true; }
     return false;
   };
+  // Pushes a circle (x, z, radius) out of anything solid at height y, so a rider can never stay stuck inside.
+  W.pushOut = (x, z, y, rad = 0.45) => {
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      x = clamp(x, -LIM + rad, LIM - rad); z = clamp(z, -LIM + rad, LIM - rad);
+      for (const s of W.solids) {
+        if (x <= s.minX - rad || x >= s.maxX + rad || z <= s.minZ - rad || z >= s.maxZ + rad) continue;
+        const dl = x - (s.minX - rad), dr = s.maxX + rad - x, dn = z - (s.minZ - rad), ds = s.maxZ + rad - z, m = Math.min(dl, dr, dn, ds);
+        if (m === dl) x -= dl; else if (m === dr) x += dr; else if (m === dn) z -= dn; else z += ds; moved = true;
+      }
+      const rect = (cx, cz, ux, uz, hu, hv, low) => {
+        const dx = x - cx, dz = z - cz, u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
+        if (Math.abs(u) >= hu + rad || Math.abs(v) >= hv + rad) return;
+        const pu = hu + rad - Math.abs(u), pv = hv + rad - Math.abs(v);
+        let nu = u, nv = v;
+        if (pu < pv) nu = Math.sign(u || 1) * (hu + rad); else nv = Math.sign(v || 1) * (hv + rad);
+        if (low && pu < pv && u < 0) return;   // the low end of a ramp is the way in
+        x = cx + nu * ux - nv * uz; z = cz + nu * uz + nv * ux; moved = true;
+      };
+      for (const b of W.boxes) if (b.top > y + STEP) rect(b.cx, b.cz, b.ux, b.uz, b.hu, b.hv, false);
+      for (const r of W.ramps) { const rh = rampH(r, x, z); if (rh > y + CLIMB) rect(r.cx, r.cz, r.ux, r.uz, r.L / 2, r.Wd / 2, false); }
+      for (const p of W.posts) {
+        if (y > p.top) continue;
+        const dx = x - p.x, dz = z - p.z, rr = p.r + rad * 0.6, d2 = dx * dx + dz * dz;
+        if (d2 >= rr * rr) continue;
+        const d = Math.sqrt(d2) || 0.001, nx = d2 ? dx / d : 1, nz = d2 ? dz / d : 0;
+        x = p.x + nx * (rr + 0.01); z = p.z + nz * (rr + 0.01); moved = true;
+      }
+      if (!moved) break;
+    }
+    return { x, z };
+  };
   W.inWater = (x, z) => W.water.some((w) => x > w.minX && x < w.maxX && z > w.minZ && z < w.maxZ);
   W.zoneAt = (x, z) => W.zones.find((zn) => x >= zn.minX && x < zn.maxX && z >= zn.minZ && z < zn.maxZ);
   return W;
