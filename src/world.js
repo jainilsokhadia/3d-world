@@ -16,9 +16,11 @@ export const POSTER_LINES = [
 ];
 
 export function buildWorld(scene, { shadows = true } = {}) {
-  const W = { solids: [], boxes: [], ramps: [], rails: [], posts: [], water: [], loops: [], spawns: {}, zones: [], anim: [] };
+  const W = { solids: [], boxes: [], ramps: [], rails: [], posts: [], water: [], pyrs: [], loops: [], spawns: {}, boatSpots: {}, zones: [], anim: [] };
 
   // ---------- helpers ----------
+  const pyrH = (p, x, z) => { const m = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)); return m >= p.half ? -1 : p.h * (1 - m / p.half); };
+  W.pyrAt = (x, z, pad = 0) => W.pyrs.some((p) => Math.abs(x - p.x) < p.half + pad && Math.abs(z - p.z) < p.half + pad);
   const solid = (minX, maxX, minZ, maxZ) => W.solids.push({ minX, maxX, minZ, maxZ });
   const post = (x, z, r = 0.4, top = 99) => W.posts.push({ x, z, r, top });
   const loop = (minX, minZ, maxX, maxZ, w = 1) => W.loops.push({ corners: [V(minX, 0, minZ), V(maxX, 0, minZ), V(maxX, 0, maxZ), V(minX, 0, maxZ)], w });
@@ -41,6 +43,43 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const m = new THREE.Mesh(geo, toon(color)); m.position.set(cx, top / 2, cz); m.rotation.y = Math.atan2(-dz, dx); g.add(m); edges(g, geo, m);
     W.boxes.push({ cx, cz, ux: dx, uz: dz, hu, hv, top });
     return m;
+  }
+  // sandstone pyramid you can ride up: height falls off with the larger of |dx|, |dz|
+  const pyrTex = canvasTex(128, 128, (x, w, h) => {
+    x.fillStyle = '#e2b56c'; x.fillRect(0, 0, w, h);
+    for (let r = 0; r < 8; r++) {
+      x.fillStyle = r % 2 ? 'rgba(160,110,50,0.18)' : 'rgba(255,240,200,0.16)'; x.fillRect(0, r * 16, w, 16);
+      x.fillStyle = 'rgba(110,70,30,0.45)'; x.fillRect(0, r * 16 + 14, w, 2);
+      for (let q = 0; q < 5; q++) x.fillRect(((q * 29 + r * 13) % w), r * 16, 2, 14);
+    }
+    for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,245,215' : '120,80,40'},0.15)`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  }, true);
+  function pyramid(g, x, z, half, h) {
+    const t = pyrTex.clone(); t.needsUpdate = true; t.repeat.set(half / 3, h / 2.2);
+    const m = new THREE.Mesh(new THREE.ConeGeometry(half * Math.SQRT2, h, 4, 1, true).rotateY(Math.PI / 4), new THREE.MeshToonMaterial({ map: t, gradientMap }));
+    m.position.set(x, h / 2, z); g.add(m); edges(g, m.geometry, m);
+    g.add(box(1.6, 1.6, 0.4, 0x3a2a1a, x, 0.8, z - half * 0.98, false));    // little doorway
+    W.pyrs.push({ x, z, half, h });
+  }
+  function signBoard(g, x, z, rot, title, sub) {
+    const t = canvasTex(256, 128, (c, w, h) => {
+      c.fillStyle = '#7a4a24'; c.fillRect(0, 0, w, h); c.fillStyle = '#f7e3b5'; c.fillRect(8, 8, w - 16, h - 16);
+      c.textAlign = 'center'; c.fillStyle = '#7a2e12'; c.font = '30px "Bangers", "Arial Black", sans-serif'; c.fillText(title, w / 2, 58);
+      c.fillStyle = '#4a3020'; c.font = '17px sans-serif'; c.fillText(sub, w / 2, 92);
+    });
+    const sg = new THREE.Group(); sg.position.set(x, 0, z); sg.rotation.y = rot;
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.5), texMat(t, THREE.DoubleSide)); b.position.y = 3; sg.add(b);
+    for (const sx of [-2.2, 2.2]) sg.add(cyl(0.12, 0.12, 3, 0x7a4a24, sx, 1.5, 0, 6, false));
+    g.add(sg); post(x, z, 0.4);
+  }
+  // floating kicker for boats: a jump ramp with orange and white floats and a pair of buoys
+  function seaKicker(g, x, z, dx, dz, L = 9, Wd = 5, h = 2.2) {
+    ramp(g, x, z, dx, dz, L, Wd, h, 0xff9f1c);
+    const px = -dz, pz = dx;
+    for (const s of [-1, 1]) {
+      const bx = x - dx * (L / 2 + 6) + px * s * (Wd / 2 + 1.5), bz = z - dz * (L / 2 + 6) + pz * s * (Wd / 2 + 1.5);
+      g.add(cyl(0.45, 0.6, 1.2, s < 0 ? 0xff4f6d : 0xffffff, bx, 0.4, bz, 10)); g.add(ball(0.18, 0xffd23f, bx, 1.15, bz, false));
+    }
   }
   function rail(g, ax, az, bx, bz, top) {
     const a = V(ax, top, az), b = V(bx, top, bz);
@@ -352,6 +391,8 @@ export function buildWorld(scene, { shadows = true } = {}) {
     ramp(g, cx + 70, cz + 100, 0, 1, 26, 26, 7, 0x6fbf4e, false); ramp(g, cx + 70, cz + 121, 0, -1, 16, 26, 7, 0x6fbf4e, false);
     for (let k = 0; k < 26; k++) tree(cx + rand(-IN, IN), pick([cz + rand(40, IN), cz - rand(40, 60)]), 'neem');
     loop(sx - 26, sz - 26, sx + 26, sz + 26, 3); loop(BX0 - 6, cz - 40, BX1 + 6, cz + 40, 1);
+    seaKicker(g, cx - 70, cz, -1, 0, 8, 5, 1.8);
+    W.boatSpots.unity = { name: 'Narmada river', pos: V(cx + 20, 0, cz), heading: Math.PI / 2 };
     W.spawns.unity = { name: 'Statue of Unity bridge', pos: V((BX0 + BX1) / 2, 0, cz + 60), heading: 0 };
   }, 'Statue of Unity');
 
@@ -368,7 +409,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     scene.add(sea); W.anim.push((dt) => { waterTex.offset.y += dt * 0.08; });
     W.water.push({ minX: cx - IN, maxX: cx + IN, minZ: SEA, maxZ: cz + IN + 2 });
     g.add(box(T - ROAD_W, 0.06, 6, 0xffffff, cx, 0.03, SEA - 2, false));   // surf line
-    deck(g, cx + 60, SEA + 22, 2.5, 26, 0.8, 0xb07a4a, 0, 1);                // pier
+    deck(g, cx + 60, SEA + 22, 26, 2.5, 0.8, 0xb07a4a, 0, 1);                // pier out to sea
     ramp(g, cx + 60, SEA - 7, 0, 1, 6, 5, 0.8, 0xb07a4a);
     for (let k = 0; k < 7; k++) { const x = cx - 110 + k * 32, z = SEA - 40;   // shacks
       g.add(box(10, 4, 7, pick([0xff9933, 0x40c4b0, 0xff6fa5, 0xffd23f]), x, 2, z)); solid(x - 5.2, x + 5.2, z - 3.7, z + 3.7);
@@ -385,6 +426,10 @@ export function buildWorld(scene, { shadows = true } = {}) {
     treeSpots.palm.forEach((p) => post(p.x, p.z, 0.45, 6));
     ramp(g, cx - 40, SEA - 15, 0, 1, 6, 6, 1.4, 0xe7c27c, false); ramp(g, cx + 10, SEA - 50, 0, -1, 6, 6, 1.6, 0xe7c27c, false);
     loop(cx - 120, SEA - 30, cx + 120, SEA - 8, 4); loop(cx - 120, SEA - 60, cx + 120, SEA - 46, 2);
+    // boat jumps out at sea
+    seaKicker(g, cx - 60, SEA + 32, 1, 0); seaKicker(g, cx + 5, SEA + 45, -1, 0, 10, 6, 2.8); seaKicker(g, cx - 110, SEA + 50, 0, -1, 8, 5, 2);
+    seaKicker(g, cx + 100, SEA + 35, 0, 1, 9, 5, 2.4);
+    W.boatSpots.goa = { name: 'Goa sea', pos: V(cx - 20, 0, SEA + 22), heading: Math.PI / 2 };
     W.spawns.goa = { name: 'Goa beach', pos: V(cx, 0, SEA - 30), heading: Math.PI };
   }, 'Goa Beach');
 
@@ -408,8 +453,12 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = fx + ox * PW / 2, z = fz + oz * PD / 2; g.add(cyl(4, 4.5, 14, GOLD, x, 7, z, 12)); post(x, z, 4.6); }
     for (let k = 0; k < 5; k++) house(g, fx - 24 + k * 12, fz + 8, 9, 10, rand(5, 9), LIGHT, false);
     solid(fx - 30, fx + 30, fz + 2.5, fz + 13.5);
+    // a few pyramids, because why should Egypt have all the fun
+    const PYRS = [[cx + 78, cz - 42, 26, 15], [cx + 118, cz - 90, 14, 8], [cx + 36, cz - 98, 12, 7]];
+    for (const [x, z, half, h] of PYRS) pyramid(g, x, z, half, h);
+    signBoard(g, cx + 50, cz - 70, -0.6, 'JAISALMER KE PYRAMID', 'Made in India · no camel parking');
     // a few desert huts and cacti-like shrubs
-    for (let k = 0; k < 6; k++) { const x = cx + 60 + rand(-40, 40), z = cz + rand(-110, 120); g.add(cyl(3, 3, 3, 0xd9b38a, x, 1.5, z, 10)); g.add(mesh(new THREE.ConeGeometry(3.6, 2.6, 10), 0xb88b4a).translateX(x).translateY(4.3).translateZ(z)); post(x, z, 3.2); }
+    for (let k = 0; k < 6; k++) { let x = cx + 60 + rand(-40, 40), z = cz + rand(-110, 120); if (W.pyrAt(x, z, 4)) z = cz + rand(20, 120); g.add(cyl(3, 3, 3, 0xd9b38a, x, 1.5, z, 10)); g.add(mesh(new THREE.ConeGeometry(3.6, 2.6, 10), 0xb88b4a).translateX(x).translateY(4.3).translateZ(z)); post(x, z, 3.2); }
     poster(g, fx, 3, fz - PD / 2 - 0.1, Math.PI, 7, 5);
     loop(fx - 40, fz - 45, fx + 40, fz - 32, 2); loop(cx + 30, cz - 60, cx + 110, cz + 60, 1);
     W.spawns.jaisalmer = { name: 'Jaisalmer dunes', pos: V(cx, 0, cz - 130), heading: Math.PI };
@@ -452,7 +501,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   }
 
   // ---------- collision queries ----------
-  const STEP = 0.25, CLIMB = 0.35;
+  const STEP = 0.25, CLIMB = 0.35, PCLIMB = 1.2;   // pyramids are steep, so riding up them gets more slack
   function rampH(r, x, z) {
     const dx = x - r.cx, dz = z - r.cz, u = dx * r.ux + dz * r.uz, v = -dx * r.uz + dz * r.ux;
     if (u < -r.L / 2 || u > r.L / 2 || v < -r.Wd / 2 || v > r.Wd / 2) return -1;
@@ -466,6 +515,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     let h = 0;
     for (const b of W.boxes) if (b.top <= y + STEP && inBox(b, x, z)) h = Math.max(h, b.top);
     for (const r of W.ramps) { const rh = rampH(r, x, z); if (rh >= 0 && rh <= y + CLIMB) h = Math.max(h, rh); }
+    for (const p of W.pyrs) { const ph = pyrH(p, x, z); if (ph >= 0 && ph <= y + PCLIMB) h = Math.max(h, ph); }
     return h;
   };
   W.blockedSolid = (x, z, pad) => {
@@ -477,6 +527,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     if (W.blockedSolid(x, z, rad)) return true;
     for (const b of W.boxes) if (b.top > y + STEP && inBox(b, x, z, 0.2)) return true;
     for (const r of W.ramps) { const rh = rampH(r, x, z); if (rh > y + CLIMB) return true; }
+    for (const p of W.pyrs) if (pyrH(p, x, z) > y + PCLIMB) return true;
     for (const p of W.posts) { if (y > p.top) continue; const dx = x - p.x, dz = z - p.z, rr = p.r + rad * 0.6; if (dx * dx + dz * dz < rr * rr) return true; }
     return false;
   };
@@ -501,6 +552,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
       };
       for (const b of W.boxes) if (b.top > y + STEP) rect(b.cx, b.cz, b.ux, b.uz, b.hu, b.hv, false);
       for (const r of W.ramps) { const rh = rampH(r, x, z); if (rh > y + CLIMB) rect(r.cx, r.cz, r.ux, r.uz, r.L / 2, r.Wd / 2, false); }
+      for (const p of W.pyrs) {   // flew into the side: out to the slope at your height
+        if (pyrH(p, x, z) <= y + PCLIMB) continue;
+        const dx = x - p.x, dz = z - p.z, edge = p.half * (1 - Math.max(0, y) / p.h) + 0.02;
+        if (Math.abs(dx) >= Math.abs(dz)) x = p.x + Math.sign(dx || 1) * edge; else z = p.z + Math.sign(dz || 1) * edge; moved = true;
+      }
       for (const p of W.posts) {
         if (y > p.top) continue;
         const dx = x - p.x, dz = z - p.z, rr = p.r + rad * 0.6, d2 = dx * dx + dz * dz;
@@ -513,6 +569,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
     return { x, z };
   };
   W.inWater = (x, z) => W.water.some((w) => x > w.minX && x < w.maxX && z > w.minZ && z < w.maxZ);
+  W.inWaterR = (x, z, r) => W.inWater(x - r, z) && W.inWater(x + r, z) && W.inWater(x, z - r) && W.inWater(x, z + r);
+  const nearest = (list, pos) => list.reduce((b, s) => (!b || Math.hypot(s.pos.x - pos.x, s.pos.z - pos.z) < Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z) ? s : b), null);
+  W.nearestWater = (pos) => nearest(Object.values(W.boatSpots), pos);
+  W.nearestLand = (pos) => nearest(Object.values(W.spawns), pos);
+  W.blockedWalk = (x, z, pad) => W.blockedSolid(x, z, pad) || W.pyrAt(x, z, pad);
   W.zoneAt = (x, z) => W.zones.find((zn) => x >= zn.minX && x < zn.maxX && z >= zn.minZ && z < zn.maxZ);
   return W;
 }

@@ -89,9 +89,9 @@ export function createCrowd(scene, W, count, say) {
     const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.05) return true;
     const s = Math.min(d, speed * dt), nx = p.pos.x + dx / d * s, nz = p.pos.z + dz / d * s;
-    if (!W.blockedSolid(nx, nz, 0.3)) { p.pos.x = nx; p.pos.z = nz; }
-    else if (!W.blockedSolid(nx, p.pos.z, 0.3)) p.pos.x = nx;
-    else if (!W.blockedSolid(p.pos.x, nz, 0.3)) p.pos.z = nz;
+    if (!W.blockedWalk(nx, nz, 0.3)) { p.pos.x = nx; p.pos.z = nz; }
+    else if (!W.blockedWalk(nx, p.pos.z, 0.3)) p.pos.x = nx;
+    else if (!W.blockedWalk(p.pos.x, nz, 0.3)) p.pos.z = nz;
     p.g.rotation.y += angleDiff(Math.atan2(dx, dz), p.g.rotation.y) * Math.min(1, dt * 10);
     return d < 0.3;
   }
@@ -143,8 +143,8 @@ export function createCrowd(scene, W, count, say) {
             case 'down': {
               p.vel.y -= 20 * dt;
               const nx = p.pos.x + p.vel.x * dt, nz = p.pos.z + p.vel.z * dt;
-              if (!W.blockedSolid(nx, p.pos.z, 0.3)) p.pos.x = nx; else p.vel.x *= -0.4;
-              if (!W.blockedSolid(p.pos.x, nz, 0.3)) p.pos.z = nz; else p.vel.z *= -0.4;
+              if (!W.blockedWalk(nx, p.pos.z, 0.3)) p.pos.x = nx; else p.vel.x *= -0.4;
+              if (!W.blockedWalk(p.pos.x, nz, 0.3)) p.pos.z = nz; else p.vel.z *= -0.4;
               p.pos.y += p.vel.y * dt;
               const gh = W.heightAt(p.pos.x, p.pos.z, p.pos.y);
               if (p.pos.y <= gh) { p.pos.y = gh; p.vel.y = Math.abs(p.vel.y) > 3 ? -p.vel.y * 0.3 : 0; p.vel.x *= Math.exp(-5 * dt); p.vel.z *= Math.exp(-5 * dt); }
@@ -290,7 +290,7 @@ export function createAnimals(scene, W, say) {
         a.wait -= dt; a.talk -= dt;
         if (a.wait <= 0) { a.target.set(a.home.x + rand(-14, 14), 0, a.home.z + rand(-14, 14)); a.wait = rand(6, 12); }
         const dx = a.target.x - a.pos.x, dz = a.target.z - a.pos.z, d = Math.hypot(dx, dz);
-        if (d > 0.5) { const s = Math.min(d, 0.8 * dt), nx = a.pos.x + dx / d * s, nz = a.pos.z + dz / d * s; if (!W.blockedSolid(nx, nz, 1) && !W.inWater(nx, nz)) { a.pos.x = nx; a.pos.z = nz; } a.heading += angleDiff(Math.atan2(-dx, -dz), a.heading) * Math.min(1, dt * 2); }
+        if (d > 0.5) { const s = Math.min(d, 0.8 * dt), nx = a.pos.x + dx / d * s, nz = a.pos.z + dz / d * s; if (!W.blockedWalk(nx, nz, 1) && !W.inWater(nx, nz)) { a.pos.x = nx; a.pos.z = nz; } a.heading += angleDiff(Math.atan2(-dx, -dz), a.heading) * Math.min(1, dt * 2); }
         a.pos.y = W.heightAt(a.pos.x, a.pos.z, a.pos.y + 0.5);
         a.g.position.copy(a.pos); a.g.rotation.y = a.heading;
         if (a.talk <= 0 && a.pos.distanceTo(player.pos) < 5) { say(a.kind === 'cow' ? 'Mooo.' : 'Hrrmph.', a.pos.clone().add(V(0, 1.5, 0)), 'talk', 'animal'); a.talk = 10; }

@@ -26,6 +26,9 @@ const COMBO_NAMES = [
   { need: ['drift', 'pivot'], name: 'HANDBRAKE HERO' },
   { need: ['khudai', 'arm'], name: 'KHUDAI KAAND' },
   { need: ['drift', 'drift'], name: 'TOKYO NAHI, TILAK NAGAR' },
+  { need: ['surf', 'roll'], name: 'SAMUNDAR KA SIKANDAR', ride: ['boat'] },
+  { need: ['whirl', 'surf'], name: 'BHANWAR BAAZ', ride: ['boat'] },
+  { need: ['surf', 'flip'], name: 'LEHRON PE LATTU', ride: ['boat'] },
 ];
 
 export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
@@ -42,6 +45,14 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   const auraMat = new THREE.SpriteMaterial({ color: 0xff7ad9, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const aura = []; for (let i = 0; i < 8; i++) { const sp = new THREE.Sprite(auraMat.clone()); sp.visible = false; scene.add(sp); aura.push({ sp, t: 0 }); }
   let auraI = 0, auraT = 0;
+  // white foam puffs behind a boat
+  const foamMat = new THREE.SpriteMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+  const foam = []; for (let i = 0; i < 16; i++) { const sp = new THREE.Sprite(foamMat.clone()); sp.visible = false; scene.add(sp); foam.push({ sp, t: 0 }); }
+  let foamI = 0, foamT = 0;
+  const isBoat = () => P.stats.kind === 'boat';
+  // a boat needs water under the whole hull; everything else needs dry land
+  const fits = (x, z, rad) => (isBoat() ? W.inWaterR(x, z, rad) : !W.inWater(x, z));
+  const fitSpawn = (sp) => (isBoat() ? (W.inWaterR(sp.pos.x, sp.pos.z, 1.2) ? sp : W.nearestWater(sp.pos)) : (W.inWater(sp.pos.x, sp.pos.z) ? W.nearestLand(sp.pos) : sp)) || sp;
 
   const P = {
     type: 'bmx', charId: 'raju', stats: VEHICLES.bmx, model: null, rig: null,
@@ -68,12 +79,14 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     shadow.scale.set((m.width || 0.7) * 0.9 + 0.3, 1, (m.length || 1.4) * 0.6);
     ui.setRideLabels(P.stats);
     resetTricks();
+    if (P.placed && !fits(P.pos.x, P.pos.z, P.radius)) spawn({ pos: P.pos.clone(), heading: P.heading });   // swapped between boat and land
   }
   function resetTricks() {
     Object.assign(P, { spin: 0, flip: 0, roll: 0, whip: 0, pitch: 0, tilt: 0, lean: 0, grind: null, pivotT: 0, specialT: 0, airTricks: [] });
     if (P.model && P.model.framePivot) P.model.framePivot.rotation.set(0, 0, 0);
   }
   function spawn(sp) {
+    sp = fitSpawn(sp); P.placed = true;
     P.pos.copy(sp.pos); P.pos.y = W.heightAt(sp.pos.x, sp.pos.z, 50);
     P.heading = P.vHead = sp.heading; P.speed = 0; P.vy = 0; P.grounded = true; P.crashed = false;
     P.safe.copy(P.pos); P.safeHeading = P.heading; resetTricks();
@@ -164,7 +177,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     } else if (P.grounded) {
       // ground: a quick 180 pivot (JCB does a full spin on the spot)
       if (P.pivotT > 0) return;
-      const full = s.kind === 'jcb' || P.type === 'thumper'; P.pivotT = full ? 1.0 : 0.45; P.pivotDur = P.pivotT; P.pivotDir = P.steerLast >= 0 ? -1 : 1; P.pivotTotal = full ? TAU : Math.PI;
+      const full = s.kind === 'jcb' || P.type === 'thumper' || s.kind === 'boat'; P.pivotT = full ? 1.0 : 0.45; P.pivotDur = P.pivotT; P.pivotDir = P.steerLast >= 0 ? -1 : 1; P.pivotTotal = full ? TAU : Math.PI;
       P.pivotDone = 0; audio.skid();
     }
   }
@@ -173,7 +186,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   const fwd = V(), tmp = V();
   function step(dt, inp) {
     const s = P.stats, kind = s.kind;
-    P.hornT -= dt; P.digT -= dt; P.punchT -= dt; P.kickT -= dt; P.nohandT -= dt; P.superT -= dt;
+    P.shoreT = (P.shoreT || 0) - dt; P.hornT -= dt; P.digT -= dt; P.punchT -= dt; P.kickT -= dt; P.nohandT -= dt; P.superT -= dt;
     if (P.crashed) {
       P.crashT += dt; P.speed = damp(P.speed, 0, 3, dt);
       airG.rotation.z = damp(airG.rotation.z, kind === 'two' ? 1.4 : 0.4, 6, dt);
@@ -208,7 +221,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (P.pivotT > 0) {
       const d = P.pivotTotal / P.pivotDur * dt;
       P.heading += d * P.pivotDir; P.vHead += d * P.pivotDir; P.pivotDone += d; P.pivotT -= dt;
-      if (P.pivotT <= 0) { if (P.pivotTotal < TAU) P.speed = -P.speed * 0.6; if (P.type === 'thumper') addTrick('donut', 'DHUAAN DONUT', 110); else addTrick('pivot', kind === 'jcb' ? 'KHUDAI SPIN' : kind === 'two' ? '180 GHUMAO' : 'HANDBRAKE 180', 80); }
+      if (P.pivotT <= 0) { if (P.pivotTotal < TAU) P.speed = -P.speed * 0.6; if (P.type === 'thumper') addTrick('donut', 'DHUAAN DONUT', 110); else if (kind === 'boat') { addTrick('whirl', 'BHANWAR SPIN', 110); audio.splash(); } else addTrick('pivot', kind === 'jcb' ? 'KHUDAI SPIN' : kind === 'two' ? '180 GHUMAO' : 'HANDBRAKE 180', 80); }
     }
     // grip: the direction of travel catches up with the nose
     P.vHead += angleDiff(P.heading, P.vHead) * Math.min(1, dt * (drifting ? 1.6 : kind === 'car' ? 10 : 30));
@@ -223,6 +236,9 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       else { P.pitch = damp(P.pitch, 0.5, 5, dt); P.stoppie = false; }
       P.manualT += dt; P.chainT = Math.max(P.chainT, 0.6);
       if (P.manualT > 1) { P.manualT = 0; addTrick('manual', P.stoppie ? 'STOPPIE' : kind === 'two' && P.type !== 'bmx' && P.type !== 'cycle' ? 'WHEELIE' : 'MANUAL', 60); }
+    } else if (stuntHeld && kind === 'boat' && sp > 4) {
+      P.pitch = damp(P.pitch, 0.3, 4, dt); P.surfT = (P.surfT || 0) + dt; P.chainT = Math.max(P.chainT, 0.6);
+      if (P.surfT > 1) { P.surfT = 0; addTrick('surf', 'LEHRON KA RAJA', 70); }
     } else if (stuntHeld && kind === 'riksha' && sp > 4) {
       P.tilt = damp(P.tilt, (P.steerLast >= 0 ? 1 : -1) * 0.42, 5, dt); P.tiltT += dt; P.chainT = Math.max(P.chainT, 0.6);
       if (P.tiltT > 1) { P.tiltT = 0; addTrick('tilt', 'DO PAHIYA', 80); }
@@ -230,7 +246,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       P.pitch = damp(P.pitch, 0.3, 3, dt); P.armT += dt;
       if (P.armT > 1.2) { P.armT = 0; addTrick('arm', 'BUCKET WHEELIE', 70); }
     } else {
-      P.pitch = damp(P.pitch, 0, 7, dt); P.tilt = damp(P.tilt, 0, 7, dt); P.manualT = 0; P.tiltT = 0; P.armT = 0;
+      P.pitch = damp(P.pitch, 0, 7, dt); P.tilt = damp(P.tilt, 0, 7, dt); P.manualT = 0; P.tiltT = 0; P.armT = 0; P.surfT = 0;
     }
     if (inp.pressed.jump && (P.grounded || P.grind)) {
       P.vy = s.hop + (sp > 8 ? 1 : 0); P.grounded = false; P.airT = 0; P.airTricks = [];
@@ -273,7 +289,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       }
       if (!P.grind && P.pos.y <= gh) land(gh);
     }
-    if (W.inWater(P.pos.x, P.pos.z) && P.pos.y < 0.6) { audio.splash(); respawn('PAANI MEIN GAYA!'); return; }
+    if (kind !== 'boat' && W.inWater(P.pos.x, P.pos.z) && P.pos.y < 0.6) { audio.splash(); respawn('PAANI MEIN GAYA!'); return; }
     // traffic and animals
     for (const c of traffic.cars) {
       if (c.off) continue;
@@ -298,12 +314,18 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     fwd.set(-Math.sin(P.vHead), 0, -Math.cos(P.vHead));
     const mx = fwd.x * P.speed * dt, mz = fwd.z * P.speed * dt, nx = P.pos.x + mx, nz = P.pos.z + mz;
     const r = W.pushOut(nx, nz, P.pos.y, P.radius);
+    if (isBoat() && !W.inWaterR(r.x, r.z, P.radius * 0.8)) {   // the shore stops a boat like a wall
+      if (W.inWaterR(r.x, P.pos.z, P.radius * 0.8)) r.z = P.pos.z;
+      else if (W.inWaterR(P.pos.x, r.z, P.radius * 0.8)) r.x = P.pos.x;
+      else { r.x = P.pos.x; r.z = P.pos.z; }
+    }
     const cx = r.x - nx, cz = r.z - nz, c = Math.hypot(cx, cz), m = Math.hypot(mx, mz);
     P.pos.x = r.x; P.pos.z = r.z;
     if (c > 1e-4 && m > 1e-4) {
       const head = -(cx * mx + cz * mz) / (c * m);   // 1 means straight into it
       if (head > 0.8) {
         if (Math.abs(P.speed) > 14 && P.grounded && P.stats.kind === 'two') crash('DEEWAR SE PYAAR!');
+        if (isBoat() && Math.abs(P.speed) > 6 && !(P.shoreT > 0)) { P.shoreT = 1.5; ui.flash('KINAARA AA GAYA!', 'info'); }
         if (Math.abs(P.speed) > 3) { P.speed *= -0.25; P.shake = Math.max(P.shake, 0.25); } else P.speed *= 0.5;
       } else P.speed *= 1 - 2.5 * Math.max(0, head) * dt;   // glancing: slide along it
     }
@@ -320,7 +342,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     P.stuckT = 0;
     for (let rr = 1; rr <= 8; rr += 1) for (let a = 0; a < 12; a++) {
       const th = a / 12 * Math.PI * 2 + P.heading, x = P.pos.x - Math.sin(th) * rr, z = P.pos.z - Math.cos(th) * rr;
-      if (W.blocked(x, z, P.pos.y, P.radius + 0.3)) continue;
+      if (W.blocked(x, z, P.pos.y, P.radius + 0.3) || !fits(x, z, P.radius + 0.3)) continue;
       P.pos.x = x; P.pos.z = z; P.pos.y = W.heightAt(x, z, P.pos.y + 0.5); P.speed = 0; ui.flash('NIKAL GAYE!', 'info'); return;
     }
     respawn('WAPAS SAFE JAGAH');
@@ -367,7 +389,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   function finishStep(dt) {
     fwd.set(-Math.sin(P.heading), 0, -Math.cos(P.heading)); P.dir.copy(fwd);
     if (P.chainT > 0 && P.grounded) { P.chainT -= dt; if (P.chainT <= 0) breakChain(true); }
-    if (P.grounded && !P.grind && !P.crashed) { P.safeT += dt; if (P.safeT > 1 && Math.abs(P.speed) < 25 && !W.inWater(P.pos.x, P.pos.z)) { P.safeT = 0; P.safe.copy(P.pos); P.safeHeading = P.heading; } }
+    if (P.grounded && !P.grind && !P.crashed) { P.safeT += dt; if (P.safeT > 1 && Math.abs(P.speed) < 25 && fits(P.pos.x, P.pos.z, P.radius + 0.5)) { P.safeT = 0; P.safe.copy(P.pos); P.safeHeading = P.heading; } }
   }
 
   // ---------------- visuals ----------------
@@ -379,7 +401,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     const half = (m.length || 1.3) * 0.38, pv = P.pitch >= 0 ? half : -half;
     pitchG.position.z = pv; pitchIn.position.z = -pv; pitchG.rotation.x = P.pitch;
     // lean into turns on two wheels; two-wheel tilt on autos and cars
-    const two = s.kind === 'two';
+    const two = s.kind === 'two' || s.kind === 'boat';
     const leanT = two && P.grounded ? -P.steerLast * clamp(Math.abs(P.speed) / 12, 0, 1) * 0.35 * (Math.abs(inp.steer) > 0.1 ? 1 : 0) : 0;
     P.lean = damp(P.lean, leanT, 8, dt);
     const tw = (m.width || 1) * 0.5, side = P.tilt >= 0 ? tw : -tw;
@@ -401,6 +423,17 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       a.sp.material.color.setHex(pick([0xff7ad9, 0x7ae0ff, 0xffe07a]));
     }
     for (const a of aura) { if (a.t <= 0) continue; a.t -= dt; a.sp.material.opacity = Math.max(0, a.t / 0.45) * 0.55; a.sp.scale.setScalar(1 + (0.45 - a.t) * 4); if (a.t <= 0) a.sp.visible = false; }
+    if (s.kind === 'boat') {
+      const t = performance.now() * 0.001;
+      if (P.grounded) { root.position.y += Math.sin(t * 2.3) * 0.05 + 0.02; tiltG.rotation.z += Math.sin(t * 1.7) * 0.03; }
+      foamT -= dt;
+      if (P.grounded && Math.abs(P.speed) > 3 && foamT <= 0) {
+        foamT = 0.035; const f = foam[foamI++ % foam.length]; f.t = 0.9; f.sp.visible = true;
+        f.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 2.4) * 0.5).add(V(rand(-0.35, 0.35), 0.2, rand(-0.35, 0.35)));
+        f.big = 0.6 + Math.abs(P.speed) / s.max * 0.9;
+      }
+    }
+    for (const f of foam) { if (f.t <= 0) continue; f.t -= dt; f.sp.material.opacity = Math.max(0, f.t / 0.9) * 0.7; f.sp.scale.setScalar(f.big * (0.6 + (0.9 - f.t) * 2.2)); if (f.t <= 0) f.sp.visible = false; }
     const gh = W.heightAt(P.pos.x, P.pos.z, P.pos.y + 0.2);
     shadow.position.set(P.pos.x, gh + 0.06, P.pos.z); shadow.rotation.y = P.heading; shadow.material.opacity = 0.35 * clamp(1 - (P.pos.y - gh) / 10, 0.2, 1);
   }
@@ -432,9 +465,12 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   // The reference direction is locked when the thumb lands, so the ride settles on that heading instead of circling.
   function pointControl(inp, dt) {
     const pt = inp.point; if (!pt) return inp;
-    if (inp.pointStart || P.pointRef === undefined) P.pointRef = P.heading + cam.yawOff;
+    if (inp.pointStart || P.pointRef === undefined) { P.pointRef = P.heading + cam.yawOff; P.pointAng = undefined; }
     if (pt.mag < 0.2) return { ...inp, steer: 0, throttle: 0 };
     const off = Math.atan2(pt.x, -pt.y);   // 0 = up the screen, +90 degrees = right
+    // swing the thumb to a new direction and it's read against what the screen shows now
+    if (P.pointAng === undefined) P.pointAng = off;
+    else if (Math.abs(angleDiff(off, P.pointAng)) > 0.6) { P.pointRef = P.heading + cam.yawOff; P.pointAng = off; }
     if (!P.grounded && !P.grind) return { ...inp, steer: clamp(pt.x * 1.3, -1, 1), pitch: clamp(-pt.y * 1.3, -1, 1), throttle: 0 };
     if (Math.abs(off) < 0.4) P.pointRef += angleDiff(P.heading, P.pointRef) * Math.min(1, dt * 1.5);   // pushing ahead: follow the camera
     const want = P.pointRef - off, diff = angleDiff(want, P.heading);

@@ -121,13 +121,14 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
     const top = P.stun > 0 ? 0 : Math.min(30, Math.max(18, Math.abs(player.speed) + 3));
     P.jeepSpeed = damp(P.jeepSpeed, d < 6 ? Math.abs(player.speed) : top, 2, dt);
     const fx = -Math.sin(P.jeepHead), fz = -Math.cos(P.jeepHead), nx = P.jeepPos.x + fx * P.jeepSpeed * dt, nz = P.jeepPos.z + fz * P.jeepSpeed * dt;
-    if (!W.blockedSolid(nx, P.jeepPos.z, 1.2)) P.jeepPos.x = nx; else P.jeepHead += 0.8 * dt;
-    if (!W.blockedSolid(P.jeepPos.x, nz, 1.2)) P.jeepPos.z = nz; else P.jeepHead += 0.8 * dt;
+    if (!W.blockedSolid(nx, P.jeepPos.z, 1.2) && !W.inWater(nx, P.jeepPos.z)) P.jeepPos.x = nx; else P.jeepHead += 0.8 * dt;
+    if (!W.blockedSolid(P.jeepPos.x, nz, 1.2) && !W.inWater(P.jeepPos.x, nz)) P.jeepPos.z = nz; else P.jeepHead += 0.8 * dt;
     J.position.set(P.jeepPos.x, W.heightAt(P.jeepPos.x, P.jeepPos.z, 1), P.jeepPos.z); J.rotation.y = P.jeepHead;
     // caught when the jeep is on you and you're slow
-    if (d < 5.5 && Math.abs(player.speed) < 7 && P.stun <= 0) { P.caught += dt; if (P.caught > 0.8) { P.dialog = true; player.speed = 0; onDialog({ reason: REASONS[P.wanted], fine: FINES[P.wanted] || 50 }); } } else P.caught = 0;
+    const afloat = W.inWater(player.pos.x, player.pos.z);   // the jeep can't follow you onto the water
+    if (d < 5.5 && !afloat && Math.abs(player.speed) < 7 && P.stun <= 0) { P.caught += dt; if (P.caught > 0.8) { P.dialog = true; player.speed = 0; onDialog({ reason: REASONS[P.wanted], fine: FINES[P.wanted] || 50 }); } } else P.caught = 0;
     // escape: stay far away for a while, or outlast the chase
-    if (d > 90) { P.far += dt; if (P.far > 6) { ui.say(pick(LINES.escape), P.jeepPos, 'rude'); ui.flash('BACH GAYA! +₹30', 'info'); progress.add(30); clear(); } } else P.far = 0;
+    if (d > 90 || (afloat && d > 12)) { P.far += dt; if (P.far > 6) { ui.say(pick(LINES.escape), P.jeepPos, 'rude'); ui.flash('BACH GAYA! +₹30', 'info'); progress.add(30); clear(); } } else P.far = 0;
     if (P.chase > 70 && P.wanted) { ui.flash('POLICE NE CHHOD DIYA', 'info'); clear(); }
   };
   void lang; void mesh;

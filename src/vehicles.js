@@ -14,9 +14,10 @@ export const VEHICLES = {
   lord:    { name: 'Lord Tinku', blurb: 'The legend. Barrel rolls', kind: 'car', max: 33, boost: 44, accel: 12, turn: 1.9, hop: 4.2, radius: 1.5, special: 'roll', stunt: 'drift', hit: 'horn' },
   dabba:   { name: 'Dabba-R', blurb: 'Tall box, two-wheel tilts', kind: 'car', max: 28, boost: 38, accel: 10, turn: 1.8, hop: 4.0, radius: 1.5, special: 'roll', stunt: 'drift', hit: 'horn' },
   tempo:   { name: 'Bhaari Tempo', blurb: 'Heavy, horn OK please', kind: 'car', max: 24, boost: 30, accel: 7, turn: 1.6, hop: 3.4, radius: 1.9, special: 'roll', stunt: 'drift', hit: 'horn' },
+  boat:    { name: 'Lehar Jet', blurb: 'Sea and river only: jumps, rolls, whirlpools', kind: 'boat', max: 24, boost: 32, accel: 11, turn: 2.0, hop: 5.6, radius: 0.85, special: 'roll', stunt: 'surf', hit: 'horn' },
   jcb:     { name: 'Khudai Machine', blurb: 'Digs, scoops, spins in place', kind: 'jcb', max: 12, boost: 16, accel: 6, turn: 1.8, hop: 5.5, radius: 2.1, special: 'spin', stunt: 'arm', hit: 'dig' },
 };
-export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb'];
+export const VEHICLE_ORDER = ['bmx', 'cycle', 'moto', 'thumper', 'scooter', 'riksha', 'car800', 'lord', 'dabba', 'tempo', 'jcb', 'boat'];
 
 const glass = new THREE.MeshToonMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.45, depthWrite: false });
 const hornTex = canvasTex(256, 96, (x, w, h) => {
@@ -254,6 +255,28 @@ function car({ len, wid, bodyH, cabH, cabLen, cabZ, color, spoiler }) {
   return finish({ group, wheels, statics: [body], height: y0 + bodyH + cabH, length: len, width: wid, driver: V(-0.32, y0 + bodyH + 0.1, cabZ - 0.1),
     pose: { hip: V(-0.32, y0 + bodyH - 0.05, cabZ + 0.15), lean: 0.1, handL: V(-0.5, y0 + bodyH + 0.25, cabZ - 0.45), handR: V(-0.14, y0 + bodyH + 0.25, cabZ - 0.45), footL: V(-0.42, y0 + 0.2, cabZ - 0.7), footR: V(-0.22, y0 + 0.2, cabZ - 0.7), seated: true } });
 }
+
+// Jet boat: pointed hull that sits a little under the water line.
+BUILDERS.boat = function boat(color = 0xff4f8b) {
+  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
+  const outline = (pts) => { const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) sh.lineTo(q[0], q[1]); sh.closePath(); return sh; };
+  const hullShape = outline([[-0.5, -1.15], [0.5, -1.15], [0.56, -0.2], [0.42, 0.6], [0.16, 1.15], [0, 1.32], [-0.16, 1.15], [-0.42, 0.6], [-0.56, -0.2]]);
+  const slab = (sh, depth, y, c, bevel = 0.06) => { const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 6 }).rotateX(-Math.PI / 2).translate(0, y, 0); return mesh(g, c); };
+  body.add(slab(hullShape, 0.22, -0.16, 0xf4f1ea));                               // white hull
+  const deckShape = outline([[-0.44, -1.08], [0.44, -1.08], [0.5, -0.2], [0.36, 0.55], [0.12, 1.05], [0, 1.18], [-0.12, 1.05], [-0.36, 0.55], [-0.5, -0.2]]);
+  body.add(slab(deckShape, 0.16, 0.1, color, 0.04));                               // coloured deck
+  body.add(box(1.1, 0.05, 0.08, 0x1b1530, 0, 0.12, 0.2, false));                  // rub strip
+  body.add(box(0.36, 0.16, 0.9, 0x23202e, 0, 0.42, 0.25));                         // seat
+  body.add(box(0.4, 0.26, 0.42, color, 0, 0.46, -0.45));                           // console
+  const ws = mesh(new THREE.BoxGeometry(0.44, 0.24, 0.03), glass, { outline: false }); ws.position.set(0, 0.66, -0.62); ws.rotation.x = -0.5; body.add(ws);
+  body.add(limb(V(-0.34, 0.74, -0.42), V(0.34, 0.74, -0.42), 0.022, toon(0x23202e)));   // handlebar
+  body.add(limb(V(0, 0.55, -0.45), V(0, 0.74, -0.42), 0.03, toon(0x5a6080), false));
+  for (const sx of [-0.27, 0.27]) body.add(box(0.2, 0.04, 0.55, 0x2a2540, sx, 0.24, 0.05, false));   // footwells
+  body.add(box(0.5, 0.06, 0.12, 0xffd23f, 0, 0.3, -0.95, false));                  // nose stripe
+  body.add(cyl(0.07, 0.09, 0.16, 0x5a6080, 0, 0.05, 1.2, 10, false).rotateX(Math.PI / 2));   // jet nozzle
+  return finish({ group, wheels: [], statics: [body], height: 0.9, length: 2.5, width: 1.1, boat: true,
+    pose: { hip: V(0, 0.78, 0.22), lean: 0.38, handL: V(-0.32, 0.8, -0.42), handR: V(0.32, 0.8, -0.42), footL: V(-0.27, 0.28, 0.0), footR: V(0.27, 0.28, 0.0) } });
+};
 
 export function buildVehicle(type, color) {
   const m = BUILDERS[type](color);
