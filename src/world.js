@@ -2,13 +2,18 @@
 // Every landmark here is an original low-poly take, not a copy of the real building.
 import * as THREE from 'three';
 import { V, rand, randi, pick, clamp, hex, INK, toon, glow, lineMat, texMat, canvasTex, mesh, box, cyl, ball, limb,
-  outlineThin, outlineMid, outlineThick, bakeWorld, gradientMap, groundDetail, asphaltTex, waterNormal, tileUV } from './core.js';
+  outlineThin, outlineMid, outlineThick, bakeWorld, bakeColored, bakeWhole, gradientMap, groundDetail, asphaltTex, waterNormal, tileUV } from './core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildVehicle } from './vehicles.js';
+import { createSignAtlas, jp, JP_FONT } from './signs.js';
 
 export const T = 300;                 // district size
-export const ROADS = [-450, -150, 150, 450];
+export const RX = [-750, -450, -150, 150, 450, 750];   // north-south roads (the city is wider east to west)
+export const RZ = [-450, -150, 150, 450];              // east-west roads
+export const ROADS = RZ;
 export const ROAD_W = 18;
-export const LIM = 470;
+export const LIMX = 770, LIMZ = 470;
+export const LIM = LIMZ;
 
 export const POSTER_LINES = [
   'JUGAAD\nZINDABAD', 'CHILL\nMAAR', 'KYA SCENE\nHAI BHAI?', 'EK NUMBER\nSTUNT!', 'PURA SYSTEM\nHILA DIYA', 'TENSION\nNAHI LENE KA',
@@ -130,7 +135,15 @@ export function buildWorld(scene, { shadows = true } = {}) {
       x.fillStyle = 'rgba(255,255,255,0.18)'; for (let k = 0; k < 12; k++) { x.beginPath(); x.moveTo(w / 2, h / 2); x.arc(w / 2, h / 2, w, k * 0.52, k * 0.52 + 0.26); x.fill(); }
       x.strokeStyle = '#1b1530'; x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8);
       x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-      const lines = line.split('\n'); x.font = `${lines.some((l) => l.length > 9) ? 44 : 56}px "Bangers", "Arial Black", sans-serif`;
+      const lines = line.split('\n');
+      if (i % 2 === 0) {   // every other poster in Japanese-style English, with the plain words in small type under it
+        const jl = lines.map((l) => jp(l)), longest = Math.max(...jl.map((l) => l.length));
+        x.font = `${Math.min(56, Math.floor(270 / Math.max(1, longest) * 1.05))}px ${JP_FONT}`;
+        jl.forEach((l, k) => { const y = h / 2 - 18 + (k - (jl.length - 1) / 2) * 60; x.lineWidth = 10; x.strokeStyle = '#1b1530'; x.strokeText(l, w / 2, y); x.fillStyle = '#fff'; x.fillText(l, w / 2, y); });
+        x.font = '24px "Bangers", "Arial Black", sans-serif'; x.fillStyle = '#1b1530'; x.fillRect(w / 2 - 120, h - 52, 240, 30); x.fillStyle = '#fff'; x.fillText(lines.join(' '), w / 2, h - 36);
+        return;
+      }
+      x.font = `${lines.some((l) => l.length > 9) ? 44 : 56}px "Bangers", "Arial Black", sans-serif`;
       lines.forEach((l, k) => { const y = h / 2 + (k - (lines.length - 1) / 2) * 58; x.lineWidth = 10; x.strokeStyle = '#1b1530'; x.strokeText(l, w / 2, y); x.fillStyle = '#fff'; x.fillText(l, w / 2, y); });
     };
     return texMat(canvasTex(320, 240, draw), THREE.DoubleSide);
@@ -173,29 +186,25 @@ export function buildWorld(scene, { shadows = true } = {}) {
   const roadG = new THREE.Group();
   const asphalt = new THREE.MeshToonMaterial({ color: 0xbfc4d6, map: asphaltTex, gradientMap });
   {
-    const span = LIM * 2;
-    for (const r of ROADS) {
-      const along = new THREE.Mesh(tileUV(new THREE.BoxGeometry(ROAD_W, 0.04, span), ROAD_W, span, 9), asphalt); along.position.set(r, 0.02, 0); roadG.add(along);
-      const across = new THREE.Mesh(tileUV(new THREE.BoxGeometry(span, 0.04, ROAD_W), span, ROAD_W, 9), asphalt); across.position.set(0, 0.021, r); roadG.add(across);
-      for (const s of [-1, 1]) {   // white edge lines and kerbs
-        roadG.add(box(0.25, 0.05, span, 0xffffff, r + s * (ROAD_W / 2 - 0.6), 0.03, 0, false));
-        roadG.add(box(span, 0.05, 0.25, 0xffffff, 0, 0.031, r + s * (ROAD_W / 2 - 0.6), false));
-      }
+    const spanX = LIMX * 2, spanZ = LIMZ * 2;
+    for (const r of RX) {   // north-south
+      const along = new THREE.Mesh(tileUV(new THREE.BoxGeometry(ROAD_W, 0.04, spanZ), ROAD_W, spanZ, 9), asphalt); along.position.set(r, 0.02, 0); roadG.add(along);
+      for (const s of [-1, 1]) roadG.add(box(0.25, 0.05, spanZ, 0xffffff, r + s * (ROAD_W / 2 - 0.6), 0.03, 0, false));
+    }
+    for (const r of RZ) {   // east-west
+      const across = new THREE.Mesh(tileUV(new THREE.BoxGeometry(spanX, 0.04, ROAD_W), spanX, ROAD_W, 9), asphalt); across.position.set(0, 0.021, r); roadG.add(across);
+      for (const s of [-1, 1]) roadG.add(box(spanX, 0.05, 0.25, 0xffffff, 0, 0.031, r + s * (ROAD_W / 2 - 0.6), false));
     }
     // yellow centre dashes, instanced
     const m4 = new THREE.Matrix4(), dash = [];
-    for (const r of ROADS) for (let t = -LIM; t <= LIM; t += 7) {
-      if (ROADS.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) continue;
-      dash.push(m4.clone().makeTranslation(r, 0.06, t)); dash.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(t, 0.06, r));
-    }
+    for (const r of RX) for (let t = -LIMZ; t <= LIMZ; t += 7) { if (!RZ.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeTranslation(r, 0.06, t)); }
+    for (const r of RZ) for (let t = -LIMX; t <= LIMX; t += 7) { if (!RX.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(t, 0.06, r)); }
     const d = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.3, 3).rotateX(-Math.PI / 2), glow(0xffd23f), dash.length);
     dash.forEach((m, i) => d.setMatrixAt(i, m)); scene.add(d);
     // street lamps along the main roads, instanced
     const lamps = [];
-    for (const r of ROADS) for (let t = -LIM + 20; t <= LIM - 20; t += 45) {
-      if (ROADS.some((q) => Math.abs(t - q) < 14)) continue;
-      lamps.push([r - ROAD_W / 2 - 1, t, 1], [r + ROAD_W / 2 + 1, t, -1], [t, r - ROAD_W / 2 - 1, 2], [t, r + ROAD_W / 2 + 1, -2]);
-    }
+    for (const r of RX) for (let t = -LIMZ + 20; t <= LIMZ - 20; t += 45) { if (!RZ.some((q) => Math.abs(t - q) < 14)) lamps.push([r - ROAD_W / 2 - 1, t, 1], [r + ROAD_W / 2 + 1, t, -1]); }
+    for (const r of RZ) for (let t = -LIMX + 20; t <= LIMX - 20; t += 45) { if (!RX.some((q) => Math.abs(t - q) < 14)) lamps.push([t, r - ROAD_W / 2 - 1, 2], [t, r + ROAD_W / 2 + 1, -2]); }
     const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6).translate(0, 3.5, 0);
     const headGeo = new THREE.BoxGeometry(2.2, 0.2, 0.5).translate(1.0, 6.9, 0);
     const poles = new THREE.InstancedMesh(poleGeo, toon(0x5a6080), lamps.length), heads = new THREE.InstancedMesh(headGeo, new THREE.MeshToonMaterial({ color: 0xfffbe6, gradientMap, emissive: 0xffd27a, emissiveIntensity: 0 }), lamps.length);
@@ -208,11 +217,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
   }
   // road graph for traffic: intersections of the grid
   const nodes = [];
-  for (const x of ROADS) for (const z of ROADS) nodes.push({ x, z, adj: [] });
+  for (const x of RX) for (const z of RZ) nodes.push({ x, z, adj: [] });
   const nodeAt = (x, z) => nodes.find((n) => n.x === x && n.z === z);
   for (const n of nodes) for (const m of nodes) {
     if (n === m) continue;
-    const same = (n.x === m.x && Math.abs(ROADS.indexOf(n.z) - ROADS.indexOf(m.z)) === 1) || (n.z === m.z && Math.abs(ROADS.indexOf(n.x) - ROADS.indexOf(m.x)) === 1);
+    const same = (n.x === m.x && Math.abs(RZ.indexOf(n.z) - RZ.indexOf(m.z)) === 1) || (n.z === m.z && Math.abs(RX.indexOf(n.x) - RX.indexOf(m.x)) === 1);
     if (same) n.adj.push(m);
   }
   W.road = { nodes, nodeAt };
@@ -496,6 +505,292 @@ export function buildWorld(scene, { shadows = true } = {}) {
     W.spawns.site = { name: 'Construction site', pos: V(cx, 0, cz - 120), heading: Math.PI };
   }, 'Construction Site');
 
+  // =====================================================================
+  // The wider city: six new districts east and west of the old map
+  // =====================================================================
+  const SIGNS = createSignAtlas(); W.signs = SIGNS;
+  W.shops = []; W.pads = [];
+  const shop = (x, z, name, lines, r = 7) => W.shops.push({ x, z, name, lines, r, cd: 0 });
+  const signAt = (g, text, x, y, z, rotY, w = 4, h = 2, opts) => { const m = SIGNS.board(text, w, h, opts); m.position.set(x, y, z); m.rotation.y = rotY; g.add(m); return m; };
+  // a small baked person for shopkeepers, guards and stall owners
+  const SKINS2 = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524];
+  function person(g, x, z, rotY, shirt = pick(PALETTE), apron = null) {
+    const p = new THREE.Group(), skin = pick(SKINS2);
+    p.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.85, 8).translate(-0.1, 0.43, 0), 0x2a2540), mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.85, 8).translate(0.1, 0.43, 0), 0x2a2540));
+    p.add(mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.6, 10).scale(1, 1, 0.65).translate(0, 1.15, 0), shirt));
+    if (apron) p.add(mesh(new THREE.BoxGeometry(0.3, 0.5, 0.02).translate(0, 1.05, -0.15), apron, { outline: false }));
+    for (const sx of [-1, 1]) { const a = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.55, 8).translate(0, -0.27, 0), shirt); a.position.set(sx * 0.27, 1.42, 0); a.rotation.x = -0.5; a.rotation.z = sx * 0.12; p.add(a); }
+    p.add(mesh(new THREE.SphereGeometry(0.15, 12, 10), skin).translateY(1.62));
+    p.add(mesh(new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), pick([0x1a1626, 0x2a2238, 0x3b2a20])).translateY(1.65));
+    for (const sx of [-0.05, 0.05]) p.add(mesh(new THREE.SphereGeometry(0.025, 6, 6).scale(1, 1.4, 0.6), INK, { outline: false }).translateX(sx).translateY(1.64).translateZ(-0.14));
+    const b = bakeColored(p); b.position.set(x, 0, z); b.rotation.y = rotY; g.add(b); post(x, z, 0.35, 2);
+    return b;
+  }
+  // parked cars: baked lookalikes in rows; each one is solid
+  const parkedModels = ['car800', 'lord', 'dabba', 'car800', 'lord'].map((t, i) => ({ t, c: [0xff4f6d, 0x2ec4ff, 0xffffff, 0xffd23f, 0x7ed957][i] }));
+  function parked(g, x, z, rotY) {
+    const pm = pick(parkedModels), v = buildVehicle(pm.t, pm.c), baked = bakeWhole(v.group);
+    baked.position.set(x, 0, z); baked.rotation.y = rotY; g.add(baked);
+    const L = (v.length || 3.6) / 2 + 0.2, Wd = (v.width || 1.6) / 2 + 0.2, along = Math.abs(Math.sin(rotY)) > 0.5;
+    solid(x - (along ? L : Wd), x + (along ? L : Wd), z - (along ? Wd : L), z + (along ? Wd : L));
+  }
+  function stall(g, x, z, rotY, name, color, lines, apron = 0xffffff) {
+    const fx = -Math.sin(rotY), fz = -Math.cos(rotY);   // the way the counter faces
+    const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rotY;
+    c.add(box(3.4, 1.1, 1.2, color, 0, 0.55, 0));                                   // counter
+    c.add(box(3.4, 0.08, 1.4, 0xf4ece2, 0, 1.14, 0, false));
+    for (const sx of [-1.6, 1.6]) c.add(cyl(0.06, 0.06, 2.6, 0xd8d0c4, sx, 1.3, 0.55, 6, false));
+    const roof = box(3.9, 0.12, 2.2, color, 0, 2.65, -0.1); roof.rotation.x = 0.18; c.add(roof);
+    for (let k = 0; k < 4; k++) c.add(box(0.95, 0.3, 0.05, k % 2 ? 0xffffff : color, -1.45 + k * 0.97, 2.4, -1.15, false));   // striped flap
+    for (let k = 0; k < 3; k++) c.add(cyl(0.22, 0.2, 0.25, pick([0xc0392b, 0xffd23f, 0x7ed957, 0xff9933]), -1 + k, 1.3, -0.1, 10, false));   // pots and trays
+    g.add(c); solid(x - 2, x + 2, z - 2, z + 2);
+    const SB = ['#ff3d7f', '#2ec4ff', '#ff9933', '#7ed957', '#9b5de5'], hsh = [...name].reduce((h, ch) => h + ch.charCodeAt(0), 0);
+    signAt(g, name, x + fx * 0.75, 3.35, z + fz * 0.75, rotY + Math.PI, 3.2, 1.6, { bg: SB[hsh % SB.length] });
+    person(g, x - fx * 1.1, z - fz * 1.1, rotY, pick(PALETTE), apron);
+    shop(x + fx * 2.5, z + fz * 2.5, name, lines);
+  }
+  function plainBox(g, w, h, d, color, x, z, y0 = 0) { const geo = boxGeoUV(w, h, d), m = new THREE.Mesh(geo, facade(color)); m.position.set(x, y0 + h / 2, z); g.add(m); edges(g, geo, m); solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2); return m; }
+  function paint(g, w, d, color, x, z, y = 0.03) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), toon(color)); m.position.set(x, y, z); m.material.userData.noShadow = true; g.add(m); return m; }
+  function bench(g, x, z, rotY) { const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = rotY; b.add(box(1.8, 0.1, 0.5, 0xb07a4a, 0, 0.5, 0, false)); b.add(box(1.8, 0.5, 0.08, 0xb07a4a, 0, 0.8, 0.22, false)); for (const sx of [-0.8, 0.8]) b.add(box(0.08, 0.5, 0.5, 0x3b3550, sx, 0.25, 0, false)); g.add(b); post(x, z, 0.6, 1); }
+  function bunting(g, ax, az, bx, bz, y) {   // flags strung across a street
+    const n = Math.round(Math.hypot(bx - ax, bz - az) / 1.2);
+    g.add(limb(V(ax, y, az), V(bx, y, bz), 0.02, toon(0xffffff), false));
+    for (let k = 1; k < n; k++) { const t = k / n, f = mesh(new THREE.ConeGeometry(0.28, 0.55, 3).rotateX(Math.PI), pick([0xff3d7f, 0xffd23f, 0x2ec4ff, 0x7ed957, 0xff9933]), { outline: false }); f.position.set(ax + (bx - ax) * t, y - 0.3 - Math.sin(t * Math.PI) * 0.6, az + (bz - az) * t); f.rotation.y = Math.atan2(bx - ax, bz - az); g.add(f); }
+  }
+
+  // City Mall: a big glass mall, a busy car park, a multi-level parking deck to jump off, shoppers coming and going
+  district('mall', 2, -1, 0xd9d4cc, (g, cx, cz) => {
+    const mz = cz - 75, MW = 130, MD = 56, MH = 22;
+    plainBox(g, MW, MH, MD, 0xbfe3ff, cx, mz);
+    g.add(box(MW + 2, 1, MD + 2, 0xf4ece2, cx, MH + 0.5, mz, false));
+    const glassFront = new THREE.Mesh(new THREE.PlaneGeometry(60, 12), new THREE.MeshToonMaterial({ color: 0x7fd3ff, gradientMap, emissive: 0x2a6fd1, emissiveIntensity: 0.25 })); glassFront.position.set(cx, 7, mz + MD / 2 + 0.06); g.add(glassFront);
+    for (let k = -5; k <= 5; k++) g.add(box(0.3, 12, 0.3, 0xffffff, cx + k * 6, 7, mz + MD / 2 + 0.2, false));
+    g.add(box(30, 0.6, 8, 0xff3d7f, cx, 6.5, mz + MD / 2 + 4)); for (const sx of [-14, 14]) g.add(cyl(0.3, 0.3, 6.2, 0xf4ece2, cx + sx, 3.1, mz + MD / 2 + 7.5, 8)), post(cx + sx, mz + MD / 2 + 7.5, 0.4, 7);   // entrance canopy
+    signAt(g, 'City Mall', cx, MH - 4, mz + MD / 2 + 0.3, 0, 26, 9, { bg: '#ff3d7f' });
+    signAt(g, 'Cinema', cx - 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#1b1530', fg: '#ffd23f' });
+    signAt(g, 'Food Court', cx + 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#ff9933' });
+    signAt(g, 'Big Sale', cx - 30, 3, mz + MD / 2 + 0.3, 0, 6, 3, { bg: '#ffd23f', fg: '#ff3d7f' }); signAt(g, 'Shoes', cx + 30, 3, mz + MD / 2 + 0.3, 0, 6, 3, { bg: '#2ec4ff' });
+    person(g, cx - 6, mz + MD / 2 + 3, Math.PI, 0x2a2540); person(g, cx + 6, mz + MD / 2 + 3, Math.PI, 0x2a2540);   // guards
+    shop(cx, mz + MD / 2 + 6, 'Mall guard', ['Bag check karwao, madam!', 'Bhai, cycle andar allowed nahi hai', 'Sale third floor pe hai', 'Gaadi parking mein lagao!']);
+    // car park: painted bays, rows of cars, a pay booth
+    const pz0 = cz - 30, pz1 = cz + 60;
+    paint(g, 220, pz1 - pz0, 0x55596b, cx, (pz0 + pz1) / 2, 0.04);
+    for (let row = 0; row < 4; row++) {
+      const z = pz0 + 12 + row * 22;
+      for (let k = -9; k <= 9; k++) {
+        paint(g, 0.2, 5, 0xffffff, cx + k * 4.2 - 2.1, z, 0.06);
+        if (Math.random() < 0.62) parked(g, cx + k * 4.2, z, row % 2 ? Math.PI : 0);
+      }
+    }
+    signAt(g, 'Parking', cx - 104, 4, pz0 + 2, Math.PI / 2, 5, 2.5, { bg: '#2a6fd1' });
+    plainBox(g, 4, 3, 3, 0xffd23f, cx - 100, pz1 - 6); person(g, cx - 97.5, pz1 - 6, -Math.PI / 2, 0x2a6fd1);
+    shop(cx - 95, pz1 - 6, 'Parking booth', ['Parking ke 40 rupaye, bhai', 'Ticket sambhal ke rakhna', 'Bike idhar side lagao']);
+    // multi-level parking deck with ramps: ride up and fly off the top
+    const dx0 = cx + 85, dz0 = cz + 20;
+    deck(g, dx0, dz0, 16, 20, 5, 0x8a90a6); deck(g, dx0, dz0 - 6, 16, 14, 10, 0x9aa0b6);
+    ramp(g, dx0 - 28, dz0 + 10, 1, 0, 24, 8, 5, 0xc9c0b2);
+    ramp(g, dx0 - 4, dz0 + 33, 0, -1, 26, 8, 5, 0xc9c0b2);
+    ramp(g, dx0 + 8, dz0 + 26, 0, -1, 36, 7, 10, 0xb0a898);   // a long one straight up to the top level
+    signAt(g, 'Parking', dx0 - 16.1, 8, dz0, -Math.PI / 2, 6, 3, { bg: '#2a6fd1' });
+    // a fountain plaza with benches and an ice cream cart
+    g.add(cyl(6, 6.5, 0.8, 0xd8d0c4, cx, 0.4, cz + 75, 24)); const fw = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.4, 0.1, 24), waterMat(0x4fc3ff)); fw.position.set(cx, 0.82, cz + 75); scene.add(fw);
+    g.add(cyl(0.5, 0.8, 3, 0xf4ece2, cx, 1.5, cz + 75, 12)); post(cx, cz + 75, 6.6, 0.8);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; bench(g, cx + Math.cos(a) * 11, cz + 75 + Math.sin(a) * 11, -a + Math.PI / 2); }
+    stall(g, cx + 30, cz + 90, Math.PI / 2, 'Ice Cream', 0xff9ec7, ['Kulfi ya cone, bhaiya?', 'Mango flavour khatam, sorry', 'Do scoop lo, ek free!']);
+    stall(g, cx - 30, cz + 90, -Math.PI / 2, 'Coffee', 0x8a5a3a, ['Cold coffee extra cream?', 'Cappuccino 180 ka hai, mall hai bhai', 'Naam kya likhu cup pe?']);
+    for (let k = 0; k < 10; k++) tree(cx - 120 + k * 26, cz + 120);
+    loop(cx - 30, pz0 - 2, cx + 30, mz + MD / 2 + 9, 6); loop(cx - 100, pz0 + 5, cx + 100, pz1 - 4, 3); loop(cx - 20, cz + 64, cx + 20, cz + 98, 3);
+    W.spawns.mall = { name: 'City Mall', pos: V(cx, 0, cz + 110), heading: 0 };
+  }, 'City Mall');
+
+  // Food Street: a long lane of stalls, plastic chairs, and hungry crowds
+  district('food', 2, 0, 0xd8cfc0, (g, cx, cz) => {
+    const FOOD = [
+      ['Pav Bhaji', 0xff9933, ['Garma garam pav bhaji, butter extra!', 'Do pav aur do, bhai?', 'Amul maar ke banaya hai']],
+      ['Pani Puri', 0x7ed957, ['Teekha ya meetha, bhaiya?', 'Ek aur sukha puri free!', 'Paani mein pudina daala hai']],
+      ['Vada Pav', 0xffd23f, ['Mumbai ka asli vada pav!', 'Chutney teekhi hai, sambhal ke', 'Ek vada pav, ek cutting?']],
+      ['Dosa', 0xc9a45a, ['Masala dosa ya mysore?', 'Sambhar refill free hai', 'Ghee roast special aaj']],
+      ['Chai', 0x8a5a3a, ['Cutting chai, das rupaye!', 'Adrak waali ya elaichi?', 'Bun maska bhi le lo']],
+      ['Chaat', 0xff6fa5, ['Dahi puri mast hai aaj', 'Sev extra daal du?', 'Papdi chaat, full plate']],
+      ['Momos', 0xffffff, ['Steam ya fried?', 'Red chutney bahut teekhi hai', 'Tandoori momos try karo']],
+      ['Biryani', 0xe0a030, ['Handi biryani, ekdum fresh', 'Raita free hai', 'Leg piece khatam ho gaya, sorry']],
+      ['Kulfi', 0xff9ec7, ['Matka kulfi, ekdum thandi', 'Kesar pista ya malai?', 'Falooda bhi milega']],
+      ['Juice', 0x40c4b0, ['Ganne ka juice, nimbu daal ke?', 'Mosambi fresh hai', 'Glass ya bottle?']],
+      ['Pizza', 0xff4f6d, ['Desi pizza, paneer tikka topping', 'Cheese burst extra 50', 'Ek slice bhi milta hai']],
+      ['Gola', 0x5ab9ff, ['Kala khatta ya rose?', 'Malai gola special!', 'Jaldi khao, pighal jayega']],
+    ];
+    const SL = 20;   // stall spacing along the lane
+    for (let k = 0; k < 24; k++) {   // stalls on both sides of the lane, every 20 metres
+      const side = k % 2 ? 1 : -1, x = cx - 115 + Math.floor(k / 2) * SL, z = cz + side * 9, [name, col, lines] = FOOD[(k * 5) % FOOD.length];
+      stall(g, x, z, side > 0 ? 0 : Math.PI, name, col, lines);
+    }
+    paint(g, 250, 14, 0xb9b2aa, cx, cz, 0.04);   // the lane
+    for (let k = 0; k < 7; k++) { const x = cx - 105 + k * 35, z = cz + (k % 2 ? 2.5 : -2.5); g.add(cyl(0.9, 0.9, 0.06, 0xc0392b, x, 0.8, z, 12, false)); g.add(cyl(0.08, 0.1, 0.8, 0xc0392b, x, 0.4, z, 6, false)); for (let s = 0; s < 4; s++) { const a = s * Math.PI / 2; g.add(box(0.45, 0.45, 0.45, 0xc0392b, x + Math.cos(a) * 1.4, 0.23, z + Math.sin(a) * 1.4, false)); } post(x, z, 1.6, 1); }
+    for (let k = 0; k < 7; k++) {   // restaurants and homes right behind the stalls
+      for (const side of [-1, 1]) { const x = cx - 108 + k * 36, z = cz + side * 34; house(g, x, z, 30, 24, rand(8, 14)); solid(x - 15, x + 15, z - 12, z + 12); signAt(g, pick(['Restaurant', 'Dhaba', 'Sweets', 'Bakery', 'Thali', 'Cafe', 'Biryani House']), x, 7, z - side * 12.1, side > 0 ? Math.PI : 0, 10, 4.5, { bg: pick(['#ff3d7f', '#ff9933', '#9b5de5', '#2e9e5b']) }); }
+    }
+    const gate = new THREE.Group(); gate.position.set(cx - 128, 0, cz); g.add(gate);
+    for (const sz of [-8, 8]) { gate.add(box(1.2, 8, 1.2, 0xff9933, 0, 4, sz)); post(cx - 128, cz + sz, 0.9, 9); }
+    gate.add(box(1.4, 2.2, 18, 0xff9933, 0, 8.6, 0)); signAt(g, 'Food Street', cx - 128.8, 8.6, cz, -Math.PI / 2, 14, 3.4, { bg: '#ffd23f', fg: '#ff3d7f' });
+    for (let k = 0; k < 12; k++) bunting(g, cx - 110 + k * 20, cz - 12, cx - 110 + k * 20, cz + 12, 5.6);
+    loop(cx - 125, cz - 5, cx + 125, cz + 5, 10); loop(cx - 125, cz + 48, cx + 125, cz + 58, 2); loop(cx - 125, cz - 58, cx + 125, cz - 48, 2);
+    W.spawns.food = { name: 'Food Street', pos: V(cx - 140, 0, cz), heading: -Math.PI / 2 };
+  }, 'Food Street');
+
+  // Fashion Street: racks of clothes, mannequins, SALE banners and boutiques
+  district('fashion', 2, 1, 0xe6d0d8, (g, cx, cz) => {
+    const CLOTH = [0xff3d7f, 0x2ec4ff, 0xffd23f, 0x7ed957, 0x9b5de5, 0xff9933, 0xffffff, 0x1b1530, 0xc0392b];
+    const SHOPS = [['Jeans', ['Slim fit ya baggy?', 'Original hai bhai, 100%!', 'Last piece hai, le lo']], ['Sarees', ['Banarasi silk, madam!', 'Shaadi ke liye perfect', 'Ye colour aap pe jachega']],
+      ['Kurtas', ['Festive collection aa gaya', 'Size M khatam, L try karo', 'Do lo, discount dunga']], ['Shoes', ['Sports ya formal?', 'Size bataiye', 'Ye wala bahut bik raha hai']],
+      ['T-Shirts', ['Teen sau ka teen!', 'Anime print bhi hai', 'Oversize trend mein hai']], ['Bags', ['Leather jaisa dikhta hai', 'Bolo kitne mein loge?', 'Final 500, aur kam nahi']],
+      ['Jewellery', ['Oxidised jhumke dekho', 'Matching set bhi hai', 'Ye bilkul gold jaisa lagta hai']], ['Sale', ['Flat 50% off!', 'Sab kuch 199 mein!', 'Aaj last day hai sale ka']]];
+    for (let k = 0; k < 16; k++) {
+      const side = k % 2 ? 1 : -1, z = cz - 115 + Math.floor(k / 2) * 30, x = cx + side * 10, [name, lines] = SHOPS[k % SHOPS.length];
+      const rot = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      stall(g, x, z, rot, name, pick(CLOTH), lines, null);
+      for (let r = 0; r < 2; r++) {   // a clothes rack beside each stall
+        const rz = z + (r ? 4 : -4), rx = x - side * 0.5; g.add(limb(V(rx - 0.0, 1.8, rz - 1.2), V(rx, 1.8, rz + 1.2), 0.03, toon(0xd8d0c4), false));
+        for (let h = 0; h < 6; h++) g.add(box(0.5, 0.9, 0.06, pick(CLOTH), rx, 1.3, rz - 1 + h * 0.4, false));
+        post(rx, rz, 1.3, 2);
+      }
+    }
+    for (let k = 0; k < 6; k++) {   // mannequins in a row
+      const z = cz - 100 + k * 40, x = cx + (k % 2 ? 22 : -22), c = pick(CLOTH), m = new THREE.Group();
+      m.add(mesh(new THREE.CylinderGeometry(0.2, 0.32, 1.2, 10).translate(0, 1.2, 0), c)); m.add(mesh(new THREE.SphereGeometry(0.15, 10, 8), 0xf4ece2).translateY(2)); m.add(cyl(0.04, 0.3, 0.6, 0x3b3550, 0, 0.3, 0, 8, false));
+      m.position.set(x, 0, z); g.add(m); post(x, z, 0.4, 2.2);
+    }
+    paint(g, 14, 260, 0xd9c7d0, cx, cz, 0.04);
+    for (let k = 0; k < 7; k++) { bunting(g, cx - 14, cz - 110 + k * 36, cx + 14, cz - 110 + k * 36, 6); }
+    for (let k = 0; k < 6; k++) {   // boutiques behind the stalls
+      for (const side of [-1, 1]) { const x = cx + side * 60, z = cz - 110 + k * 44; house(g, x, z, 34, 28, rand(9, 16)); solid(x - 17, x + 17, z - 14, z + 14); signAt(g, pick(['Boutique', 'Fashion', 'Style', 'Trends', 'Desi Look', 'Sale']), x - side * 17.1, 6, z, side > 0 ? -Math.PI / 2 : Math.PI / 2, 10, 4.5, { bg: pick(['#ff3d7f', '#9b5de5', '#2ec4ff', '#ffd23f']) }); }
+    }
+    signAt(g, 'Fashion Street', cx, 11, cz - 128, 0, 16, 4, { bg: '#9b5de5' });
+    for (const sx of [-9, 9]) { g.add(box(1.2, 11, 1.2, 0x9b5de5, cx + sx, 5.5, cz - 128)); post(cx + sx, cz - 128, 0.9, 12); }
+    loop(cx - 4, cz - 125, cx + 4, cz + 125, 9); loop(cx - 30, cz - 125, cx - 24, cz + 125, 2); loop(cx + 24, cz - 125, cx + 30, cz + 125, 2);
+    W.spawns.fashion = { name: 'Fashion Street', pos: V(cx, 0, cz - 140), heading: Math.PI };
+  }, 'Fashion Street');
+
+  // Hospital: white wings with red crosses, an ambulance at Emergency, a rooftop helipad you can ride up to
+  district('hospital', -2, -1, 0xcfe3d4, (g, cx, cz) => {
+    const hz = cz - 50;
+    plainBox(g, 90, 18, 26, 0xf4f6fb, cx, hz); plainBox(g, 24, 26, 60, 0xf4f6fb, cx - 45, hz + 5); plainBox(g, 24, 26, 60, 0xf4f6fb, cx + 45, hz + 5);
+    for (const [x, y, z] of [[cx, 21, hz + 13.2], [cx - 45, 29, hz + 35.2], [cx + 45, 29, hz + 35.2]]) { g.add(box(5, 1.4, 0.4, 0xe0202e, x, y, z, false)); g.add(box(1.4, 5, 0.4, 0xe0202e, x, y, z, false)); }
+    signAt(g, 'Hospital', cx, 15, hz + 13.3, 0, 22, 6, { bg: '#ffffff', fg: '#e0202e' });
+    signAt(g, 'Emergency', cx + 20, 6, hz + 13.3, 0, 10, 3.5, { bg: '#e0202e' });
+    signAt(g, 'Pharmacy', cx - 20, 6, hz + 13.3, 0, 10, 3.5, { bg: '#2e9e5b' });
+    g.add(box(16, 0.5, 9, 0xe0202e, cx + 20, 4.5, hz + 18)); for (const sx of [-7, 7]) { g.add(cyl(0.25, 0.25, 4.4, 0xffffff, cx + 20 + sx, 2.2, hz + 22, 8, false)); post(cx + 20 + sx, hz + 22, 0.4, 5); }
+    // the ambulance: a white van with a red stripe and a blinking light bar
+    const amb = buildVehicle('dabba', 0xffffff), ab = bakeWhole(amb.group); ab.position.set(cx + 20, 0, hz + 24); ab.rotation.y = Math.PI / 2; g.add(ab); solid(cx + 17.5, cx + 22.5, hz + 22.6, hz + 25.4);
+    g.add(box(0.05, 0.4, 3.6, 0xe0202e, cx + 20 - 0.85, 1.1, hz + 24, false)); g.add(box(0.05, 0.4, 3.6, 0xe0202e, cx + 20 + 0.85, 1.1, hz + 24, false));
+    const red = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.4), new THREE.MeshBasicMaterial({ color: 0xff2030 })), blue = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.4), new THREE.MeshBasicMaterial({ color: 0x2e6bff }));
+    red.position.set(cx + 20, 2.25, hz + 24.4); blue.position.set(cx + 20, 2.25, hz + 23.6); scene.add(red, blue);
+    W.anim.push(() => { const on = Math.floor(performance.now() / 250) % 2 === 0; red.visible = on; blue.visible = !on; });
+    person(g, cx + 15, hz + 22, Math.PI / 2, 0xffffff); person(g, cx - 18, hz + 16, 0, 0x5ab9ff);
+    shop(cx + 16, hz + 26, 'Ward boy', ['Ambulance ke saamne gaadi mat lagao!', 'Emergency idhar se, bhai', 'Dheere chalao, yahan log bimaar hain']);
+    shop(cx - 20, hz + 18, 'Pharmacy', ['Parchi dikhao, dawai milegi', 'Generic wala sasta hai', 'Bandage bhi chahiye? Stunt karte ho na']);
+    // helipad deck with ramps
+    const px = cx, pz = cz + 55; deck(g, px, pz, 14, 14, 4, 0x8a90a6); paint(g, 20, 20, 0x5a6080, px, pz, 4.03);
+    for (const [w, d, x, z] of [[1.2, 10, px - 3, pz], [1.2, 10, px + 3, pz], [6, 1.2, px, pz]]) paint(g, w, d, 0xffffff, x, z, 4.05);
+    ramp(g, px - 24, pz, 1, 0, 20, 8, 4, 0xc9c0b2); ramp(g, px + 24, pz, -1, 0, 20, 8, 4, 0xc9c0b2);
+    for (let k = 0; k < 12; k++) { tree(cx - 120 + k * 22, cz + 110); if (k % 3 === 0) bench(g, cx - 110 + k * 22, cz + 100, Math.PI); }
+    for (let k = 0; k < 8; k++) parked(g, cx - 60 + k * 5, cz + 10, 0);
+    loop(cx - 50, hz + 16, cx + 50, cz + 30, 5); loop(cx - 120, cz + 90, cx + 120, cz + 105, 2);
+    W.spawns.hospital = { name: 'City Hospital', pos: V(cx - 80, 0, cz + 80), heading: 0 };
+  }, 'City Hospital');
+
+  // Fun Game Zone: Ferris wheel, carousel, bounce pads, a skate bowl and game stalls
+  district('funzone', -2, 0, 0xe9dcc8, (g, cx, cz) => {
+    // Ferris wheel (animated, so it lives outside the baked group)
+    const fx = cx - 70, fz = cz - 60, R = 18, wheel = new THREE.Group(); wheel.position.set(fx, R + 4, fz); scene.add(wheel);
+    const rimM = toon(0xff3d7f), spokeM = toon(0xffffff);
+    wheel.add(mesh(new THREE.TorusGeometry(R, 0.35, 8, 48), rimM)); wheel.add(mesh(new THREE.TorusGeometry(R * 0.55, 0.25, 8, 36), toon(0xffd23f)));
+    const cabins = [];
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * Math.PI * 2; wheel.add(limb(V(0, 0, 0), V(Math.cos(a) * R, Math.sin(a) * R, 0), 0.12, spokeM, false));
+      const cab = new THREE.Group(); cab.position.set(Math.cos(a) * R, Math.sin(a) * R, 0); wheel.add(cab);
+      cab.add(mesh(new THREE.BoxGeometry(1.8, 1.6, 1.8).translate(0, -1.4, 0), pick([0x2ec4ff, 0x7ed957, 0xffd23f, 0xff9933, 0x9b5de5]))); cab.add(cyl(0.05, 0.05, 0.7, 0x3b3550, 0, -0.35, 0, 6, false)); cabins.push(cab);
+    }
+    for (const sz of [-2.5, 2.5]) for (const sx of [-1, 1]) { g.add(limb(V(fx, R + 4, fz + sz), V(fx + sx * 9, 0, fz + sz), 0.45, toon(0xf4ece2))); post(fx + sx * 9, fz + sz, 0.6, 99); }
+    W.anim.push((dt) => { wheel.rotation.z += dt * 0.12; for (const c of cabins) c.rotation.z = -wheel.rotation.z; });
+    signAt(g, 'Ferris Wheel', fx, 3, fz + 12, 0, 8, 3, { bg: '#ff3d7f' });
+    shop(fx, fz + 10, 'Ride operator', ['Ticket 50 ka, upar se pura sheher dikhta hai!', 'Bacche aage, bade peeche', 'Daro mat, ekdum safe hai']);
+    // carousel
+    const kx = cx + 40, kz = cz - 60, caro = new THREE.Group(); caro.position.set(kx, 0, kz); scene.add(caro);
+    caro.add(mesh(new THREE.CylinderGeometry(9, 9, 0.6, 32).translate(0, 0.3, 0), toon(0xffd23f)));
+    caro.add(mesh(new THREE.ConeGeometry(10, 3.5, 24).translate(0, 7.2, 0), toon(0xff3d7f))); caro.add(cyl(0.6, 0.6, 6, 0xffffff, 0, 3.3, 0, 12));
+    const horses = [];
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, hgrp = new THREE.Group(); hgrp.position.set(Math.cos(a) * 6.5, 0, Math.sin(a) * 6.5); hgrp.rotation.y = -a; caro.add(hgrp); hgrp.add(cyl(0.06, 0.06, 5.5, 0xd8d0c4, 0, 3, 0, 6, false)); const body = mesh(new THREE.BoxGeometry(0.5, 0.7, 1.8), pick([0xffffff, 0x2ec4ff, 0x9b5de5, 0x7ed957])); body.position.y = 1.6; hgrp.add(body); hgrp.add(mesh(new THREE.BoxGeometry(0.4, 0.8, 0.5), 0xffffff).translateY(2.1).translateZ(-0.9)); horses.push({ body, k }); }
+    post(kx, kz, 9.3);
+    W.anim.push((dt) => { caro.rotation.y += dt * 0.5; const t = performance.now() * 0.002; for (const h of horses) h.body.position.y = 1.6 + Math.sin(t + h.k) * 0.35; });
+    signAt(g, 'Carousel', kx, 3, kz + 11, 0, 7, 3, { bg: '#2ec4ff' });
+    // bounce pads: ride onto one and it throws you into the air
+    for (let k = 0; k < 6; k++) { const x = cx - 80 + k * 18, z = cz + 20; g.add(cyl(2.2, 2.4, 0.4, k % 2 ? 0xff3d7f : 0x2ec4ff, x, 0.2, z, 20)); g.add(cyl(1.8, 1.8, 0.05, 0x1b1530, x, 0.42, z, 20, false)); W.pads.push({ x, z, r: 2.2 }); }
+    signAt(g, 'Bounce Pads', cx - 35, 3.2, cz + 8, 0, 8, 3, { bg: '#7ed957' });
+    // skate bowl: four ramps facing in, plus a quarter pipe pair
+    const bx = cx + 70, bz = cz + 40;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) ramp(g, bx - dx * 16, bz - dz * 16, -dx, -dz, 12, 20, 3.5, 0x9aa0b6);
+    ramp(g, bx - 60, bz + 60, 1, 0, 10, 10, 3, 0xff9f1c); ramp(g, bx - 30, bz + 60, -1, 0, 10, 10, 3, 0xff9f1c);
+    rail(g, bx - 52, bz + 75, bx - 38, bz + 75, 1);
+    signAt(g, 'Skate Bowl', bx, 4.5, bz - 25, 0, 8, 3, { bg: '#9b5de5' });
+    // game stalls
+    const GAMES = [['Ring Toss', ['Teen ring, ek inaam pakka!', 'Bottle pe daalo, teddy le jao']], ['Balloon Shoot', ['Paanch goli, das balloon!', 'Nishana lagao, hero!']], ['Lucky Draw', ['Aaj kismat chamkegi!', 'Ek ticket, bees rupaye']], ['Gola', ['Rainbow gola special!', 'Ek dum thanda!']], ['Popcorn', ['Caramel ya salted?', 'Bada wala lo, sasta padega']], ['Cotton Candy', ['Pink ya blue?', 'Bachhe khush ho jayenge']]];
+    GAMES.forEach(([n, l], k) => stall(g, cx - 110 + k * 22, cz + 90, 0, n, pick([0xff3d7f, 0xffd23f, 0x2ec4ff, 0x9b5de5, 0x7ed957]), l));
+    // drop tower: a ring of seats that climbs and falls
+    const tx = cx - 5, tz = cz - 70; g.add(cyl(1.4, 1.8, 40, 0xb39ddb, tx, 20, tz, 16)); g.add(cyl(3, 3, 1.2, 0xff3d7f, tx, 40.6, tz, 16)); post(tx, tz, 4);
+    const ringT = new THREE.Group(); ringT.position.set(tx, 4, tz); scene.add(ringT); ringT.add(mesh(new THREE.TorusGeometry(3.2, 0.7, 8, 24).rotateX(Math.PI / 2), toon(0xffd23f)));
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; ringT.add(mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), toon(pick([0x2ec4ff, 0x7ed957, 0xff9933]))).translateX(Math.cos(a) * 3.6).translateZ(Math.sin(a) * 3.6).translateY(-0.6)); }
+    W.anim.push(() => { const t = (performance.now() * 0.001) % 9; ringT.position.y = t < 6 ? 4 + (t / 6) * 30 : t < 6.6 ? 34 : Math.max(4, 34 - ((t - 6.6) / 0.6) ** 2 * 30); });
+    signAt(g, 'Drop Tower', tx, 3, tz + 5, 0, 7, 3, { bg: '#b39ddb' });
+    // bumper cars: an arena with little cars that chase around
+    const ax = cx - 60, az = cz + 50; for (const [w, d, x, z] of [[30, 0.8, ax, az - 10], [30, 0.8, ax, az + 10], [0.8, 20, ax - 15, az], [0.8, 20, ax + 15, az]]) { g.add(box(w, 1, d, 0xffd23f, x, 0.5, z)); }
+    paint(g, 29, 19, 0x5a6080, ax, az, 0.05); solid(ax - 15.4, ax + 15.4, az - 10.4, az + 10.4);
+    const bumpers = []; for (let k = 0; k < 7; k++) { const c = mesh(new THREE.BoxGeometry(1.6, 0.7, 2), toon(pick([0xff3d7f, 0x2ec4ff, 0x7ed957, 0xff9933, 0x9b5de5]))); c.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 4), toon(0x3b3550)).translateY(1.4)); scene.add(c); bumpers.push({ c, k }); }
+    W.anim.push(() => { const t = performance.now() * 0.0006; for (const b of bumpers) { const a = t * (1 + b.k * 0.13) + b.k * 0.9; b.c.position.set(ax + Math.cos(a) * (6 + (b.k % 3) * 3), 0.5, az + Math.sin(a * 1.3) * 6); b.c.rotation.y = -a; } });
+    signAt(g, 'Bumper Cars', ax, 4, az - 10.6, 0, 9, 3.4, { bg: '#ff9933' });
+    // the Sky Ramp: one huge kicker for massive air
+    ramp(g, cx + 30, cz + 5, 0, -1, 30, 10, 11, 0xff3d7f); signAt(g, 'Sky Ramp', cx + 30, 3, cz + 21, 0, 7, 3, { bg: '#ffd23f', fg: '#ff3d7f' });
+    // tents, lawns and paths so it feels like a fair
+    for (let k = 0; k < 8; k++) { const x = cx - 120 + k * 32, z = cz - 115; g.add(mesh(new THREE.ConeGeometry(5, 5, 8), pick([0xff3d7f, 0xffd23f, 0x2ec4ff, 0x9b5de5, 0xff9933])).translateX(x).translateY(4.5).translateZ(z)); g.add(cyl(4.6, 4.6, 2.2, 0xffffff, x, 1.1, z, 8)); solid(x - 4.6, x + 4.6, z - 4.6, z + 4.6); }
+    for (const [x, z, w, d] of [[cx, cz - 20, 240, 8], [cx, cz + 70, 240, 8], [cx - 30, cz, 8, 230]]) paint(g, w, d, 0xd8c3e8, x, z, 0.04);
+    for (let k = 0; k < 16; k++) tree(cx - 125 + k * 16.5, cz - 98);
+    // entry arch
+    for (const sx of [-10, 10]) { g.add(box(1.4, 10, 1.4, 0xff3d7f, cx + sx, 5, cz + 128)); post(cx + sx, cz + 128, 1, 11); }
+    g.add(box(22, 2.4, 1.6, 0xffd23f, cx, 10.4, cz + 128)); signAt(g, 'Fun Zone', cx, 10.4, cz + 128.85, 0, 16, 3.6, { bg: '#ff3d7f', fg: '#ffd23f' });
+    loop(cx - 110, cz + 70, cx + 110, cz + 110, 5); loop(fx - 20, fz + 14, kx + 20, fz + 26, 4); loop(cx - 100, cz + 30, cx + 40, cz + 50, 2);
+    W.spawns.funzone = { name: 'Fun Game Zone', pos: V(cx, 0, cz + 112), heading: 0 };
+  }, 'Fun Game Zone');
+
+  // City Park and lake: jogging track, playground, swan boats, and room for the jet boat
+  district('park', -2, 1, 0x8fd15e, (g, cx, cz) => {
+    const LX0 = cx - 85, LX1 = cx + 85, LZ0 = cz - 75, LZ1 = cz + 45;
+    const lake = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(LX1 - LX0, LZ1 - LZ0), LX1 - LX0, LZ1 - LZ0, 14).rotateX(-Math.PI / 2), waterMat(0x2a9fe0)); lake.position.set(cx, 0.08, (LZ0 + LZ1) / 2); scene.add(lake);
+    W.water.push({ minX: LX0, maxX: LX1, minZ: LZ0, maxZ: LZ1 });
+    paint(g, LX1 - LX0 + 30, LZ1 - LZ0 + 30, 0xc98a5a, cx, (LZ0 + LZ1) / 2, 0.03);   // jogging track
+    paint(g, LX1 - LX0 + 10, LZ1 - LZ0 + 10, 0xd9c7a0, cx, (LZ0 + LZ1) / 2, 0.05);   // sandy edge
+    // an island with a little pavilion
+    deck(g, cx + 30, cz - 20, 9, 9, 0.6, 0x6fbf4e); for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.add(cyl(0.25, 0.25, 4, 0xf4ece2, cx + 30 + sx * 4, 2.6, cz - 20 + sz * 4, 8)); post(cx + 30 + sx * 4, cz - 20 + sz * 4, 0.4, 5); }
+    g.add(mesh(new THREE.ConeGeometry(6.5, 2.5, 4).rotateY(Math.PI / 4), 0xff7a5c).translateX(cx + 30).translateY(5.8).translateZ(cz - 20));
+    // swan boats that bob on the water
+    const swans = new THREE.Group(); scene.add(swans);
+    for (let k = 0; k < 5; k++) { const s = new THREE.Group(); s.position.set(cx - 60 + k * 22, 0.2, cz + 20 - (k % 2) * 30); s.add(mesh(new THREE.BoxGeometry(1.8, 0.7, 2.6), 0xffffff)); s.add(mesh(new THREE.CylinderGeometry(0.15, 0.2, 1.4, 8).translate(0, 0.7, 0), 0xffffff).translateZ(-1.2).translateY(0.3)); s.add(mesh(new THREE.ConeGeometry(0.12, 0.35, 6).rotateX(-Math.PI / 2), 0xff9933).translateZ(-1.45).translateY(1.65)); s.userData.k = k; swans.add(s); }
+    W.anim.push(() => { const t = performance.now() * 0.0015; swans.children.forEach((s) => { s.position.y = 0.2 + Math.sin(t + s.userData.k) * 0.08; s.rotation.z = Math.sin(t * 0.8 + s.userData.k) * 0.05; }); });
+    seaKicker(g, cx - 40, cz - 30, 1, 0, 8, 5, 1.8);
+    W.boatSpots.park = { name: 'City Park lake', pos: V(cx - 65, 0, cz - 55), heading: -Math.PI / 2 };
+    // playground: a slide, swings and a see-saw
+    const py = cz + 90, px = cx - 60;
+    ramp(g, px, py, 0, -1, 6, 2, 2.5, 0xff3d7f); deck(g, px, py - 4, 1.2, 1.2, 2.5, 0xffd23f);
+    for (let k = 0; k < 3; k++) { const x = px + 20 + k * 3; g.add(limb(V(x - 1.2, 0, py), V(x - 1.2, 3, py), 0.08, toon(0x2a6fd1), false)); g.add(limb(V(x + 1.2, 0, py), V(x + 1.2, 3, py), 0.08, toon(0x2a6fd1), false)); g.add(limb(V(x - 1.2, 3, py), V(x + 1.2, 3, py), 0.08, toon(0x2a6fd1), false)); g.add(box(0.8, 0.08, 0.4, 0xffd23f, x, 0.8, py, false)); post(x, py, 1.4, 3); }
+    g.add(box(5, 0.2, 0.5, 0xff9933, px + 40, 0.6, py, false)); g.add(box(0.4, 0.6, 0.4, 0x3b3550, px + 40, 0.3, py, false)); post(px + 40, py, 0.8, 1);
+    signAt(g, 'Playground', px + 15, 3, py - 8, 0, 8, 3, { bg: '#7ed957' });
+    stall(g, cx + 70, cz + 95, 0, 'Bhutta', 0xffd23f, ['Garam bhutta, nimbu masala laga ke!', 'Bees rupaye ka ek', 'Koyle pe seka hai']);
+    stall(g, cx + 95, cz + 95, 0, 'Balloons', 0xff9ec7, ['Gubbare le lo, gubbare!', 'Dil wala ya heart wala?', 'Hawa mein udne wala bhi hai']);
+    signAt(g, 'City Park', cx, 5, cz - 125, 0, 12, 3.6, { bg: '#2e9e5b' });
+    for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, x = cx + Math.cos(a) * 115, z = cz - 15 + Math.sin(a) * 92; if (Math.abs(z - (cz + 90)) > 14) tree(x, z); }
+    for (let k = 0; k < 10; k++) bench(g, cx - 90 + k * 20, LZ1 + 22, Math.PI);
+    loop(LX0 - 12, LZ0 - 12, LX1 + 12, LZ1 + 12, 6); loop(px - 10, py - 12, px + 50, py + 10, 3);
+    W.spawns.park = { name: 'City Park', pos: V(cx, 0, cz + 70), heading: Math.PI };
+  }, 'City Park');
+
   // ---------- trees, instanced per type ----------
   {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = V(1, 1, 1), p = V();
@@ -542,7 +837,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     return h;
   };
   W.blockedSolid = (x, z, pad) => {
-    if (Math.abs(x) > LIM || Math.abs(z) > LIM) return true;
+    if (Math.abs(x) > LIMX || Math.abs(z) > LIMZ) return true;
     for (const s of W.solids) if (x > s.minX - pad && x < s.maxX + pad && z > s.minZ - pad && z < s.maxZ + pad) return true;
     return false;
   };
@@ -558,7 +853,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   W.pushOut = (x, z, y, rad = 0.45) => {
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
-      x = clamp(x, -LIM + rad, LIM - rad); z = clamp(z, -LIM + rad, LIM - rad);
+      x = clamp(x, -LIMX + rad, LIMX - rad); z = clamp(z, -LIMZ + rad, LIMZ - rad);
       for (const s of W.solids) {
         if (x <= s.minX - rad || x >= s.maxX + rad || z <= s.minZ - rad || z >= s.maxZ + rad) continue;
         const dl = x - (s.minX - rad), dr = s.maxX + rad - x, dn = z - (s.minZ - rad), ds = s.maxZ + rad - z, m = Math.min(dl, dr, dn, ds);

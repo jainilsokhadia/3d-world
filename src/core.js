@@ -94,11 +94,19 @@ export function prepGeo(geo, matrix, isLine, color) {
   g.morphAttributes = {};
   return g;
 }
+// plain coloured toon meshes all go into one vertex-coloured bucket: a whole district of colours in one draw
+const plainToon = (m) => m.isMeshToonMaterial && !m.map && !m.vertexColors && !m.transparent && m.side === THREE.FrontSide && m.emissive.getHex() === 0 && m.gradientMap === gradientMap;
 function addToBucket(buckets, obj, matrix) {
-  const isLine = !!obj.isLineSegments;
-  const key = obj.material.uuid + (isLine ? 'L' : 'M');
-  if (!buckets.has(key)) buckets.set(key, { mat: obj.material, isLine, geos: [], cast: !obj.material.userData?.noShadow });
-  buckets.get(key).geos.push(prepGeo(obj.geometry, matrix, isLine));
+  const isLine = !!obj.isLineSegments, mat = obj.material;
+  if (!isLine && (plainToon(mat) || mat === vcMat)) {
+    const ns = !!mat.userData?.noShadow, key = ns ? 'VCn' : 'VCs';
+    if (!buckets.has(key)) buckets.set(key, { mat: vcMat, isLine: false, geos: [], cast: !ns });
+    buckets.get(key).geos.push(prepGeo(obj.geometry, matrix, false, mat === vcMat ? 'keep' : mat.color.getHex()));
+    return;
+  }
+  const key = mat.uuid + (isLine ? 'L' : 'M');
+  if (!buckets.has(key)) buckets.set(key, { mat, isLine, geos: [], cast: !mat.userData?.noShadow });
+  buckets.get(key).geos.push(prepGeo(obj.geometry, matrix, isLine, mat.vertexColors ? 'keep' : undefined));
 }
 function buildBuckets(buckets, target, shadows) {
   const out = [];

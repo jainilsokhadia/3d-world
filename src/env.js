@@ -69,8 +69,8 @@ export function createEnv(scene, R) {
   let rainInit = false;
   // puddles on the roads in the monsoon (riding through one splashes)
   const puddles = [];
-  const ROADS = [-450, -150, 150, 450];
-  for (let i = 0; i < 70; i++) { const r = ROADS[i % 4], t = rand(-440, 440), along = Math.random() < 0.5; puddles.push({ x: along ? r + rand(-7, 7) : t, z: along ? t : r + rand(-7, 7), r: rand(1.4, 2.6) }); }
+  const RXs = [-750, -450, -150, 150, 450, 750], RZs = [-450, -150, 150, 450];
+  for (let i = 0; i < 90; i++) { const along = Math.random() < 0.5; puddles.push(along ? { x: RXs[i % 6] + rand(-7, 7), z: rand(-440, 440), r: rand(1.4, 2.6) } : { x: rand(-740, 740), z: RZs[i % 4] + rand(-7, 7), r: rand(1.4, 2.6) }); }
   const pud = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5a7aa8, transparent: true, opacity: 0.6, depthWrite: false }), puddles.length);
   puddles.forEach((p, i) => pud.setMatrixAt(i, m4.compose(V(p.x, 0.06, p.z), new THREE.Quaternion(), V(p.r * 1.3, 1, p.r))));
   pud.visible = false; scene.add(pud);

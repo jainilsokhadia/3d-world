@@ -289,6 +289,10 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       }
       if (!P.grind && P.pos.y <= gh) land(gh);
     }
+    // bounce pads in the Fun Zone throw you high into the air
+    if (P.grounded && !P.grind && P.pos.y < 0.8 && W.pads) for (const pd of W.pads) {
+      if ((P.pos.x - pd.x) ** 2 + (P.pos.z - pd.z) ** 2 < pd.r * pd.r) { P.vy = 17; P.grounded = false; P.airT = 0; P.airTricks = []; ui.flash('BOING!', 'info'); audio.whoosh(); break; }
+    }
     if (kind !== 'boat' && W.inWater(P.pos.x, P.pos.z) && P.pos.y < 0.6) { audio.splash(); respawn('PAANI MEIN GAYA!'); return; }
     // traffic and animals
     for (const c of traffic.cars) {

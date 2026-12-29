@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { V, rand, pick, clamp, damp, angleDiff, toon, gradientMap, outlineThin, mesh, box, cyl, ball, bakeColored, bakeWhole, INK } from './core.js';
 import { buildVehicle, driverBust, TRAFFIC_TYPES, TRAFFIC_WEIGHTS } from './vehicles.js';
-import { ROADS } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const LINES = {

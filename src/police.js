@@ -1,7 +1,7 @@
 // Traffic police: they whistle when they see you break the rules, a jeep chases you, and you choose to pay, offer chai-paani, or run.
 import * as THREE from 'three';
 import { V, rand, pick, clamp, damp, angleDiff, box, cyl, ball, mesh, bakeColored, glow } from './core.js';
-import { ROADS } from './world.js';
+import { RX, RZ } from './world.js';
 import { lang } from './npc.js';
 
 const LINES = {
@@ -44,7 +44,7 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
   // a few officers stand at the junctions
   const officers = [];
   for (const [ix, iz] of [[1, 1], [2, 1], [1, 2], [2, 2], [0, 1], [3, 2]]) {
-    const x = ROADS[ix] + 11, z = ROADS[iz] + 11, m = cop(); m.position.set(x, 0, z); m.rotation.y = rand(0, Math.PI * 2); m.castShadow = true; scene.add(m);
+    const x = RX[ix + 1] + 11, z = RZ[iz] + 11, m = cop(); m.position.set(x, 0, z); m.rotation.y = rand(0, Math.PI * 2); m.castShadow = true; scene.add(m);
     officers.push({ m, pos: V(x, 0, z), cd: 0, down: 0 });
   }
   const J = jeep(); J.visible = false; scene.add(J);
@@ -72,10 +72,8 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
   function wrongSide() {
     const sp = player.speed; if (Math.abs(sp) < 6) return false;
     const d = player.dir.clone().multiplyScalar(Math.sign(sp)), x = player.pos.x, z = player.pos.z;
-    for (const r of ROADS) {
-      if (Math.abs(x - r) < 8.5 && Math.abs(d.z) > 0.7) return (x < r && d.z > 0) || (x > r && d.z < 0);   // north-south road
-      if (Math.abs(z - r) < 8.5 && Math.abs(d.x) > 0.7) return (z < r && d.x < 0) || (z > r && d.x > 0);   // east-west road
-    }
+    for (const r of RX) if (Math.abs(x - r) < 8.5 && Math.abs(d.z) > 0.7) return (x < r && d.z > 0) || (x > r && d.z < 0);   // north-south road
+    for (const r of RZ) if (Math.abs(z - r) < 8.5 && Math.abs(d.x) > 0.7) return (z < r && d.x < 0) || (z > r && d.x > 0);   // east-west road
     return false;
   }
   function clear() { P.wanted = null; J.visible = false; badge.hidden = true; P.cd = 12; }

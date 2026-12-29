@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
-import { V, rand, gradientMap } from './core.js';
+import { V, rand, pick, gradientMap } from './core.js';
 import { buildWorld } from './world.js';
 import { createCrowd, createTraffic, createAnimals, lang } from './npc.js';
 import { createPlayer } from './game.js';
@@ -152,6 +152,9 @@ const rimLight = new THREE.DirectionalLight(0xbfe0ff, 0.5); rimLight.position.se
 
 // ---------------- world and people ----------------
 const step = (p, text) => { if (window.__loadStep) window.__loadStep(p, text); return new Promise((r) => setTimeout(r, 0)); };   // lets the loading screen repaint
+await step(40, 'Painting the signs…');
+// the Japanese-style lettering on signs needs its font before the signs are drawn (give up after 3 seconds)
+try { if (document.fonts && document.fonts.load) await Promise.race([Promise.all([document.fonts.load('48px "Dela Gothic One"', 'ｶヨ丂ﾉ廾ﾑ匚'), document.fonts.load('40px "Bangers"')]), new Promise((r) => setTimeout(r, 3000))]); } catch (e) { /* use the fallback font */ }
 await step(45, 'Building the city…');
 const world = buildWorld(scene, { shadows: true });
 await step(65, 'Calling the crowd and traffic…');
@@ -318,6 +321,17 @@ function startGame(sel) {
   setTimeout(() => ui.hint(''), 5000);
 }
 
+// shopkeepers and stall owners call out when you come close
+let shopGap = 0;
+function shopTalk(dt) {
+  shopGap -= dt; if (!world.shops || !player.enabled) return;
+  for (const s of world.shops) {
+    s.cd -= dt;
+    if (shopGap > 0 || s.cd > 0 || Math.abs(player.speed) > 16) continue;
+    const dx = player.pos.x - s.x, dz = player.pos.z - s.z;
+    if (dx * dx + dz * dz < s.r * s.r) { ui.say(pick(s.lines), V(s.x, 3, s.z), 'talk', 'polite'); s.cd = 9; shopGap = 1.6; }
+  }
+}
 // riding through a monsoon puddle splashes the people nearby
 let splashCd = 0, clockT = 0;
 function splashCheck(dt) {
@@ -349,7 +363,7 @@ function tick(now) {
     if (!match.active) { missions.update(dt); police.update(dt); }
     minimap.update(dt);
     fest.update(dt, env);
-    splashCheck(dt);
+    splashCheck(dt); shopTalk(dt);
   }
   env.apply(dt, player, camera); sunLight.target.position.copy(player.pos);
   clockT -= dt; if (clockT <= 0) { clockT = 1; ui.setClock(new Date(), env); if (player.enabled) progress.run(player.score); }

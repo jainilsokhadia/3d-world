@@ -1,25 +1,25 @@
 // The map: a small corner map that turns with you, a full map you can open, or tucked away to a button.
 // Drawn on a 2D canvas from the world's own layout, so it costs almost nothing to show.
-import { LIM, ROADS, ROAD_W } from './world.js';
+import { LIMX, LIMZ, RX, RZ, ROAD_W } from './world.js';
 
 const hexCss = (c) => '#' + c.toString(16).padStart(6, '0');
 
 export function createMinimap(W, ui) {
   const $ = (id) => document.getElementById(id);
   const box = $('mapBox'), mini = $('miniMap'), big = $('bigMap'), full = $('mapFull');
-  const N = 1024, S = N / (LIM * 2);                       // base map: whole world, pixels per metre
-  const toX = (x) => (x + LIM) * S, toY = (z) => (z + LIM) * S;
-  const base = document.createElement('canvas'); base.width = base.height = N;
+  const NW = 1280, S = NW / (LIMX * 2), NH = Math.round(LIMZ * 2 * S);   // base map: whole world, pixels per metre
+  const toX = (x) => (x + LIMX) * S, toY = (z) => (z + LIMZ) * S;
+  const base = document.createElement('canvas'); base.width = NW; base.height = NH;
   const g = base.getContext('2d');
   // ---- the static layer, drawn once ----
   if (g && g.fillRect) {
-    g.fillStyle = '#9fd07a'; g.fillRect(0, 0, N, N);
+    g.fillStyle = '#9fd07a'; g.fillRect(0, 0, NW, NH);
     for (const zn of W.zones) { g.fillStyle = hexCss(zn.color ?? 0xcccccc); g.fillRect(toX(zn.minX), toY(zn.minZ), (zn.maxX - zn.minX) * S, (zn.maxZ - zn.minZ) * S); }
     g.fillStyle = '#3aa8ff'; for (const w of W.water) g.fillRect(toX(w.minX), toY(w.minZ), (w.maxX - w.minX) * S, (w.maxZ - w.minZ) * S);
     g.fillStyle = '#5b5f72';
-    for (const r of ROADS) { g.fillRect(toX(r - ROAD_W / 2), 0, ROAD_W * S, N); g.fillRect(0, toY(r - ROAD_W / 2), N, ROAD_W * S); }
+    for (const r of RX) g.fillRect(toX(r - ROAD_W / 2), 0, ROAD_W * S, NH); for (const r of RZ) g.fillRect(0, toY(r - ROAD_W / 2), NW, ROAD_W * S);
     g.strokeStyle = 'rgba(255, 210, 63, .8)'; g.lineWidth = 1; g.setLineDash && g.setLineDash([4, 4]);
-    for (const r of ROADS) { g.beginPath(); g.moveTo(toX(r), 0); g.lineTo(toX(r), N); g.moveTo(0, toY(r)); g.lineTo(N, toY(r)); g.stroke(); }
+    for (const r of RX) { g.beginPath(); g.moveTo(toX(r), 0); g.lineTo(toX(r), NH); g.stroke(); } for (const r of RZ) { g.beginPath(); g.moveTo(0, toY(r)); g.lineTo(NW, toY(r)); g.stroke(); }
     g.setLineDash && g.setLineDash([]);
     const rect = (cx, cz, ux, uz, hu, hv, fill) => {
       g.save(); g.translate(toX(cx), toY(cz)); g.rotate(Math.atan2(uz, ux)); g.fillStyle = fill; g.fillRect(-hu * S, -hv * S, hu * 2 * S, hv * 2 * S); g.restore();
@@ -31,7 +31,7 @@ export function createMinimap(W, ui) {
       g.fillStyle = '#d9a85c'; g.fillRect(toX(p.x - p.half), toY(p.z - p.half), p.half * 2 * S, p.half * 2 * S);
       g.strokeStyle = '#8a5a24'; g.lineWidth = 1; g.beginPath(); g.moveTo(toX(p.x - p.half), toY(p.z - p.half)); g.lineTo(toX(p.x + p.half), toY(p.z + p.half)); g.moveTo(toX(p.x + p.half), toY(p.z - p.half)); g.lineTo(toX(p.x - p.half), toY(p.z + p.half)); g.stroke();
     }
-    g.strokeStyle = 'rgba(27, 21, 48, .5)'; g.lineWidth = 2; g.strokeRect(1, 1, N - 2, N - 2);
+    g.strokeStyle = 'rgba(27, 21, 48, .5)'; g.lineWidth = 2; g.strokeRect(1, 1, NW - 2, NH - 2);
   }
 
   const M = { mode: ['mini', 'max', 'off'].includes(ui.sel.map) ? ui.sel.map : 'mini', t: 0 };
@@ -92,13 +92,13 @@ export function createMinimap(W, ui) {
   // the full map: north up, every district named, you as an arrow
   function drawBig() {
     if (!player) return;
-    const css = Math.min(window.innerWidth * 0.92, window.innerHeight * 0.78, 720), dpr = fit(big, css, css), ctx = big.getContext('2d'); if (!ctx || !ctx.save) return;
-    big.style.width = big.style.height = css + 'px';
-    const k = big.width / N;
+    const css = Math.min(window.innerWidth * 0.92, (window.innerHeight * 0.74) * NW / NH, 960), cssH = css * NH / NW, dpr = fit(big, css, cssH), ctx = big.getContext('2d'); if (!ctx || !ctx.save) return;
+    big.style.width = css + 'px'; big.style.height = cssH + 'px';
+    const k = big.width / NW;
     ctx.clearRect(0, 0, big.width, big.height); ctx.drawImage(base, 0, 0, big.width, big.height);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (const zn of W.zones) {
-      const px = toX(zn.cx) * k, py = toY(zn.cz - 105) * k;
+      const px = toX(zn.cx) * k, py = toY(zn.cz - 112) * k;
       ctx.font = `${13 * dpr}px "Bangers", Impact, sans-serif`;
       ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#1b1530'; ctx.strokeText(zn.label || zn.name, px, py); ctx.fillStyle = '#fff'; ctx.fillText(zn.label || zn.name, px, py);
     }
