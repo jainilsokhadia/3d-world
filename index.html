@@ -208,6 +208,9 @@
   #loader .bar { width: min(260px, 70vw); height: 12px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; overflow: hidden; }
   #loader .bar i { display: block; height: 100%; width: 8%; background: linear-gradient(90deg, #ff9933, #ff3d7f); border-radius: 6px; transition: width .4s ease; }
 
+  .gear { display: inline-block; min-width: 1.3em; margin-left: 4px; padding: 0 5px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); text-align: center; font-size: .8em; }
+  .gear.pop { animation: gearpop .3s ease-out; }
+  @keyframes gearpop { 0% { transform: scale(1.5); background: #ffd23f; } 100% { transform: scale(1); } }
   /* phone control settings */
   :root { --bs: 1; --js: 1; }
   #btns button { width: calc(64px * var(--bs)); height: calc(64px * var(--bs)); }
@@ -293,7 +296,7 @@
 <div id="look"></div>
 <div id="bubbles"></div>
 <div id="impact"></div>
-<div id="hud"><div class="score comic">★ <span id="score">0</span> <span id="coins" class="coins">₹ 0</span></div><div class="speed comic"><span id="speed">0</span> KM/H</div><div id="chain"><div id="chainBar"></div></div><div id="fps" hidden></div></div>
+<div id="hud"><div class="score comic">★ <span id="score">0</span> <span id="coins" class="coins">₹ 0</span></div><div class="speed comic"><span id="speed">0</span> KM/H <span id="gear" class="gear" hidden></span></div><div id="chain"><div id="chainBar"></div></div><div id="fps" hidden></div></div>
 <div id="zone" class="comic"></div>
 <div id="clock"></div>
 <div id="mission" hidden></div>

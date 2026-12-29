@@ -154,8 +154,9 @@ export function createUI(host) {
   const ui = {
     isTouch, sel, buildMenus,
     setScore(s) { $('score').textContent = s.toLocaleString('en-IN'); },
-    setSpeed(kmh, chain, frac) {
+    setSpeed(kmh, chain, frac, gear = '') {
       $('speed').textContent = Math.round(kmh);
+      const g = $('gear'); if (g && g.textContent !== gear) { g.textContent = gear; g.hidden = !gear; g.classList.remove('pop'); void g.offsetWidth; if (gear && gear !== 'N') g.classList.add('pop'); }
       $('chainBar').style.transform = `scaleX(${clamp(frac, 0, 1)})`; $('chainBar').parentElement.style.opacity = chain ? 1 : 0;
     },
     setFps(t) { $('fps').textContent = t; },

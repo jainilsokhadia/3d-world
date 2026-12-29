@@ -217,6 +217,20 @@ export function createTraffic(scene, W, count, say) {
   const pickType = () => { const tot = TRAFFIC_WEIGHTS.reduce((a, b) => a + b, 0); let r = Math.random() * tot; for (let i = 0; i < TRAFFIC_TYPES.length; i++) { r -= TRAFFIC_WEIGHTS[i]; if (r <= 0) return TRAFFIC_TYPES[i]; } return TRAFFIC_TYPES[0]; };
   const cars = [];
   const nodes = W.road.nodes;
+  // Where to aim next: straight on goes to the junction itself; a turn starts a curve a few metres before it.
+  function plan(v) {
+    const d = dirOf(v.A, v.B), e = dirOf(v.B, v.C), c = corner(v.B, d, e);
+    const straight = e[0] === d[0] && e[1] === d[1], uturn = e[0] === -d[0] && e[1] === -d[1];
+    const seg = Math.hypot(v.B.x - v.A.x, v.B.z - v.A.z), rt = Math.min(9, seg * 0.4);
+    v.d = d; v.turnPlan = null;
+    if (straight || uturn) { v.way = c; return; }
+    v.way = V(c.x - d[0] * rt, 0, c.z - d[1] * rt);
+    const p2 = V(c.x + e[0] * rt, 0, c.z + e[1] * rt);
+    let len = 0, last = v.way; for (let k = 1; k <= 8; k++) { const q = bez(v.way, c, p2, k / 8); len += q.distanceTo(last); last = q; }
+    v.turnPlan = { p0: v.way, p1: c, p2, len };
+  }
+  const bez = (a, b, c, t) => V((1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * b.x + t * t * c.x, 0, (1 - t) * (1 - t) * a.z + 2 * (1 - t) * t * b.z + t * t * c.z);
+  const advance = (v) => { v.A = v.B; v.B = v.C; const opts = v.B.adj.filter((n) => n !== v.A); v.C = opts.length ? pick(opts) : v.A; plan(v); };
   for (let i = 0; i < count; i++) {
     const [type, colors] = pickType(), m = buildVehicle(type, pick(colors));
     const skin = pick([0xc68642, 0x8d5524, 0xe0ac69, 0xf1c27d]), shirt = pick([0xffffff, 0x2ec4ff, 0xff9933, 0xc0392b, 0x7ed957]);
@@ -232,7 +246,7 @@ export function createTraffic(scene, W, count, say) {
     const [lx, lz] = left(d[0], d[1]);
     const v = { m, type, A, B, C, pos: V(A.x + (B.x - A.x) * t + lx * LANE, 0, A.z + (B.z - A.z) * t + lz * LANE), heading: Math.atan2(-d[0], -d[1]),
       speed: 0, cruise: type === 'bus' || type === 'truck' ? 11 : type === 'riksha' ? 10 : rand(12, 17), radius: Math.max(1, (m.width || 0.9) * 0.6), len: m.length || 2, wait: 0, honk: rand(0, 4), spin: 0, spinV: 0, mood: pickMood() };
-    v.way = corner(B, d, dirOf(B, C));
+    plan(v);
     cars.push(v);
   }
   const fwd = V(), rel = V();
@@ -256,20 +270,29 @@ export function createTraffic(scene, W, count, say) {
           if (a > 0 && a < 6 + (v.len + o.len) / 2 && Math.abs(dx * fwd.z - dz * fwd.x) < 2.2) { target = Math.min(target, o.speed * 0.8); }
         }
         if (v.wait > 0) target = 0;
+        if (v.turn) target = Math.min(target, 8);
+        else if (v.turnPlan) { const dd = Math.hypot(v.way.x - v.pos.x, v.way.z - v.pos.z); if (dd < 16) target = Math.min(target, 8 + dd * 0.5); }   // ease off before a corner
         v.speed = damp(v.speed, target, target < v.speed ? 4 : 1.2, dt);
         if (v.spinV) { v.spin += v.spinV * dt; v.spinV = damp(v.spinV, 0, 2, dt); if (Math.abs(v.spinV) < 0.1) v.spinV = 0; }
-        const dx = v.way.x - v.pos.x, dz = v.way.z - v.pos.z, dist = Math.hypot(dx, dz);
-        if (dist < 1.5) {
-          const prevD = dirOf(v.A, v.B);
-          v.A = v.B; v.B = v.C;
-          const opts = v.B.adj.filter((n) => n !== v.A);
-          v.C = opts.length ? pick(opts) : v.A;
-          v.way = corner(v.B, dirOf(v.A, v.B), dirOf(v.B, v.C));
-          void prevD;
+        if (v.turn) {
+          // follow the curve through the junction, slowing for it
+          const tp = v.turn;
+          tp.t = Math.min(1, tp.t + v.speed * dt / tp.len);
+          const q = bez(tp.p0, tp.p1, tp.p2, tp.t), dx = q.x - v.pos.x, dz = q.z - v.pos.z;
+          if (dx * dx + dz * dz > 1e-6) v.heading = Math.atan2(-dx, -dz);
+          v.pos.copy(q);
+          if (tp.t >= 1) { v.turn = null; advance(v); }
         } else {
-          const step = Math.min(dist, v.speed * dt);
-          v.pos.x += dx / dist * step; v.pos.z += dz / dist * step;
-          if (v.speed > 0.5) v.heading += angleDiff(Math.atan2(-dx, -dz), v.heading) * Math.min(1, dt * 4);
+          const dx = v.way.x - v.pos.x, dz = v.way.z - v.pos.z, dist = Math.hypot(dx, dz);
+          const passed = (dx * v.d[0] + dz * v.d[1]) < 0.3;
+          if (dist < 0.6 || passed) {
+            if (v.turnPlan) { v.turn = { ...v.turnPlan, p0: v.pos.clone(), t: 0 }; v.turnPlan = null; }
+            else advance(v);
+          } else {
+            const step = Math.min(dist, v.speed * dt);
+            v.pos.x += dx / dist * step; v.pos.z += dz / dist * step;
+            if (v.speed > 0.5) v.heading += angleDiff(Math.atan2(-dx, -dz), v.heading) * Math.min(1, dt * 6);
+          }
         }
         v.m.group.position.copy(v.pos); v.m.group.rotation.y = v.heading + v.spin;
         for (const w of v.m.wheels) w.rotation.x -= v.speed / (w.userData.r || 0.3) * dt;

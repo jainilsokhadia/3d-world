@@ -121,12 +121,16 @@ export function buildRider(id, outfit = null) {
   rig.update = (anim = {}) => {
     const p = rig.pose; if (!p) return;
     const inv = 1 / (c.scale || 1);
-    const lean = p.lean + (anim.superman || 0) * 0.6 - (anim.nohand || 0) * 0.2;
+    const lean = p.lean + (anim.superman || 0) * 0.6 - (anim.nohand || 0) * 0.2 + (p.seated ? 0 : (anim.tuck || 0) * 0.12);   // tuck in on the gas, sit up on the brakes
     torso.position.copy(p.hip).multiplyScalar(inv); torso.rotation.set(-lean, 0, 0);
     head.rotation.x = lean * 0.75;
     const local = (x, y, z) => V(x, y, z).applyEuler(torso.rotation).add(torso.position);
     const sL = local(-0.2, 0.47, 0), sR = local(0.2, 0.47, 0);
     const hL = p.handL.clone().multiplyScalar(inv), hR = p.handR.clone().multiplyScalar(inv);
+    if (p.wheel && anim.wheel) {   // hands stay on the steering wheel as it turns
+      const ax = V(0, 0, 1).applyAxisAngle(V(1, 0, 0), p.wheel.tilt), c = p.wheel.c.clone().multiplyScalar(inv), a = Math.max(-1.1, Math.min(1.1, anim.wheel));
+      hL.sub(c).applyAxisAngle(ax, a).add(c); hR.sub(c).applyAxisAngle(ax, a).add(c);
+    }
     const up = anim.nohand || 0, punch = anim.punch || 0;
     if (up) { hL.lerp(sL.clone().add(V(-0.25, 0.5, 0.05)), up); hR.lerp(sR.clone().add(V(0.25, 0.5, 0.05)), up); }
     if (punch) hR.lerp(sR.clone().add(V(0.15, 0.02, -0.6)), punch);
@@ -134,6 +138,11 @@ export function buildRider(id, outfit = null) {
     limb2(arms[1], sR, hR, UPPER_ARM, FOREARM, V(0.7, -0.6, 0.45));
     const pL = local(-0.1, -0.02, 0.02), pR = local(0.1, -0.02, 0.02);
     const fL = p.footL.clone().multiplyScalar(inv), fR = p.footR.clone().multiplyScalar(inv);
+    if (p.crank && anim.crankA !== undefined) {   // feet ride the pedals round
+      const t = anim.crankA, r = p.crank.r, c = p.crank.c.clone().multiplyScalar(inv);
+      fL.copy(c).add(V(-0.13, -r * Math.sin(t), r * Math.cos(t)).multiplyScalar(inv)); fR.copy(c).add(V(0.13, r * Math.sin(t), -r * Math.cos(t)).multiplyScalar(inv));
+    }
+    if (anim.shift) fL.y += anim.shift * 0.08 * inv;   // left foot flicks the gear lever
     const sup = anim.superman || 0, kick = anim.kick || 0;
     if (sup) { fL.lerp(pL.clone().add(V(-0.12, 0.25, 0.8)), sup); fR.lerp(pR.clone().add(V(0.12, 0.25, 0.8)), sup); }
     if (kick) fR.lerp(pR.clone().add(V(0.75, -0.25, -0.2)), kick);

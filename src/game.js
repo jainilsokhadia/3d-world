@@ -82,6 +82,15 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     tiltIn.add(rig.root);
     const hc = (m.height || 1) * 0.5; airG.position.y = hc; airIn.position.y = -hc;
+    // engines: gears, nitro flame out of the exhaust
+    P.motor = !!m.exhaust; P.gear = 1; P.shiftT = 0; P.crankA = 0; P.wheelA = 0; P.barA = 0; P.lift = 0;
+    P.flame = null;
+    if (m.exhaust) {
+      const fl = new THREE.Group(); fl.position.copy(m.exhaust); fl.visible = false;
+      const cone = (r, l, c, o) => { const g = new THREE.ConeGeometry(r, l, 10, 1, true); g.translate(0, -l / 2, 0); g.rotateX(-Math.PI / 2); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); };
+      fl.add(cone(0.11, 0.9, 0x3d8bff, 0.75)); fl.add(cone(0.06, 0.55, 0xd8f4ff, 0.9));
+      m.group.add(fl); P.flame = fl;
+    }
     shadow.scale.set((m.width || 0.7) * 0.9 + 0.3, 1, (m.length || 1.4) * 0.6);
     ui.setRideLabels(P.stats);
     resetTricks();
@@ -208,17 +217,31 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (s.thump) { P.thumpT = (P.thumpT || 0) - dt; if (P.thumpT <= 0) { audio.thump(); P.thumpT = 0.32 - clamp(Math.abs(P.speed) / s.max, 0, 1) * 0.2 - (inp.throttle > 0 ? 0.04 : 0); } }
     const boosting = inp.boost && inp.throttle > 0;
     const top = boosting ? s.boost : s.max;
+    // gears: the engine shifts up as you speed up, with a short dip in pull while it changes
+    if (P.motor) {
+      const g = Math.min(5, 1 + Math.floor(clamp(Math.abs(P.speed) / s.max, 0, 0.999) * 5));
+      if (g !== P.gear) { if (g > P.gear && inp.throttle > 0 && P.speed > 0) { P.shiftT = 0.24; P.shiftPuff = true; } P.gear = g; }
+      if (P.shiftT > 0) P.shiftT -= dt;
+      if (boosting && !P.nitroOn && Math.abs(P.speed) > s.max * 0.6) ui.flash('NITRO!', 'good');
+      P.nitroOn = boosting;
+    }
     // throttle and brake
     if (P.grounded || P.grind) {
-      if (inp.throttle > 0) { if (P.speed < top) P.speed = Math.min(top, P.speed + s.accel * inp.throttle * dt * (boosting ? 1.6 : 1)); else P.speed = damp(P.speed, top, 1.5, dt); }
-      else if (inp.throttle < 0) { if (P.speed > 0.5) P.speed = Math.max(0, P.speed - 26 * dt); else P.speed = Math.max(-s.max * 0.35, P.speed - s.accel * 0.6 * dt); }
+      if (inp.throttle > 0) { if (P.speed < top) P.speed = Math.min(top, P.speed + s.accel * inp.throttle * dt * (boosting ? 1.6 : 1) * (P.shiftT > 0 ? 0.35 : 1)); else P.speed = damp(P.speed, top, 1.5, dt); }
+      else if (inp.throttle < 0) { if (P.speed > 0.5) P.speed = Math.max(0, P.speed - 26 * dt); else P.speed = Math.max(-Math.min(s.max * 0.3, 6.5), P.speed - s.accel * 0.6 * dt); }
       else P.speed = damp(P.speed, 0, kind === 'two' ? 0.35 : 0.6, dt);
     }
     // steering
     const sp = Math.abs(P.speed), sgn = P.speed >= 0 ? 1 : -1;
     const stuntHeld = inp.stunt && P.grounded && !P.grind;
     const drifting = stuntHeld && kind === 'car' && sp > 7;
-    if (P.grounded && !P.grind) {
+    const carLike = kind === 'car' || kind === 'riksha';
+    P.wheelA = damp(P.wheelA, clamp(inp.steer, -1, 1) * 0.55 / (1 + sp / 12), 7, dt);   // less lock at speed, like a real car
+    if (P.grounded && !P.grind && carLike && !drifting && P.pivotT <= 0) {
+      // front wheels steer and the car follows them: no turning on the spot, reversing swings the nose the other way
+      const wb = (P.model.length || 3.4) * 0.62, lim = s.turn;
+      P.heading -= clamp(P.speed * Math.tan(P.wheelA) / wb, -lim, lim) * dt;
+    } else if (P.grounded && !P.grind) {
       let rate = s.turn * clamp(sp / 5, kind === 'jcb' ? 0.35 : Math.abs(inp.steer) > 0.1 ? 0.45 : 0, 1) * (sp > 20 ? 0.8 : 1);   // you can always turn a little, even when stopped against a wall
       if (drifting) rate *= 1.7;
       P.heading -= inp.steer * rate * dt * (sp < 1 ? 1 : sgn);
@@ -408,8 +431,14 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     root.position.copy(P.pos); root.rotation.y = P.heading;
     airG.rotation.y = P.spin; airG.rotation.x = P.flip; if (!P.crashed) airG.rotation.z = P.roll;
     // wheelie pivots at the back wheel, stoppie at the front
-    const half = (m.length || 1.3) * 0.38, pv = P.pitch >= 0 ? half : -half;
-    pitchG.position.z = pv; pitchIn.position.z = -pv; pitchG.rotation.x = P.pitch;
+    // engines: the nose lifts a little as you pull away or change gear and dips when you brake
+    const two0 = s.kind === 'two';
+    let liftT = 0;
+    if (P.motor && P.grounded && !P.crashed) liftT = (inp.throttle > 0 && P.speed > 0 && P.speed < s.max * 0.7 ? 0.035 : inp.throttle < 0 && P.speed > 2 ? -0.03 : 0) + (P.shiftT > 0 ? (two0 ? 0.07 : 0.025) : 0);
+    P.lift = damp(P.lift, liftT, 9, dt);
+    const ptc = P.pitch + P.lift;
+    const half = (m.length || 1.3) * 0.38, pv = ptc >= 0 ? half : -half;
+    pitchG.position.z = pv; pitchIn.position.z = -pv; pitchG.rotation.x = ptc;
     // lean into turns on two wheels; two-wheel tilt on autos and cars
     const two = s.kind === 'two' || s.kind === 'boat';
     const leanT = two && P.grounded ? -P.steerLast * clamp(Math.abs(P.speed) / 12, 0, 1) * 0.35 * (Math.abs(inp.steer) > 0.1 ? 1 : 0) : 0;
@@ -417,19 +446,36 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     const tw = (m.width || 1) * 0.5, side = P.tilt >= 0 ? tw : -tw;
     tiltG.position.x = two ? 0 : side; tiltIn.position.x = two ? 0 : -side; tiltG.rotation.z = two ? P.lean : P.tilt;
     if (m.framePivot) m.framePivot.rotation.y = P.whip;
-    if (m.frontPivot) m.frontPivot.rotation.y = clamp(inp.steer, -1, 1) * -0.35;
-    for (const w of m.wheels) { w.rotation.x -= P.speed / (w.userData.r || 0.3) * dt; if (w.userData.front !== undefined) w.rotation.y = w.userData.front ? inp.steer * -0.4 : 0; }
+    P.barA = damp(P.barA, clamp(inp.steer, -1, 1) * -0.35, 10, dt);
+    if (m.frontPivot) m.frontPivot.rotation.y = P.barA;
+    // wheels roll about their axle, front wheels steer (steer first, then roll, so they don't wobble)
+    for (const w of m.wheels) { w.rotation.order = 'YXZ'; w.rotation.x -= P.speed / (w.userData.r || 0.3) * dt; if (w.userData.front !== undefined) w.rotation.y = w.userData.front ? -P.wheelA : 0; }
+    // pedals turn while you pedal and stop when you coast
+    if (m.crank) { if (inp.throttle > 0 && P.grounded && P.speed > -0.2) P.crankA -= Math.max(2.5, P.speed / 0.34 / 2.4) * dt; m.crank.rotation.x = P.crankA; }
+    if (m.steerWheel) m.steerWheel.spin.rotation.z = -P.wheelA * 2.6;
+    if (P.flame) {
+      const on = !!(inp.boost && inp.throttle > 0 && Math.abs(P.speed) > s.max * 0.8 && !P.crashed);
+      P.flame.visible = on; if (on) P.flame.scale.set(1, 1, rand(0.75, 1.35));
+    }
     if (m.loader) m.loader.rotation.x = damp(m.loader.rotation.x, P.digT > 0.5 ? 0.5 : inp.stunt ? -0.6 : 0, 6, dt);
     if (m.boom) m.boom.rotation.x = Math.sin(performance.now() * 0.0015) * 0.1 + (P.digT > 0 ? -0.4 : 0);
     // rider animation
     const A = P.anim;
+    A.crankA = m.crank ? P.crankA : undefined; A.wheel = m.steerWheel ? -P.wheelA * 2.6 : 0;
+    A.tuck = damp(A.tuck || 0, P.motor || m.crank ? (inp.throttle > 0 ? 1 : inp.throttle < 0 && P.speed > 1 ? -1 : 0) : 0, 5, dt);
+    A.shift = damp(A.shift || 0, P.shiftT > 0 && two0 ? 1 : 0, 20, dt);
+    if (P.shiftPuff) {   // a little smoke puff from the exhaust on each gear change
+      P.shiftPuff = false; const a = aura[auraI++ % aura.length]; a.t = 0.45; a.sp.visible = true;
+      a.sp.position.copy(m.exhaust).applyMatrix4(m.group.matrixWorld); a.sp.material.color.setHex(0x9aa0b4);
+    }
     A.punch = damp(A.punch, P.punchT > 0 ? 1 : 0, 18, dt); A.kick = damp(A.kick, P.kickT > 0 ? 1 : 0, 16, dt);
     A.nohand = damp(A.nohand, P.nohandT > 0 ? 1 : 0, 12, dt); A.superman = damp(A.superman, P.superT > 0 ? 1 : 0, 10, dt);
     P.rig.update(A);
     auraT -= dt;
     if (inp.boost && inp.throttle > 0 && Math.abs(P.speed) > s.max * 0.9 && auraT <= 0) {
       auraT = 0.05; const a = aura[auraI++ % aura.length]; a.t = 0.45; a.sp.visible = true;
-      a.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 1.3) * 0.6).add(V(rand(-0.3, 0.3), (m.height || 1) * 0.6, rand(-0.3, 0.3)));
+      if (m.exhaust) a.sp.position.copy(m.exhaust).applyMatrix4(m.group.matrixWorld).addScaledVector(P.dir, -0.6).add(V(rand(-0.15, 0.15), rand(-0.1, 0.15), rand(-0.15, 0.15)));
+      else a.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 1.3) * 0.6).add(V(rand(-0.3, 0.3), (m.height || 1) * 0.6, rand(-0.3, 0.3)));
       a.sp.material.color.setHex(pick([0xff7ad9, 0x7ae0ff, 0xffe07a]));
     }
     for (const a of aura) { if (a.t <= 0) continue; a.t -= dt; a.sp.material.opacity = Math.max(0, a.t / 0.45) * 0.55; a.sp.scale.setScalar(1 + (0.45 - a.t) * 4); if (a.t <= 0) a.sp.visible = false; }
@@ -482,9 +528,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (P.pointAng === undefined) P.pointAng = off;
     else if (Math.abs(angleDiff(off, P.pointAng)) > 0.6) { P.pointRef = P.heading + cam.yawOff; P.pointAng = off; }
     if (!P.grounded && !P.grind) return { ...inp, steer: clamp(pt.x * 1.3, -1, 1), pitch: clamp(-pt.y * 1.3, -1, 1), throttle: 0 };
+    // pulling the stick back (towards you): brake, then reverse straight back. Left or right steers the tail.
+    if (Math.abs(off) > 2.45) { P.pointRef = P.heading + cam.yawOff; P.pointAng = off; return { ...inp, steer: clamp(pt.x * 1.2, -1, 1), throttle: -clamp(pt.mag * 1.25, 0, 1), boost: false, pitch: 0 }; }
     if (Math.abs(off) < 0.4) P.pointRef += angleDiff(P.heading, P.pointRef) * Math.min(1, dt * 1.5);   // pushing ahead: follow the camera
     const want = P.pointRef - off, diff = angleDiff(want, P.heading);
-    const behind = Math.abs(diff) > 2.4;
+    const behind = Math.abs(diff) > 2.4 && Math.abs(off) < 2.0;
     return { ...inp, steer: clamp(-diff * 2.4, -1, 1), throttle: behind && P.speed > 7 ? -1 : clamp(pt.mag * 1.25, 0, 1), boost: pt.mag > 0.97 && !behind, pitch: 0 };
   }
   P.update = (dt, rawInp, camObj) => {
@@ -495,7 +543,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     let first = true;
     while (acc >= 1 / 120) { step(1 / 120, first ? inp : { ...inp, pressed: {} }); first = false; acc -= 1 / 120; }
     visuals(dt, inp); camera(camObj, dt, inp);
-    ui.setSpeed(Math.abs(P.speed) * 3.6, P.chainT > 0 ? P.chain.length : 0, P.chainT / 2.5);
+    ui.setSpeed(Math.abs(P.speed) * 3.6, P.chainT > 0 ? P.chain.length : 0, P.chainT / 2.5, P.motor ? (P.speed < -0.5 ? 'R' : Math.abs(P.speed) < 0.5 ? 'N' : String(P.gear)) : '');
   };
   P.setRide = setRide; P.spawn = spawn; P.respawn = respawn; P.crash = crash; P.root = root; P.cam = cam;
   return P;

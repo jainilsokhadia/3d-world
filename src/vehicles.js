@@ -42,6 +42,25 @@ function carWheel(r, w, hub = 0xcfd6e6) {
   for (let i = 0; i < 3; i++) { const s = mesh(new THREE.BoxGeometry(w + 0.04, 0.05, r * 1.1), 0x8a90a6, { outline: false }); s.rotation.x = i * Math.PI / 3; g.add(s); }
   const baked = bakeColored(g); const out = new THREE.Group(); out.add(baked); out.userData.r = r; return out;
 }
+// pedals that turn with the rider's feet (kept separate from the baked frame so they can spin)
+function crankSet(BB, r, CH) {
+  const c = new THREE.Group(); c.position.copy(BB);
+  c.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 12).rotateZ(Math.PI / 2), 0xb8bcc8, { outline: false }));   // chainring
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group(); arm.position.x = sx * 0.07; c.add(arm);
+    arm.add(limb(V(0, 0, 0), V(0, 0, sx * r), 0.014, CH, false));
+    arm.add(box(0.1, 0.025, 0.07, 0x2a2540, sx * 0.05, 0, sx * r, false));
+  }
+  return c;
+}
+function steeringWheel(C, R = 0.17, tilt = -0.45) {
+  const tiltG = new THREE.Group(); tiltG.position.copy(C); tiltG.rotation.x = tilt;
+  const spin = new THREE.Group(); tiltG.add(spin);
+  spin.add(mesh(new THREE.TorusGeometry(R, 0.022, 6, 20), 0x23202e, { outline: false }));
+  for (let i = 0; i < 3; i++) { const sp = mesh(new THREE.BoxGeometry(0.02, R, 0.02), 0x5a6080, { outline: false }); sp.position.set(Math.sin(i * 2.09) * R / 2, Math.cos(i * 2.09) * R / 2, 0); sp.rotation.z = -i * 2.09; spin.add(sp); }
+  spin.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 10).rotateX(Math.PI / 2), 0xff3d7f, { outline: false }));
+  return { tiltG, spin, tilt };
+}
 function finish(model) { model.statics.forEach((grp) => bakeGroupColored(grp)); return model; }
 
 // Every builder returns: group (y=0 at ground, forward is -z), wheels, pivots used by tricks, and the rider pose.
@@ -57,15 +76,14 @@ const BUILDERS = {
     for (const sx of [-0.06, 0.06]) { frame.add(limb(R.clone().setX(sx), BB.clone().setX(sx * 0.6), 0.024, FR)); frame.add(limb(R.clone().setX(sx), S.clone().setX(sx * 0.3), 0.022, FR)); front.add(limb(H2.clone().setX(sx), F.clone().setX(sx), 0.024, FR)); }
     frame.add(limb(BB, S, 0.03, FR)); frame.add(limb(S, H1, 0.032, FR)); frame.add(limb(BB, H2, 0.034, FR)); frame.add(limb(H2, H1, 0.042, FR));
     frame.add(limb(S, V(0, 0.8, 0.33), 0.018, CH, false)); frame.add(box(0.12, 0.05, 0.26, 0x2a2540, 0, 0.82, 0.36));
-    frame.add(limb(V(0.07, 0.3, 0.06), V(0.07, 0.3, -0.11), 0.016, CH, false)); frame.add(limb(V(-0.07, 0.3, 0.06), V(-0.07, 0.3, 0.23), 0.016, CH, false));
-    frame.add(box(0.1, 0.025, 0.08, 0x2a2540, 0.12, 0.3, -0.11)); frame.add(box(0.1, 0.025, 0.08, 0x2a2540, -0.12, 0.3, 0.23));
+    const crank = crankSet(BB, 0.17, CH); frame.add(crank);
     for (const sx of [-0.14, 0.14]) frame.add(limb(V(sx * 0.4, 0.34, 0.5), V(sx, 0.34, 0.5), 0.03, CH));
     front.add(limb(H1, V(0, 0.94, -0.36), 0.03, CH)); front.add(limb(V(-0.3, 1.04, -0.34), V(0.3, 1.04, -0.34), 0.017, CH));
     for (const sx of [-1, 1]) { front.add(limb(V(sx * 0.06, 0.93, -0.36), V(sx * 0.22, 1.04, -0.34), 0.016, CH)); front.add(limb(V(sx * 0.24, 1.04, -0.34), V(sx * 0.34, 1.04, -0.34), 0.028, toon(0x2a2540))); }
     const rw = bikeWheel(0.3, 0.045, 0x23203a, 0xffe14d); rw.position.copy(R); frame.add(rw);
     const fw = bikeWheel(0.3, 0.045, 0x23203a, 0xffe14d); fw.position.copy(F); front.add(fw);
-    return finish({ group, wheels: [rw, fw], framePivot, frontPivot, statics: [frame, front], height: 1.0, length: 1.3,
-      pose: { hip: V(0, 1.0, 0.16), lean: 0.45, handL: V(-0.28, 1.05, -0.34), handR: V(0.28, 1.05, -0.34), footL: V(-0.12, 0.34, 0.23), footR: V(0.12, 0.34, -0.11), stand: true } });
+    return finish({ group, wheels: [rw, fw], framePivot, frontPivot, crank, statics: [frame, front], height: 1.0, length: 1.3,
+      pose: { crank: { c: BB.clone(), r: 0.17 }, hip: V(0, 1.0, 0.16), lean: 0.45, handL: V(-0.28, 1.05, -0.34), handR: V(0.28, 1.05, -0.34), footL: V(-0.12, 0.34, 0.23), footR: V(0.12, 0.34, -0.11), stand: true } });
   },
   cycle(color = 0x23202e) {
     const group = new THREE.Group(), HT = V(0, 0, -0.5);
@@ -81,10 +99,11 @@ const BUILDERS = {
     front.add(limb(H1, V(0, 1.12, -0.46), 0.024, CH)); front.add(limb(V(-0.32, 1.14, -0.3), V(0.32, 1.14, -0.3), 0.018, CH));
     for (const sx of [-1, 1]) front.add(limb(V(sx * 0.02, 1.12, -0.46), V(sx * 0.3, 1.14, -0.3), 0.016, CH));
     front.add(ball(0.04, 0xffe14d, 0.22, 1.18, -0.32));   // bell
+    const crank = crankSet(BB, 0.17, CH); frame.add(crank);
     const rw = bikeWheel(0.38, 0.03, 0x23203a, 0xe6ecff, 12); rw.position.copy(R); frame.add(rw);
     const fw = bikeWheel(0.38, 0.03, 0x23203a, 0xe6ecff, 12); fw.position.copy(F); front.add(fw);
-    return finish({ group, wheels: [rw, fw], frontPivot, statics: [frame, front], height: 1.2, length: 1.6,
-      pose: { hip: V(0, 1.04, 0.24), lean: 0.2, handL: V(-0.3, 1.14, -0.3), handR: V(0.3, 1.14, -0.3), footL: V(-0.14, 0.42, 0.1), footR: V(0.14, 0.22, -0.05) } });
+    return finish({ group, wheels: [rw, fw], frontPivot, crank, statics: [frame, front], height: 1.2, length: 1.6,
+      pose: { crank: { c: BB.clone(), r: 0.17 }, hip: V(0, 1.04, 0.24), lean: 0.2, handL: V(-0.3, 1.14, -0.3), handR: V(0.3, 1.14, -0.3), footL: V(-0.14, 0.42, 0.1), footR: V(0.14, 0.22, -0.05) } });
   },
   // classic heavy thumper: rounded chrome-trim tank, round lamp, tall bars, long chrome exhaust (original design, no badges)
   thumper(color = 0x1b1b24) {
@@ -110,7 +129,7 @@ const BUILDERS = {
     front.add(box(0.24, 0.06, 0.5, color, 0, 0.7, -1.0));               // deep front fender
     const rw = carWheel(0.34, 0.16); rw.position.set(0, 0.34, 0.86); body.add(rw);
     const fw = carWheel(0.34, 0.12); fw.position.set(0, 0.34, -1.02); front.add(fw);
-    return finish({ group, wheels: [rw, fw], frontPivot, statics: [body, front], height: 1.25, length: 2.25,
+    return finish({ group, wheels: [rw, fw], frontPivot, exhaust: V(0.2, 0.36, 1.24), statics: [body, front], height: 1.25, length: 2.25,
       pose: { hip: V(0, 1.0, 0.2), lean: 0.12, handL: V(-0.4, 1.2, -0.5), handR: V(0.4, 1.2, -0.5), footL: V(-0.22, 0.42, -0.25), footR: V(0.22, 0.42, -0.25) } });
   },
   moto(color = 0xc0392b) {
@@ -130,7 +149,7 @@ const BUILDERS = {
     front.add(box(0.2, 0.05, 0.4, color, 0, 0.72, -0.95));
     const rw = carWheel(0.32, 0.18); rw.position.set(0, 0.32, 0.82); body.add(rw);
     const fw = carWheel(0.32, 0.14); fw.position.set(0, 0.32, -0.98); front.add(fw);
-    return finish({ group, wheels: [rw, fw], frontPivot, statics: [body, front], height: 1.1, length: 2.1,
+    return finish({ group, wheels: [rw, fw], frontPivot, exhaust: V(0.2, 0.55, 0.85), statics: [body, front], height: 1.1, length: 2.1,
       pose: { hip: V(0, 0.98, 0.25), lean: 0.55, handL: V(-0.34, 1.06, -0.55), handR: V(0.34, 1.06, -0.55), footL: V(-0.2, 0.45, 0.1), footR: V(0.2, 0.45, 0.1) } });
   },
   scooter(color = 0x2ec4ff) {
@@ -148,7 +167,7 @@ const BUILDERS = {
     front.add(box(0.2, 0.05, 0.36, color, 0, 0.42, -0.62));
     const rw = carWheel(0.22, 0.14); rw.position.set(0, 0.22, 0.55); body.add(rw);
     const fw = carWheel(0.22, 0.12); fw.position.set(0, 0.22, -0.62); front.add(fw);
-    return finish({ group, wheels: [rw, fw], frontPivot, statics: [body, front], height: 1.1, length: 1.7,
+    return finish({ group, wheels: [rw, fw], frontPivot, exhaust: V(0.18, 0.32, 0.7), statics: [body, front], height: 1.1, length: 1.7,
       pose: { hip: V(0, 0.92, 0.3), lean: 0.05, handL: V(-0.26, 1.08, -0.47), handR: V(0.26, 1.08, -0.47), footL: V(-0.12, 0.33, -0.15), footR: V(0.12, 0.33, -0.15) } });
   },
   riksha(color = 0x2e9e5b) {
@@ -188,8 +207,9 @@ const BUILDERS = {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), hornMat); sign.position.set(0, 1.15, 2.29); sign.userData.keep = true; body.add(sign);
     const wheels = [];
     for (const [x, z] of [[-0.85, -1.5], [0.85, -1.5], [-0.85, 1.4], [0.85, 1.4]]) { const w = carWheel(0.4, 0.28); w.position.set(x, 0.4, z); w.userData.front = z < 0; body.add(w); wheels.push(w); }
-    return finish({ group, wheels, statics: [body], height: 2.1, length: 4.8, width: 1.9, driver: V(0, 1.2, -1.6),
-      pose: { hip: V(0.35, 1.05, -1.5), lean: 0.05, handL: V(0.15, 1.35, -2.0), handR: V(0.55, 1.35, -2.0), footL: V(0.25, 0.75, -2.0), footR: V(0.45, 0.75, -2.0), seated: true } });
+    const TW = V(0.35, 1.38, -1.98), tsw = steeringWheel(TW, 0.2, -0.6); body.add(tsw.tiltG);
+    return finish({ group, wheels, statics: [body], steerWheel: tsw, exhaust: V(0.7, 0.4, 2.45), height: 2.1, length: 4.8, width: 1.9, driver: V(0, 1.2, -1.6),
+      pose: { wheel: { c: TW, tilt: tsw.tilt }, hip: V(0.35, 1.05, -1.5), lean: 0.05, handL: V(0.15, 1.35, -2.0), handR: V(0.55, 1.35, -2.0), footL: V(0.25, 0.75, -2.0), footR: V(0.45, 0.75, -2.0), seated: true } });
   },
   jcb(color = 0xffc21a) {
     const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
@@ -252,8 +272,9 @@ function car({ len, wid, bodyH, cabH, cabLen, cabZ, color, spoiler }) {
   if (spoiler) body.add(box(wid - 0.2, 0.06, 0.3, 0x23202e, 0, y0 + bodyH + cabH + 0.15, cabZ + cabLen / 2 + 0.05, false));
   const wheels = [];
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const w = carWheel(0.3, 0.22); w.position.set(x * (wid / 2 - 0.02), 0.3, z * (len / 2 - 0.62)); w.userData.front = z < 0; body.add(w); wheels.push(w); }
-  return finish({ group, wheels, statics: [body], height: y0 + bodyH + cabH, length: len, width: wid, driver: V(-0.32, y0 + bodyH + 0.1, cabZ - 0.1),
-    pose: { hip: V(-0.32, y0 + bodyH - 0.05, cabZ + 0.15), lean: 0.1, handL: V(-0.5, y0 + bodyH + 0.25, cabZ - 0.45), handR: V(-0.14, y0 + bodyH + 0.25, cabZ - 0.45), footL: V(-0.42, y0 + 0.2, cabZ - 0.7), footR: V(-0.22, y0 + 0.2, cabZ - 0.7), seated: true } });
+  const WC = V(-0.32, y0 + bodyH + 0.22, cabZ - 0.5), sw = steeringWheel(WC); body.add(sw.tiltG);
+  return finish({ group, wheels, statics: [body], steerWheel: sw, exhaust: V(wid / 2 - 0.3, y0 + 0.08, len / 2 + 0.05), height: y0 + bodyH + cabH, length: len, width: wid, driver: V(-0.32, y0 + bodyH + 0.1, cabZ - 0.1),
+    pose: { wheel: { c: WC, tilt: sw.tilt }, hip: V(-0.32, y0 + bodyH - 0.05, cabZ + 0.15), lean: 0.1, handL: V(-0.49, y0 + bodyH + 0.24, cabZ - 0.46), handR: V(-0.15, y0 + bodyH + 0.24, cabZ - 0.46), footL: V(-0.42, y0 + 0.2, cabZ - 0.7), footR: V(-0.22, y0 + 0.2, cabZ - 0.7), seated: true } });
 }
 
 // Jet boat: pointed hull that sits a little under the water line.
