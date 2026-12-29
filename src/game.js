@@ -291,6 +291,46 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     }
   }
 
+  // ---------------- climbing (on foot) ----------------
+  // Walk into a wall, a ledge or a stack while holding forward and you climb it; at the top you pull yourself up and can walk on it.
+  const ray = new THREE.Raycaster(); let rayCands = null;
+  function topAt(x, z, from) {   // the height of whatever is solid at (x, z), looking down from above
+    if (!rayCands) { rayCands = []; scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.userData.ink && o.visible && !(o.material && (o.material.transparent || o.material.side === THREE.BackSide))) { let q = o, mine = false; while (q) { if (q === root) { mine = true; break; } q = q.parent; } if (!mine) rayCands.push(o); } }); }
+    ray.set(V(x, from + 80, z), V(0, -1, 0)); ray.far = 80 + from + 1;
+    const hit = ray.intersectObjects(rayCands, false).find((h) => h.point.y > from + 0.4);
+    return hit ? hit.point.y : null;
+  }
+  function tryClimb() {
+    const fx = -Math.sin(P.heading), fz = -Math.cos(P.heading), ax = P.pos.x + fx * (P.radius + 0.6), az = P.pos.z + fz * (P.radius + 0.6), y = P.pos.y;
+    let top = null, solidHit = null;
+    const rf = W.roofAt(ax, az, 0.9); if (rf && rf.top > y + 0.5) top = rf.top;   // a house: climb to its roof
+    if (top === null) for (const b of W.boxes) { if (b.top <= y + 0.3) continue; const dx = ax - b.cx, dz = az - b.cz, u = dx * b.ux + dz * b.uz, v = -dx * b.uz + dz * b.ux; if (Math.abs(u) < b.hu && Math.abs(v) < b.hv) top = Math.max(top || 0, b.top); }
+    if (top === null) for (const sd of W.solids) {
+      if (ax <= sd.minX || ax >= sd.maxX || az <= sd.minZ || az >= sd.maxZ) continue;
+      if (sd.top === undefined) { const t = topAt(clamp(ax + fx * 0.4, sd.minX + 0.05, sd.maxX - 0.05), clamp(az + fz * 0.4, sd.minZ + 0.05, sd.maxZ - 0.05), 0); sd.top = t === null ? -1 : t; }
+      if (sd.top > y + 0.5) { top = sd.top; solidHit = sd; } break;
+    }
+    if (top === null || top - y < 0.6 || top - y > 60) return false;
+    if (solidHit && !solidHit.roof) { solidHit.roof = true; W.boxes.push({ cx: (solidHit.minX + solidHit.maxX) / 2, cz: (solidHit.minZ + solidHit.maxZ) / 2, ux: 1, uz: 0, hu: (solidHit.maxX - solidHit.minX) / 2, hv: (solidHit.maxZ - solidHit.minZ) / 2, top }); }   // now you can stand on it
+    P.climb = { top, fx, fz, t: 0 }; P.speed = 0; P.vy = 0; P.grounded = false;
+    if (top - y > 1.6) ui.flash(pick(['SPIDER-BHAI!', 'CHADH JA!', 'UPAR CHAL!']), 'info');
+    return true;
+  }
+  function climbStep(dt, inp) {
+    const c = P.climb; c.t += dt;
+    P.speed = 0; P.vy = 0; P.grounded = false; P.heading = P.vHead = Math.atan2(-c.fx, -c.fz);
+    if (inp.pressed.jump || (inp.throttle < 0 && P.pos.y <= W.heightAt(P.pos.x, P.pos.z, P.pos.y) + 0.05)) {   // let go, or climbed back down to the ground
+      P.climb = null; P.pos.x -= c.fx * 0.5; P.pos.z -= c.fz * 0.5; P.vy = inp.pressed.jump ? 3 : 0; P.airT = 0; P.airTricks = []; return;
+    }
+    const rate = (c.top - P.pos.y < 1.6 ? 4 : 2.6) * (inp.boost ? 1.5 : 1);
+    if (inp.throttle > 0 || c.top - P.pos.y < 1.6) P.pos.y += rate * dt;   // short ledges you just vault
+    else if (inp.throttle < 0 || inp.down) P.pos.y = Math.max(W.heightAt(P.pos.x, P.pos.z, P.pos.y), P.pos.y - 3.2 * dt);
+    if (P.pos.y >= c.top - 0.05) {   // pull up onto the top
+      P.climb = null; P.pos.y = c.top; P.pos.x += c.fx * (P.radius + 0.7); P.pos.z += c.fz * (P.radius + 0.7); P.grounded = true; P.vy = 0; P.speed = 1;
+      if (c.top > 3) addTrick('climb', 'CLIMB', Math.round(20 + c.top * 4));
+    }
+  }
+
   // ---------------- physics step ----------------
   const fwd = V(), tmp = V();
   function step(dt, inp) {
@@ -308,12 +348,15 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (inp.pressed.horn) honk();
     if (inp.pressed.door) door();
     if (kind === 'air') { flight(dt, inp); finishStep(dt); return; }
+    P.thrIn = inp.throttle;
+    P.crouch = kind === 'foot' && !P.climb && !!inp.down && P.grounded;
+    if (kind === 'foot' && P.climb) { climbStep(dt, inp); finishStep(dt); return; }
     if (inp.pressed.respawn) { respawn(); return; }
     P.steerLast = inp.steer || P.steerLast || 0;
 
     if (s.thump) { P.thumpT = (P.thumpT || 0) - dt; if (P.thumpT <= 0) { audio.thump(); P.thumpT = 0.32 - clamp(Math.abs(P.speed) / s.max, 0, 1) * 0.2 - (inp.throttle > 0 ? 0.04 : 0); } }
     const boosting = inp.boost && inp.throttle > 0;
-    const top = (boosting ? s.boost : s.max) * (kind === 'foot' && P.wasWet ? 0.45 : 1);   // swimming is slower than walking
+    const top = (boosting && !P.crouch ? s.boost : s.max) * (kind === 'foot' && P.wasWet ? 0.45 : 1) * (P.crouch ? 0.45 : 1);   // swimming and crouching are slower than walking
     // gears: the engine shifts up as you speed up, with a short dip in pull while it changes
     if (P.motor) {
       const g = Math.min(5, 1 + Math.floor(clamp(Math.abs(P.speed) / s.max, 0, 0.999) * 5));
@@ -462,6 +505,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       const head = -(cx * mx + cz * mz) / (c * m);   // 1 means straight into it
       if (head > 0.8) {
         if (Math.abs(P.speed) > 14 && P.grounded && P.stats.kind === 'two') crash('DEEWAR SE PYAAR!');
+        if (P.stats.kind === 'foot' && P.thrIn > 0 && P.speed > 0 && !P.crouch && !P.wasWet && tryClimb()) return;
         if (Math.abs(P.speed) > 3) { P.speed *= -0.25; P.shake = Math.max(P.shake, 0.25); } else P.speed *= 0.5;
       } else P.speed *= 1 - 2.5 * Math.max(0, head) * dt;   // glancing: slide along it
     }
@@ -628,6 +672,16 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       p.handR.set(0.27, 0.52 + run * 0.12, -Math.cos(ph) * (0.2 + run * 0.15) * amp).multiplyScalar(sc);
       p.hip.set(0, 0.86 - Math.abs(Math.sin(ph)) * 0.035 * amp - run * 0.03, 0).multiplyScalar(sc);
       p.lean = 0.03 + run * 0.18;
+      if (P.climb) {   // hand over hand up the wall, feet pushing
+        const cp = (P.climbPh = (P.climbPh || 0) + dt * (Math.abs(P.thrIn) > 0.1 ? 7 : 0)), a = Math.sin(cp);
+        p.handL.set(-0.22, 1.3 + a * 0.18, -0.32).multiplyScalar(sc); p.handR.set(0.22, 1.3 - a * 0.18, -0.32).multiplyScalar(sc);
+        p.footL.set(-0.12, 0.25 - a * 0.15, -0.22).multiplyScalar(sc); p.footR.set(0.12, 0.25 + a * 0.15, -0.22).multiplyScalar(sc);
+        p.hip.set(0, 0.86, 0.05).multiplyScalar(sc); p.lean = -0.12;
+      } else if (P.crouch) {   // low and sneaky
+        p.hip.y = (0.5 - Math.abs(Math.sin(ph)) * 0.02 * amp) * sc; p.lean = 0.42;
+        p.handL.set(-0.3, 0.42, -0.12 + Math.cos(ph) * 0.1 * amp).multiplyScalar(sc); p.handR.set(0.3, 0.42, -0.12 - Math.cos(ph) * 0.1 * amp).multiplyScalar(sc);
+        p.footL.z *= 0.6; p.footR.z *= 0.6; p.footL.x = -0.17 * sc; p.footR.x = 0.17 * sc;
+      }
     }
     // rider animation
     const A = P.anim;
@@ -682,7 +736,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   // ---------------- camera ----------------
   const cam = { yawOff: 0, pitchOff: 0, dist: 1, init: false, pos: V(), look: V() };
   function camera(camObj, dt, inp) {
-    const m = P.model, h = m.height || 1, big = Math.max(1, (m.length || 1.3) / 2);
+    const m = P.model, h = (m.height || 1) * (P.crouch ? 0.6 : 1), big = Math.max(1, (m.length || 1.3) / 2);
     if (Math.abs(inp.lookX) > 0) { cam.yawOff -= inp.lookX * 0.006; cam.lookIdle = 0; } else { cam.lookIdle = (cam.lookIdle || 0) + dt; if (cam.lookIdle > 1.2) cam.yawOff = damp(cam.yawOff, 0, 2, dt); }
     if (Math.abs(inp.lookY) > 0) cam.pitchOff = clamp(cam.pitchOff + inp.lookY * 0.004, -0.3, 0.6);
     cam.dist = clamp(cam.dist * (1 + (inp.zoom || 0) * 0.001), 0.6, 2.2);

@@ -170,9 +170,12 @@ export function createUI(host) {
       tips.push('Take off: full power down the runway, then hold UP when the screen says so. Too slow in the air and you sink.');
     } else if (k === 'foot') {
       move.push([T('Stick', 'W / S'), T('Lower screen: walk where you point. Push further to run', 'Walk forward / back')], ...(touch ? [] : [['A / D', 'Turn'], ['Shift', 'Run']]));
-      move.push([T('JUMP', 'Space'), 'Jump']);
+      move.push([T('JUMP', 'Space'), 'Jump. While climbing: let go']);
+      move.push([T('CROUCH (hold)', 'C, Ctrl or E (hold)'), 'Crouch and sneak: lower, slower, quieter']);
+      moves.push([T('Stick into a wall', 'W into a wall'), 'Climb walls, ledges and buildings. At the top you pull yourself up']);
+      moves.push([T('Stick back', 'S'), 'Climb back down']);
       moves.push([T(hit, 'F'), 'Punch and kick']);
-      tips.push('Walk into water and you swim.');
+      tips.push('Walk into a wall and keep going to climb it. Walk into water and you swim.');
     } else {
       const boat = k === 'boat';
       move.push(...(touch ? [['Stick', stick]] : [['W / ↑', 'Go. In the air: front flip'], ['S / ↓', 'Brake, then reverse. In the air: back flip'], ['A D / ← →', 'Steer. In the air: spin'], ['Shift', 'Boost']]));
@@ -219,7 +222,7 @@ export function createUI(host) {
       ctlStats = stats; if (type) ctlType = type;
       const air = stats.kind === 'air';
       $('bJump').textContent = air ? 'UP' : 'JUMP';
-      $('bStunt').textContent = air ? 'DOWN' : STUNT_LABEL[stats.stunt] || 'STUNT';
+      $('bStunt').textContent = air ? 'DOWN' : stats.kind === 'foot' ? 'CROUCH' : STUNT_LABEL[stats.stunt] || 'STUNT';
       $('bTrick').textContent = TRICK_LABEL[stats.special] || 'TRICK';
       $('bHit').textContent = HIT_LABEL[stats.hit] || 'HIT';
     },

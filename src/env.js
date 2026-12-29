@@ -70,7 +70,7 @@ export function createEnv(scene, R) {
   // puddles on the roads in the monsoon (riding through one splashes)
   const puddles = [];
   const RXs = [-750, -450, -150, 150, 250, 550, 850], RZs = [-450, -150, 150, 450];
-  for (let i = 0; i < 90; i++) { const along = Math.random() < 0.5; let x = rand(-740, 840); if (x > 158 && x < 242) x += 90; puddles.push(along ? { x: RXs[i % 7] + rand(-7, 7), z: rand(-440, 440), r: rand(1.4, 2.6) } : { x, z: RZs[i % 4] + rand(-7, 7), r: rand(1.4, 2.6) }); }
+  for (let i = 0; i < 90; i++) { const along = Math.random() < 0.5; let x = rand(-740, 840); if (x > 158 && x < 242) x += 90; const pd = along ? { x: RXs[i % 7] + rand(-7, 7), z: rand(-440, 440), r: rand(1.4, 2.6) } : { x, z: RZs[i % 4] + rand(-7, 7), r: rand(1.4, 2.6) }; if (!(world.inWater && world.inWater(pd.x, pd.z))) puddles.push(pd); }   // no puddles on bridges over water
   const pud = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5a7aa8, transparent: true, opacity: 0.6, depthWrite: false }), puddles.length);
   puddles.forEach((p, i) => pud.setMatrixAt(i, m4.compose(V(p.x, 0.06, p.z), new THREE.Quaternion(), V(p.r * 1.3, 1, p.r))));
   pud.visible = false; scene.add(pud);

@@ -28,7 +28,7 @@ export const POSTER_HINDI = ['जुगाड़\nज़िंदाबाद', 
   'सब मोह माया\nहै', 'हॉर्न\nओके प्लीज़', 'मोये\nमोये', 'पैसा ही\nपैसा होगा', 'सस्ता\nनशा', 'खतरनाक\nराइडर', 'चाय पे\nचर्चा', 'बस कर\nपगले', 'जलवा है\nहमारा'];
 
 export function buildWorld(scene, { shadows = true } = {}) {
-  const W = { solids: [], boxes: [], ramps: [], rails: [], posts: [], water: [], pyrs: [], loops: [], spawns: {}, boatSpots: {}, zones: [], anim: [] };
+  const W = { solids: [], boxes: [], roofs: [], ramps: [], rails: [], posts: [], water: [], pyrs: [], loops: [], spawns: {}, boatSpots: {}, zones: [], anim: [] };
 
   // ---------- helpers ----------
   const pyrH = (p, x, z) => { const m = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)); return m >= p.half ? -1 : p.h * (1 - m / p.half); };
@@ -179,6 +179,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const geo = boxGeoUV(w, h, d);
     const m = new THREE.Mesh(geo, facade(wall)); m.position.set(cx, h / 2, cz); g.add(m); edges(g, geo, m);
     g.add(box(w + 0.4, 0.6, d + 0.4, 0xf4ece2, cx, h + 0.3, cz, false));
+    W.roofs.push({ minX: cx - w / 2 - 0.2, maxX: cx + w / 2 + 0.2, minZ: cz - d / 2 - 0.2, maxZ: cz + d / 2 + 0.2, top: h + 0.6 });   // a roof you can climb up to
     if (!extras) return h;
     if (Math.random() < 0.7) g.add(cyl(1, 1, 1.8, 0x23202e, cx + rand(-w / 4, w / 4), h + 1.5, cz + rand(-d / 4, d / 4), 12, outlineMid));   // water tank
     if (Math.random() < 0.4) g.add(cyl(0.9, 0.2, 0.3, 0xe8eeff, cx - w / 3, h + 1, cz + d / 3, 10, false));                           // dish
@@ -562,7 +563,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     person(g, x - fx * 1.1, z - fz * 1.1, rotY, pick(PALETTE), apron);
     shop(x + fx * 2.5, z + fz * 2.5, name, lines);
   }
-  function plainBox(g, w, h, d, color, x, z, y0 = 0) { const geo = boxGeoUV(w, h, d), m = new THREE.Mesh(geo, facade(color)); m.position.set(x, y0 + h / 2, z); g.add(m); edges(g, geo, m); solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2); return m; }
+  function plainBox(g, w, h, d, color, x, z, y0 = 0) { const geo = boxGeoUV(w, h, d), m = new THREE.Mesh(geo, facade(color)); m.position.set(x, y0 + h / 2, z); g.add(m); edges(g, geo, m); solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2); W.roofs.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: y0 + h }); return m; }
   function paint(g, w, d, color, x, z, y = 0.03) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), toon(color)); m.position.set(x, y, z); m.material.userData.noShadow = true; g.add(m); return m; }
   function bench(g, x, z, rotY) { const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = rotY; b.add(box(1.8, 0.1, 0.5, 0xb07a4a, 0, 0.5, 0, false)); b.add(box(1.8, 0.5, 0.08, 0xb07a4a, 0, 0.8, 0.22, false)); for (const sx of [-0.8, 0.8]) b.add(box(0.08, 0.5, 0.5, 0x3b3550, sx, 0.25, 0, false)); g.add(b); post(x, z, 0.6, 1); }
   function bunting(g, ax, az, bx, bz, y) {   // flags strung across a street
@@ -1101,15 +1102,20 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (const b of W.boxes) if (b.top <= y + STEP && inBox(b, x, z)) h = Math.max(h, b.top);
     for (const r of W.ramps) { const rh = rampH(r, x, z); if (rh >= 0 && rh <= y + CLIMB) h = Math.max(h, rh); }
     for (const p of W.pyrs) { const ph = pyrH(p, x, z); if (ph >= 0 && ph <= y + PCLIMB) h = Math.max(h, ph); }
+    if (y > 0.3) for (const r of W.roofs) if (r.top <= y + STEP && x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ) h = Math.max(h, r.top);
     return h;
   };
+  W.roofAt = (x, z, pad = 0) => { let best = null; for (const r of W.roofs) if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad && (!best || r.top > best.top)) best = r; return best; };
   W.blockedSolid = (x, z, pad) => {
     if (x < XMIN || x > XMAX || z < ZMIN || z > ZMAX) return true;
     for (const s of W.solids) if (x > s.minX - pad && x < s.maxX + pad && z > s.minZ - pad && z < s.maxZ + pad) return true;
     return false;
   };
+  const overRoof = (sd, y) => (sd.roof && y >= sd.top - STEP) || (sd.roofed && y > 0.3);   // up on the roofs, the houses themselves are the walls   // once someone has climbed a wall, its top is a place to stand
   W.blocked = (x, z, y, rad = 0.45) => {
-    if (W.blockedSolid(x, z, rad)) return true;
+    if (x < XMIN || x > XMAX || z < ZMIN || z > ZMAX) return true;
+    for (const sd of W.solids) if (!overRoof(sd, y) && x > sd.minX - rad && x < sd.maxX + rad && z > sd.minZ - rad && z < sd.maxZ + rad) return true;
+    if (y > 0.3) for (const r of W.roofs) if (r.top > y + STEP && x > r.minX - rad && x < r.maxX + rad && z > r.minZ - rad && z < r.maxZ + rad) return true;
     for (const b of W.boxes) if (b.top > y + STEP && inBox(b, x, z, 0.2)) return true;
     for (const r of W.ramps) { const rh = rampH(r, x, z); if (rh > y + CLIMB) return true; }
     for (const p of W.pyrs) if (pyrH(p, x, z) > y + PCLIMB) return true;
@@ -1122,6 +1128,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
       let moved = false;
       x = clamp(x, XMIN + rad, XMAX - rad); z = clamp(z, ZMIN + rad, ZMAX - rad);
       for (const s of W.solids) {
+        if (overRoof(s, y)) continue;
         if (x <= s.minX - rad || x >= s.maxX + rad || z <= s.minZ - rad || z >= s.maxZ + rad) continue;
         const dl = x - (s.minX - rad), dr = s.maxX + rad - x, dn = z - (s.minZ - rad), ds = s.maxZ + rad - z, m = Math.min(dl, dr, dn, ds);
         if (m === dl) x -= dl; else if (m === dr) x += dr; else if (m === dn) z -= dn; else z += ds; moved = true;
@@ -1136,6 +1143,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
         x = cx + nu * ux - nv * uz; z = cz + nu * uz + nv * ux; moved = true;
       };
       for (const b of W.boxes) if (b.top > y + STEP) rect(b.cx, b.cz, b.ux, b.uz, b.hu, b.hv, false);
+      if (y > 0.3) for (const r of W.roofs) if (r.top > y + STEP) rect((r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2, 1, 0, (r.maxX - r.minX) / 2, (r.maxZ - r.minZ) / 2, false);
       for (const r of W.ramps) { const rh = rampH(r, x, z); if (rh > y + CLIMB) rect(r.cx, r.cz, r.ux, r.uz, r.L / 2, r.Wd / 2, false); }
       for (const p of W.pyrs) {   // flew into the side: out to the slope at your height
         if (pyrH(p, x, z) <= y + PCLIMB) continue;
@@ -1177,5 +1185,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   W.nearestLand = (pos) => nearest(Object.values(W.spawns), pos);
   W.blockedWalk = (x, z, pad) => W.blockedSolid(x, z, pad) || W.pyrAt(x, z, pad);
   W.zoneAt = (x, z) => W.zones.find((zn) => x >= zn.minX && x < zn.maxX && z >= zn.minZ && z < zn.maxZ);
+  // which walls belong to houses with roofs (up there, the houses' own outlines take over from the block's wall)
+  for (const sd of W.solids) sd.roofed = W.roofs.some((r) => { const x = (r.minX + r.maxX) / 2, z = (r.minZ + r.maxZ) / 2; return x > sd.minX && x < sd.maxX && z > sd.minZ && z < sd.maxZ && r.maxX - r.minX <= sd.maxX - sd.minX + 1.5 && r.maxZ - r.minZ <= sd.maxZ - sd.minZ + 1.5; });
   return W;
 }

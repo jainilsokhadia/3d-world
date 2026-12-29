@@ -144,7 +144,7 @@ export function createPolice(scene, W, ui, audio, player, crowd, progress, onDia
     const afloat = false;   // the jeep goes on water too now, like everything else
     if (d < 5.5 && !afloat && Math.abs(player.speed) < 7 && P.stun <= 0) { P.caught += dt; if (P.caught > 0.8) { P.dialog = true; player.speed = 0; onDialog({ reason: REASONS[P.wanted], fine: FINES[P.wanted] || 50 }); } } else P.caught = 0;
     // escape: stay far away for a while, or outlast the chase
-    if (d > 90 || (afloat && d > 12)) { P.far += dt; if (P.far > 6) { ui.say(pick(LINES.escape), P.jeepPos, 'rude'); ui.flash('BACH GAYA! +₹30', 'info'); progress.add(30); clear(); } } else P.far = 0;
+    if (d > 90 || (afloat && d > 12) || (player.crouch && d > 40)) { P.far += dt; if (P.far > 6) { ui.say(pick(LINES.escape), P.jeepPos, 'rude'); ui.flash('BACH GAYA! +₹30', 'info'); progress.add(30); clear(); } } else P.far = 0;
     if (P.chase > CHASE_MAX && P.wanted) { ui.say(pick(LINES.escape), P.jeepPos, 'rude'); ui.flash('POLICE NE CHHOD DIYA', 'info'); clear(); }
   };
   void lang; void mesh;
