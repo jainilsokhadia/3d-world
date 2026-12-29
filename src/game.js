@@ -57,9 +57,9 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   let foamI = 0, foamT = 0;
   const isBoat = () => P.stats.kind === 'boat';
   // a boat needs water under the whole hull; everything else needs dry land
-  const fits = (x, z, rad) => (isBoat() ? W.boatOKR(x, z, rad) : !W.inWater(x, z));   // water rides go on water, roads and the beach
+  const fits = () => true;   // every ride goes everywhere: boats on roads, cars on water (only aircraft leave the ground)
   const isAir = () => P.stats.kind === 'air';
-  const fitSpawnLand = (sp) => (isBoat() ? (W.inWaterR(sp.pos.x, sp.pos.z, 1.2) ? sp : W.nearestWater(sp.pos)) : (W.inWater(sp.pos.x, sp.pos.z) ? W.nearestLand(sp.pos) : sp)) || sp;
+  const fitSpawnLand = (sp) => (isBoat() && !W.inWaterR(sp.pos.x, sp.pos.z, 1.2) ? W.nearestWater(sp.pos) || sp : sp);   // a boat picked at a place on land starts at the nearest water (it can still drive anywhere)
 
   const P = {
     type: 'bmx', charId: 'raju', stats: VEHICLES.bmx, model: null, rig: null,
@@ -93,7 +93,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       m.group.add(fl); P.flame = fl;
     }
     shadow.scale.set((m.width || 0.7) * 0.9 + 0.3, 1, (m.length || 1.4) * 0.6);
-    ui.setRideLabels(P.stats);
+    ui.setRideLabels(P.stats, P.type);
     resetTricks();
     if (P.placed && !fits(P.pos.x, P.pos.z, P.radius)) spawn({ pos: P.pos.clone(), heading: P.heading });   // swapped between boat and land
   }
@@ -313,7 +313,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
 
     if (s.thump) { P.thumpT = (P.thumpT || 0) - dt; if (P.thumpT <= 0) { audio.thump(); P.thumpT = 0.32 - clamp(Math.abs(P.speed) / s.max, 0, 1) * 0.2 - (inp.throttle > 0 ? 0.04 : 0); } }
     const boosting = inp.boost && inp.throttle > 0;
-    const top = boosting ? s.boost : s.max;
+    const top = (boosting ? s.boost : s.max) * (kind === 'foot' && P.wasWet ? 0.45 : 1);   // swimming is slower than walking
     // gears: the engine shifts up as you speed up, with a short dip in pull while it changes
     if (P.motor) {
       const g = Math.min(5, 1 + Math.floor(clamp(Math.abs(P.speed) / s.max, 0, 0.999) * 5));
@@ -421,7 +421,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (P.grounded && !P.grind && P.pos.y < 0.8 && W.pads) for (const pd of W.pads) {
       if ((P.pos.x - pd.x) ** 2 + (P.pos.z - pd.z) ** 2 < pd.r * pd.r) { P.vy = 17; P.grounded = false; P.airT = 0; P.airTricks = []; ui.flash('BOING!', 'info'); audio.whoosh(); break; }
     }
-    if (kind !== 'boat' && W.inWater(P.pos.x, P.pos.z) && P.pos.y < 0.6) { audio.splash(); respawn('PAANI MEIN GAYA!'); return; }
+    { // cars, bikes and rikshas skim over water like a jet ski; on foot you swim
+      const wetNow = kind !== 'boat' && P.grounded && P.pos.y < 0.6 && W.inWater(P.pos.x, P.pos.z);
+      if (wetNow && !P.wasWet) { audio.splash(); ui.flash(kind === 'foot' ? pick(['TAIRAKI!', 'SWIMMING POOL BANA DIYA!']) : pick(['PAANI PE GAADI!', 'JUGAAD SUBMARINE!', 'GAADI NE TAIRNA SEEKH LIYA!']), 'info'); }
+      P.wasWet = wetNow;
+    }
     // traffic and animals
     for (const c of traffic.cars) {
       if (c.off) continue;
@@ -452,18 +456,12 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       return;
     }
     const r = W.pushOut(nx, nz, P.pos.y, P.radius);
-    if (isBoat() && !W.boatOKR(r.x, r.z, P.radius * 0.8)) {   // grass and buildings stop a water ride like a wall (roads and sand are fine)
-      if (W.boatOKR(r.x, P.pos.z, P.radius * 0.8)) r.z = P.pos.z;
-      else if (W.boatOKR(P.pos.x, r.z, P.radius * 0.8)) r.x = P.pos.x;
-      else { r.x = P.pos.x; r.z = P.pos.z; }
-    }
     const cx = r.x - nx, cz = r.z - nz, c = Math.hypot(cx, cz), m = Math.hypot(mx, mz);
     P.pos.x = r.x; P.pos.z = r.z;
     if (c > 1e-4 && m > 1e-4) {
       const head = -(cx * mx + cz * mz) / (c * m);   // 1 means straight into it
       if (head > 0.8) {
         if (Math.abs(P.speed) > 14 && P.grounded && P.stats.kind === 'two') crash('DEEWAR SE PYAAR!');
-        if (isBoat() && Math.abs(P.speed) > 6 && !(P.shoreT > 0)) { P.shoreT = 1.5; ui.flash('KINAARA AA GAYA!', 'info'); }
         if (Math.abs(P.speed) > 3) { P.speed *= -0.25; P.shake = Math.max(P.shake, 0.25); } else P.speed *= 0.5;
       } else P.speed *= 1 - 2.5 * Math.max(0, head) * dt;   // glancing: slide along it
     }
@@ -529,7 +527,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     P.pos.y = Math.min(450, P.pos.y + P.vy * dt);
     const g2 = W.heightAt(P.pos.x, P.pos.z, P.pos.y + 0.5);
     if (P.pos.y <= g2) {
-      if (W.inWater(P.pos.x, P.pos.z) && !W.boatOK(P.pos.x, P.pos.z) && P.vy <= 0) { audio.splash(); respawn('SAMUNDAR MEIN GIR GAYE!'); return; }
+      if (W.inWater(P.pos.x, P.pos.z) && !P.grounded && P.flyT > 2) { audio.splash(); ui.flash('SPLASHDOWN!', 'info'); }   // aircraft can land on water too
       const hard = P.vy < -9 || (!heli && Math.abs(P.roll) > 0.5);
       if (!P.grounded && P.flyT > 2) { if (hard) { P.speed *= 0.2; P.shake = 0.8; audio.thud(); ui.flash('CRASH LANDING!', 'bad'); } else { ui.flash(heli ? 'TOUCHDOWN!' : 'SAFE LANDING!', 'info'); addTrick('land', heli ? 'TOUCHDOWN' : 'SAFE LANDING', Math.round(80 + P.flyT * 5)); audio.thud(); } }
       P.pos.y = g2; P.vy = Math.max(0, P.vy); P.grounded = true; P.flyT = 0;
@@ -663,6 +661,17 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
         f.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 2.4) * 0.5).add(V(rand(-0.35, 0.35), 0.2, rand(-0.35, 0.35)));
         f.big = (0.6 + Math.abs(P.speed) / s.max * 0.9) * (m.big ? 3 : (m.length || 2.5) > 6 ? 1.8 : 1);
         if (m.big || (m.length || 2.5) > 6) f.sp.position.add(V(rand(-1, 1) * (m.width || 1) * 0.4, 0, 0));
+      }
+    }
+    else if (s.kind !== 'air' && P.grounded && P.pos.y < 0.6 && W.inWater(P.pos.x, P.pos.z)) {
+      const t = performance.now() * 0.001;
+      if (s.kind === 'foot') root.position.y -= 1.05;   // swimming: head and shoulders above the water
+      else { root.position.y += 0.12 + Math.sin(t * 3.1) * 0.06; tiltG.rotation.z += Math.sin(t * 2.2) * 0.04; }
+      foamT -= dt;
+      if (Math.abs(P.speed) > 2 && foamT <= 0) {
+        foamT = 0.045; const f = foam[foamI++ % foam.length]; f.t = 0.8; f.sp.visible = true;
+        f.sp.position.copy(P.pos).addScaledVector(P.dir, -(m.length || 1.6) * 0.5).add(V(rand(-0.3, 0.3), 0.15, rand(-0.3, 0.3)));
+        f.big = 0.5 + Math.abs(P.speed) / s.max * 0.8;
       }
     }
     for (const f of foam) { if (f.t <= 0) continue; f.t -= dt; f.sp.material.opacity = Math.max(0, f.t / 0.9) * 0.7; f.sp.scale.setScalar(f.big * (0.6 + (0.9 - f.t) * 2.2)); if (f.t <= 0) f.sp.visible = false; }

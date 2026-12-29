@@ -90,7 +90,7 @@ export function createUI(host) {
     document.querySelectorAll('#pause .tab').forEach((t) => { t.hidden = t.dataset.tab !== name; });
   }
   document.querySelectorAll('#pause .tabs:not(.subTabs) button').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
-  function pause() { if (!state.playing || state.paused) return; state.paused = true; buildAll(); syncCards(); setTab('play'); $('pause').hidden = false; host.paused(true); }
+  function pause() { if (!state.playing || state.paused) return; state.paused = true; buildAll(); syncCards(); ctlTouch = isTouch; renderCtl(); setTab('play'); $('pause').hidden = false; host.paused(true); }
   function resume() { if (!state.paused) return; state.paused = false; $('pause').hidden = true; host.paused(false); }
   $('pauseBtn').onclick = pause;
   $('resumeBtn').onclick = resume;
@@ -149,9 +149,55 @@ export function createUI(host) {
   $('strongToggle').checked = sel.strong; host.setStrong(sel.strong);
   $('strongToggle').onchange = () => { sel.strong = $('strongToggle').checked; save(); host.setStrong(sel.strong); };
   // Controls: one tab for phones and tablets, one for computers. Opens on the one for this device.
-  const showCtl = (k) => { $('ctrlKeys').hidden = k !== 'keys'; $('ctrlTouch').hidden = k !== 'touch'; document.querySelectorAll('#ctrlTabs button').forEach((b) => b.classList.toggle('on', b.dataset.ctl === k)); };
-  document.querySelectorAll('#ctrlTabs button').forEach((b) => { b.onclick = () => showCtl(b.dataset.ctl); });
-  showCtl(isTouch ? 'touch' : 'keys');
+  // Controls: only what the ride you're on right now does, for the device you're holding (with a switch to see the other)
+  let ctlStats = null, ctlType = 'walk', ctlTouch = isTouch;
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function ctlRows(s, touch) {
+    const k = s.kind, heli = !!s.heli, T = (a, b) => (touch ? a : b);
+    const stunt = STUNT_LABEL[s.stunt], trick = TRICK_LABEL[s.special], hit = HIT_LABEL[s.hit];
+    const stick = sel.steer === 'classic' ? 'Up to go, down to brake and reverse, sideways to turn. Push to the edge to boost' : 'Push the way you want to go and the ride turns and goes there. Pull straight back to brake, then reverse. Push to the edge to boost';
+    const groups = [], tips = [];
+    const move = [], moves = [], always = [];
+    if (k === 'air' && heli) {
+      move.push([T('Stick up / down', 'W / S'), T('Lower screen: push up to fly forward, pull back to slow and back up', 'Fly forward / slow down and back up')], [T('Stick sideways', 'A / D'), 'Turn left and right']);
+      move.push([T('UP', 'Space'), 'Climb'], [T('DOWN', 'E or C'), 'Go down and land anywhere'], [T('Stick edge', 'Shift'), 'Fly fast']);
+      moves.push([T(trick, 'Q'), 'Spin in the air']);
+      tips.push('Lift straight off from anywhere. Let go of UP and you hover.');
+    } else if (k === 'air') {
+      move.push([T('Stick up / down', 'W / S'), T('Lower screen: push up for more power, pull back for less (and brakes on the ground)', 'More power / less power (brakes on the ground)')], [T('Stick sideways', 'A / D'), 'Taxi on the ground, bank and turn in the air']);
+      move.push([T('UP', 'Space'), 'Pull up. Once you\'re fast enough on the runway, this takes off'], [T('DOWN', 'E or C'), 'Nose down to come in and land'], [T('Stick edge', 'Shift'), 'Afterburner']);
+      moves.push([T(trick, 'Q'), s.special === 'roll' ? 'Barrel roll' : 'Trick']);
+      tips.push('Take off: full power down the runway, then hold UP when the screen says so. Too slow in the air and you sink.');
+    } else if (k === 'foot') {
+      move.push([T('Stick', 'W / S'), T('Lower screen: walk where you point. Push further to run', 'Walk forward / back')], ...(touch ? [] : [['A / D', 'Turn'], ['Shift', 'Run']]));
+      move.push([T('JUMP', 'Space'), 'Jump']);
+      moves.push([T(hit, 'F'), 'Punch and kick']);
+      tips.push('Walk into water and you swim.');
+    } else {
+      const boat = k === 'boat';
+      move.push(...(touch ? [['Stick', stick]] : [['W / ↑', 'Go. In the air: front flip'], ['S / ↓', 'Brake, then reverse. In the air: back flip'], ['A D / ← →', 'Steer. In the air: spin'], ['Shift', 'Boost']]));
+      move.push([T('JUMP', 'Space'), k === 'two' ? 'Jump, bunny hop, hop off a rail' : boat ? 'Jump off the waves' : 'Jump']);
+      if (s.stunt !== 'none') moves.push([T(stunt, 'E (hold)'), { manual: 'Wheelie. With brake: stoppie', tilt: 'Ride on two wheels', drift: 'Drift: hold while turning', arm: 'Lift the digger arm', surf: 'Carve hard through turns' }[s.stunt] || 'Stunt']);
+      moves.push([T(trick, 'Q'), { whip: 'Tailwhip in the air. On the ground: 180', nohand: 'No-hander in the air. On the ground: 180', superman: 'Superman in the air. On the ground: 180', salute: 'Salute in the air', roll: 'Barrel roll in the air. On the ground: 180', spin: boat ? 'Whirlpool spin' : 'Spin on the spot' }[s.special] || 'Trick']);
+      if (s.hit === 'punch') moves.push([T(hit, 'F'), 'Hit and kick people as you ride past']);
+      if (s.hit === 'dig') moves.push([T(hit, 'F'), 'Dig']);
+      tips.push(boat ? 'Boats go everywhere: sea, river, roads, sand and grass.' : 'It drives on water too, like a jet ski.');
+      if (k === 'two' || k === 'riksha' || k === 'car') tips.push('Chain tricks within 2.5 seconds for a multiplier.');
+    }
+    always.push([T('📯', 'H'), 'Horn'], [T('🚪', 'V or Enter'), k === 'foot' ? 'Get into the nearest ride (parked, or grab one from traffic)' : 'Get out and walk']);
+    always.push([T('Upper screen', 'Mouse'), T('Drag to look around', 'Drag to look, wheel to zoom')], [T('Map', 'M'), T('Tap for the full map, – to tuck it away', 'Map: small, full, hidden')], [T('⟲', 'R'), 'Back to your last safe spot'], [T('⏸', 'Esc or P'), 'Pause']);
+    groups.push([k === 'air' ? 'Fly' : k === 'foot' ? 'Walk' : k === 'boat' ? 'Sail' : 'Drive', move]); if (moves.length) groups.push(['Moves', moves]); groups.push(['Anytime', always]);
+    return { groups, tips };
+  }
+  function renderCtl() {
+    const s = ctlStats || VEHICLES[sel.ride] || VEHICLES.bmx, type = ctlStats ? ctlType : sel.ride;
+    $('ctlHead').innerHTML = `<span class="ic">${ICON[type] || '🚲'}</span><div>${esc(s.name)}<small>${ctlTouch ? '📱 Phone and tablet controls' : '💻 Keyboard and mouse controls'}</small></div>`;
+    const { groups, tips } = ctlRows(s, ctlTouch);
+    $('ctlBody').innerHTML = tips.map((t) => `<div class="ctlTip">${esc(t)}</div>`).join('') + groups.map(([h, rows]) => `<div class="ctlGroup"><h5>${h}</h5>${rows.map(([kk, t]) => `<div class="ctlRow"><kbd>${esc(kk)}</kbd><span>${esc(t)}</span></div>`).join('')}</div>`).join('');
+    $('ctlOther').textContent = ctlTouch ? '💻 Show keyboard keys instead' : '📱 Show phone controls instead';
+  }
+  $('ctlOther').onclick = () => { ctlTouch = !ctlTouch; renderCtl(); };
+
 
   // ---------------- HUD ----------------
   const trickEl = $('trick'), comboEl = $('combo'), flashEl = $('flash');
@@ -169,8 +215,11 @@ export function createUI(host) {
     trick(label, pts, n) { trickEl.innerHTML = `${label}<small>+${pts}${n > 1 ? `  x${n}` : ''}</small>`; trickEl.classList.remove('show'); void trickEl.offsetWidth; trickEl.classList.add('show'); trickTimer = 1.3; },
     combo(name, pts, mult) { comboEl.innerHTML = `${name ? `<b>${name}</b>` : 'COMBO'}<small>${pts.toLocaleString('en-IN')} pts · x${mult}</small>`; comboEl.classList.remove('show'); void comboEl.offsetWidth; comboEl.classList.add('show'); comboTimer = 2.2; },
     flash(text, kind = 'info') { flashEl.textContent = text; flashEl.className = 'comic show ' + kind; flashTimer = 1.4; },
-    setRideLabels(stats) {
-      $('bStunt').textContent = STUNT_LABEL[stats.stunt] || 'STUNT';
+    setRideLabels(stats, type) {
+      ctlStats = stats; if (type) ctlType = type;
+      const air = stats.kind === 'air';
+      $('bJump').textContent = air ? 'UP' : 'JUMP';
+      $('bStunt').textContent = air ? 'DOWN' : STUNT_LABEL[stats.stunt] || 'STUNT';
       $('bTrick').textContent = TRICK_LABEL[stats.special] || 'TRICK';
       $('bHit').textContent = HIT_LABEL[stats.hit] || 'HIT';
     },

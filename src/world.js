@@ -861,7 +861,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     }, true);
     seaTex.repeat.set(0.5, 0.5); W.anim.push((dt) => { seaTex.offset.y += dt * 0.05; });
     const SW = 4200, SD = 2600;   // the sea runs on past the horizon
-    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, -0.03, B1 + SD / 2);   // just under the land, so the airport island sits on top scene.add(sea);
+    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, -0.03, B1 + SD / 2); scene.add(sea);   // just under the land, so the airport island sits on top
     // the sea wraps round the airport island; a causeway road joins it to the beach
     const AX0 = -700, AX1 = 500, AZ0 = 680, AZ1 = 960, CW0 = -162, CW1 = -138;
     W.water.push({ minX: XMIN, maxX: CW0, minZ: B1, maxZ: AZ0 }, { minX: CW1, maxX: XMAX, minZ: B1, maxZ: AZ0 }, { minX: AX1, maxX: XMAX, minZ: AZ0, maxZ: ZMAX },
@@ -917,10 +917,34 @@ export function buildWorld(scene, { shadows = true } = {}) {
       g.add(box(AX1 - AX0 + 4, 1.2, AZ1 - AZ0 + 4, 0xbdb3a3, ax, -0.6, az, false));   // sea wall around the island
       g.add(box(CW1 - CW0, 0.05, AZ0 - B1 + 4, 0x8e93a6, (CW0 + CW1) / 2, 0.04, (B1 + AZ0) / 2, false));   // causeway road
       for (const sx of [CW0 - 0.4, CW1 + 0.4]) rail(g, sx, B1 + 2, sx, AZ0 - 2, 0.9);
+      const signB = (text, x, y, z, rot, w, h, opts) => { const b = box(w + 0.3, h + 0.3, 0.12, 0x1b1530, x - Math.sin(rot) * 0.1, y, z - Math.cos(rot) * 0.1, false); b.rotation.y = rot; g.add(b); return signAt(g, text, x, y, z, rot, w, h, opts); };
+      const FRONT = [-335, -245, -155], BACK = [-365, -285, -205, -125];   // terminal door centres, each exactly one 10 m glass bay
+      // a painted arrow for someone heading at ang (game heading: 0 is towards -z)
+      const chev = (x, z, ang, color, y = 0.075) => { const fx = -Math.sin(ang), fz = -Math.cos(ang); for (const sd of [-1, 1]) { const a = ang + sd * 0.6, b = box(0.6, 0.03, 3.2, color, 0, y, 0, false); b.rotation.y = a; b.position.set(x + Math.sin(a) * 1.3 + fx * 0.2, y, z + Math.cos(a) * 1.3 + fz * 0.2); g.add(b); } };
+      // automatic glass doors: two panels that slide apart when you come near and close behind you
+      const doorMat = new THREE.MeshToonMaterial({ color: 0x8fd0f0, transparent: true, opacity: 0.4, gradientMap }), doorRail = toon(0x5a6080), dGeo = new THREE.BoxGeometry(4.9, 4.2, 0.12);
+      const frameOf = (sd) => mergeGeometries([new THREE.BoxGeometry(4.9, 0.18, 0.2).translate(0, 2.0, 0), new THREE.BoxGeometry(4.9, 0.18, 0.2).translate(0, -2.0, 0), new THREE.BoxGeometry(0.16, 4.2, 0.2).translate(-2.37, 0, 0), new THREE.BoxGeometry(0.16, 4.2, 0.2).translate(2.37, 0, 0), new THREE.BoxGeometry(0.12, 1.3, 0.26).translate(-sd * 2.1, 0, 0)]);
+      const frameL = frameOf(-1), frameR = frameOf(1);
+      const autoDoor = (x, z) => {
+        const panels = [-1, 1].map((sd) => { const p = new THREE.Group(); p.add(new THREE.Mesh(dGeo, doorMat)); const h = new THREE.Mesh(sd < 0 ? frameL : frameR, doorRail); p.add(h); p.position.set(x + sd * 2.5, 2.1, z + 0.25 * sd); scene.add(p); return p; });
+        let open = 0;
+        W.doors.push({ x, z, get open() { return open; } });
+        W.anim.push((dt, pp) => {
+          const near = pp && Math.abs(pp.x - x) < 9 && Math.abs(pp.z - z) < 12 && pp.y < 6, far = !pp || Math.abs(pp.x - x) + Math.abs(pp.z - z) > 220;
+          for (const p of panels) p.visible = !far; if (far) return;
+          open = Math.min(1, Math.max(0, open + (near ? 1 : -1) * dt * (near ? 2.6 : 1.2)));
+          panels[0].position.x = x - 2.5 - open * 4.7; panels[1].position.x = x + 2.5 + open * 4.7;
+        });
+      };
+      W.doors = [];
       const slab = (x0, x1, z0, z1, color, y = 0.03) => g.add(box(x1 - x0, 0.04, z1 - z0, color, (x0 + x1) / 2, y, (z0 + z1) / 2, false));
       slab(-680, -20, 680, 705, 0x8e93a6);                       // drop-off road and car park
       for (let k = 0; k < 16; k++) slab(-660 + k * 38, -656 + k * 38, 684, 702, 0xffffff, 0.05);
       slab(-680, 480, TZ1, 850, 0xc9cbd1);                       // apron
+      { const gz = AZ0 + 5; for (const px of [CW0 - 3, CW1 + 3]) { g.add(box(0.8, 8, 0.8, 0x5a6080, px, 4, gz)); solid(px - 0.5, px + 0.5, gz - 0.5, gz + 0.5); } g.add(box(CW1 - CW0 + 7, 1, 0.6, 0x5a6080, (CW0 + CW1) / 2, 8, gz));
+        signAt(g, 'City · Beach', (CW0 + CW1) / 2, 6.6, gz + 0.35, 0, 18, 2.6, { bg: '#2e9e5b', style: 'en' }); signAt(g, 'Aasmaan Airport', (CW0 + CW1) / 2, 6.6, gz - 0.35, Math.PI, 18, 2.6, { bg: '#2a6fd1', style: 'en' }); }   // gantry over the causeway
+      for (let x = -330; x < -170; x += 20) chev(x, 692, -Math.PI / 2, 0xffffff); for (let x = -40; x > -130; x -= 20) chev(x, 692, Math.PI / 2, 0xffffff);   // arrows to the causeway
+      for (let z = 698; z > 676; z -= 7) chev((CW0 + CW1) / 2, z, 0, 0x2e9e5b);
       const rw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(1180, 0.05, 46), 1180, 46, 12), asphaltM); rw.position.set(-100, 0.045, RWZ); g.add(rw);
       const tw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(1160, 0.05, 22), 1160, 22, 12), asphaltM); tw.position.set(-100, 0.044, TWZ); g.add(tw);
       for (const x of [-620, -300, 100, 420]) slab(x - 11, x + 11, 850, RWZ - 20, 0x8e93a6, 0.046);   // taxiway links
@@ -935,20 +959,26 @@ export function buildWorld(scene, { shadows = true } = {}) {
       const roof = box(TX1 - TX0 + 8, 1.2, TZ1 - TZ0 + 10, 0xf4f1ea, tcx, 13.5, (TZ0 + TZ1) / 2); g.add(roof);
       g.add(box(TX1 - TX0, 0.1, TZ1 - TZ0, 0x7d6f62, tcx, 12.85, (TZ0 + TZ1) / 2, false));   // warm wooden ceiling inside
       for (let x = TX0 + 10; x < TX1; x += 20) g.add(box(1.2, 0.08, TZ1 - TZ0 - 8, 0xfff6d8, x, 12.78, (TZ0 + TZ1) / 2, false));   // light strips
-      // the middle of the hall: planters, an info desk, a food court, hanging signs and more check-in islands, so it never feels empty
-      for (let x = TX0 + 30; x < TX1 - 20; x += 40) { g.add(box(3, 1, 3, 0xb07a4a, x, 0.5, (TZ0 + TZ1) / 2)); solid(x - 1.5, x + 1.5, (TZ0 + TZ1) / 2 - 1.5, (TZ0 + TZ1) / 2 + 1.5); treeSpots.palm.push({ x, z: (TZ0 + TZ1) / 2 }); }
-      for (let x = TX0 + 20; x < TX1 - 20; x += 40) { g.add(box(8, 1.4, 0.3, 0x1b1530, x, 9, TZ0 + 34, false)); g.add(box(7, 0.35, 0.05, 0xffd23f, x, 9.2, TZ0 + 33.82, false)); g.add(limb(V(x, 9.7, TZ0 + 34), V(x, 12.8, TZ0 + 34), 0.04, toon(0x5a6080), false)); }
-      { const ix = -100, iz = TZ0 + 36; g.add(cyl(3, 3, 1.1, 0x2a6fd1, ix, 0.55, iz, 16)); post(ix, iz, 3.1, 1.2); person(g, ix, iz, Math.PI, 0xffffff); signAt(g, 'Info', ix, 4, iz, 0, 4, 1.6, { bg: '#2a6fd1', style: 'en' }); }
-      for (let k = 0; k < 6; k++) { const x = TX0 + 130 + k * 9, z = TZ0 + 58; g.add(box(2.4, 0.9, 2.4, 0xe8e2d6, x, 0.45, z, false)); for (const sd of [-1, 1]) g.add(box(0.6, 0.5, 0.6, 0xff9933, x + sd * 1.7, 0.25, z, false)); if (k % 2) person(g, x + 1.7, z + 0.8, Math.PI, pick([0xff4f6d, 0x7ed957, 0x2ec4ff])); }
-      for (let k = 0; k < 6; k++) { const x = -120 + k * 9, z = TZ0 + 24; g.add(box(6, 1.1, 1.4, 0xd8dce6, x, 0.55, z)); g.add(box(6.2, 0.1, 1.6, 0xff9933, x, 1.15, z, false)); solid(x - 3, x + 3, z - 0.7, z + 0.7); person(g, x - 1, z + 1.2, Math.PI, 0xff9933); }
+      // the hall is laid out front to back: entrance lobby, check-in, security, food court, then the gates and the doors out to the planes
+      for (const x of [-380, -290, -200, -110]) { g.add(box(3, 1, 3, 0xb07a4a, x, 0.5, TZ0 + 8)); solid(x - 1.5, x + 1.5, TZ0 + 6.5, TZ0 + 9.5); treeSpots.palm.push({ x, z: TZ0 + 8 }); }   // planters between the doors
+      for (const d of FRONT) for (let z = TZ0 + 4; z < TZ0 + 30; z += 7) chev(d, z, 0, 0x2e9e5b);   // green arrows inside: this way out
+      for (const d of BACK) for (let z = TZ1 - 4; z > TZ1 - 16; z -= 6) chev(d, z, Math.PI, 0x2a6fd1);          // blue arrows: this way to the planes
+      // hanging signs, one face for each direction
+      for (const d of FRONT) { g.add(limb(V(d, 10.4, TZ0 + 32), V(d, 12.8, TZ0 + 32), 0.05, toon(0x5a6080), false)); signAt(g, 'Gates', d, 9.4, TZ0 + 31.95, Math.PI, 8, 2, { bg: '#2a6fd1', style: 'en' }); signAt(g, 'Exit · City', d, 9.4, TZ0 + 32.05, 0, 8, 2, { bg: '#2e9e5b', style: 'en' }); }
+      for (const d of BACK) signB('To Planes', d, 9.4, TZ1 - 0.6, Math.PI, 8, 2, { bg: '#2a6fd1', style: 'en' });
+      { const ix = -110, iz = TZ0 + 22; g.add(cyl(3, 3, 1.1, 0x2a6fd1, ix, 0.55, iz, 16)); post(ix, iz, 3.1, 1.2); person(g, ix, iz + 1, Math.PI, 0xffffff); signB('Info', ix, 4, iz, Math.PI, 4, 1.6, { bg: '#2a6fd1', style: 'en' }); }
+      for (let k = 0; k < 6; k++) { const x = -305 + k * 9, z = TZ0 + 43; g.add(box(2.4, 0.9, 2.4, 0xe8e2d6, x, 0.45, z)); solid(x - 1.2, x + 1.2, z - 1.2, z + 1.2); for (const sd of [-1, 1]) g.add(box(0.6, 0.5, 0.6, 0xff9933, x + sd * 1.7, 0.25, z, false)); if (k % 2) person(g, x + 1.7, z + 0.8, Math.PI, pick([0xff4f6d, 0x7ed957, 0x2ec4ff])); }
+      signB('Food Court', -282, 5, TZ0 + 39, Math.PI, 9, 2, { bg: '#ff9933', style: 'hi' });
       for (let x = TX0; x <= TX1; x += 20) for (const z of [TZ0, TZ1]) g.add(cyl(0.5, 0.5, 13, 0xd8dce6, x, 6.5, z, 8, false));
-      const doors = [-330, -240, -150];
-      for (let x = TX0; x < TX1; x += 10) { const mid = x + 5; if (doors.some((d) => Math.abs(mid - d) < 6)) continue; pane(10, 12.6, mid, 6.4, TZ0); solid(x, x + 10, TZ0 - 0.5, TZ0 + 0.5); }
-      for (const d of doors) { g.add(box(10, 1.2, 0.6, 0x2a6fd1, d, 12.2, TZ0)); }
-      pane(TX1 - TX0, 12.6, tcx, 6.4, TZ1); solid(TX0, TX1, TZ1 - 0.5, TZ1 + 0.5);
+      // glass walls front and back, one 10 m bay at a time; door bays get a frame, glass above and sliding doors that open as you come near
+      for (const [zw, list] of [[TZ0, FRONT], [TZ1, BACK]]) for (let x = TX0; x < TX1; x += 10) {
+        const mid = x + 5;
+        if (list.some((d) => Math.abs(mid - d) < 1)) { pane(10, 8.2, mid, 8.5, zw); g.add(box(10.4, 0.4, 0.7, 0x2a6fd1, mid, 4.4, zw)); for (const sd of [-1, 1]) g.add(box(0.35, 4.4, 0.7, 0x2a6fd1, mid + sd * 5, 2.2, zw, false)); autoDoor(mid, zw); continue; }
+        pane(10, 12.6, mid, 6.4, zw); solid(x, x + 10, zw - 0.5, zw + 0.5);
+      }
       for (const x of [TX0, TX1]) { g.add(box(1, 12.6, TZ1 - TZ0, 0xe8e2d6, x, 6.3, (TZ0 + TZ1) / 2)); solid(x - 0.5, x + 0.5, TZ0, TZ1); }
-      signAt(g, 'Aasmaan Airport', tcx, 16.5, TZ0 - 3, 0, 40, 6, { bg: '#2a6fd1', style: 'jp' });
-      signAt(g, 'Departures', -240, 11, TZ0 - 0.5, 0, 12, 2.4, { bg: '#1b1530', fg: '#ffd23f', style: 'en' });
+      signB('Aasmaan Airport', tcx, 16.5, TZ0 - 3, Math.PI, 40, 6, { bg: '#2a6fd1', style: 'jp' });
+      for (const d of FRONT) signB('Departures', d, 11, TZ0 - 0.6, Math.PI, 9, 2.2, { bg: '#1b1530', fg: '#ffd23f', style: 'en' });
       // check-in hall
       for (let k = 0; k < 8; k++) {
         const x = TX0 + 22 + k * 11, z = TZ0 + 22;
@@ -956,7 +986,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
         g.add(box(1.6, 0.4, 1.0, 0x23202e, x + 2, 0.2, z - 1.4, false));   // bag belt
         person(g, x - 1, z + 1.2, Math.PI, 0x2a6fd1); if (k % 2 === 0) { person(g, x - 1, z - 2.4, 0, pick([0xff4f6d, 0x7ed957, 0xffd23f, 0xffffff])); g.add(box(0.5, 0.7, 0.3, pick([0x23202e, 0x9b5de5, 0xff7a1a]), x - 0.2, 0.35, z - 2.7, false)); }
       }
-      signAt(g, 'Check-in', TX0 + 60, 6, TZ0 + 22, 0, 10, 2.2, { bg: '#2a6fd1', style: 'hi' });
+      signB('Check-in', TX0 + 60, 6, TZ0 + 22, Math.PI, 10, 2.2, { bg: '#2a6fd1', style: 'hi' });
       g.add(box(16, 3, 0.4, 0x1b1530, TX0 + 60, 8.5, TZ0 + 18)); for (let r = 0; r < 5; r++) g.add(box(14, 0.25, 0.05, r % 2 ? 0xffd23f : 0x7ed957, TX0 + 60, 9.6 - r * 0.5, TZ0 + 17.75, false));   // departures board
       // security
       for (let k = 0; k < 4; k++) {
@@ -965,7 +995,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
         g.add(box(1.2, 1.1, 3.4, 0x5a6080, x + 4, 0.55, z)); g.add(box(1.0, 0.05, 6, 0x23202e, x + 4, 0.75, z, false)); solid(x + 3.4, x + 4.6, z - 1.7, z + 1.7);
         person(g, x + 2.2, z + 1.5, -Math.PI / 2, 0x1f3a6b); post(x - 1, z, 0.2, 2.4); post(x + 1, z, 0.2, 2.4);
       }
-      signAt(g, 'Security', -200, 5.5, TZ0 + 36, 0, 10, 2.2, { bg: '#d9332b', style: 'en' });
+      signB('Security', -207, 5.5, TZ0 + 36, Math.PI, 10, 2.2, { bg: '#d9332b', style: 'en' });
       // shops along the east side
       for (const [nm, c, z] of [['Duty Free', '#9b5de5', TZ0 + 14], ['Chai', '#8a5a3a', TZ0 + 30], ['Books', '#2e9e5b', TZ0 + 46], ['Coffee', '#6b4a36', TZ0 + 60]]) {
         const x = TX1 - 10; g.add(box(12, 4, 10, 0xf4f1ea, x, 2, z)); solid(x - 6, x + 6, z - 5, z + 5); signAt(g, nm, x - 6.1, 4.8, z, -Math.PI / 2, 6, 2, { bg: c });
@@ -1134,10 +1164,10 @@ export function buildWorld(scene, { shadows = true } = {}) {
   W.wrap = (x, z, boat, rad = 0.5) => {
     const m = rad + 0.6; let nx = x, nz = z, hit = false;
     if (x < XMIN + m) { nx = XMAX - m - 1.5; hit = true; } else if (x > XMAX - m) { nx = XMIN + m + 1.5; hit = true; }
-    if (z < ZMIN + m) { nz = boat === 'air' ? ZMAX - m - 1.5 : boat ? ZMAX - m - 1.5 : SEA_Z - m - 4; hit = true; } else if (z > ZMAX - m) { nz = ZMIN + m + 1.5; hit = true; }
+    if (z < ZMIN + m) { nz = ZMAX - m - 1.5; hit = true; } else if (z > ZMAX - m) { nz = ZMIN + m + 1.5; hit = true; }
     if (!hit) return null;
     if (boat === 'air') return { x: nx, z: nz };   // aircraft wrap anywhere
-    if (boat ? !W.boatOKR(nx, nz, rad) : (W.inWater(nx, nz) || W.blockedSolid(nx, nz, rad))) return null;
+    if (W.blockedSolid(nx, nz, rad)) return null;   // every ride can cross land or water, so only buildings stop the wrap
     return { x: nx, z: nz };
   };
   W.boatOK = (x, z) => W.inWater(x, z) || W.onRoad(x, z) || W.onBeach(x, z);

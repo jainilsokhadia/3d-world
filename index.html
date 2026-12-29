@@ -109,6 +109,13 @@
   .menuBtns button, .small { border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font-weight: 800; font-size: 17px; padding: 8px 22px; min-width: 200px; }
   .menuBtns button.primary { background: var(--pink); color: #fff; }
   .keys { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 15px; }
+  .ctlHead { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 18px; margin: 2px 0 10px; }
+  .ctlHead .ic { font-size: 30px; } .ctlHead small { display: block; font-weight: 700; font-size: 13px; opacity: .7; }
+  .ctlGroup { margin: 0 0 10px; } .ctlGroup h5 { margin: 0 0 5px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .6; }
+  .ctlRow { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid #0001; font-size: 15px; }
+  .ctlRow kbd { font-family: inherit; font-weight: 900; font-size: 13px; text-align: center; background: #fff; border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: 8px; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctlTip { background: #fff6d8; border: 2px dashed #ffb627; border-radius: 10px; padding: 7px 10px; font-size: 14px; margin: 4px 0 8px; }
+  .ctlFoot { text-align: center; margin-top: 6px; }
   .keys kbd { font-family: inherit; font-weight: 800; background: #fff; border: 2px solid var(--ink); border-radius: 7px; padding: 0 6px; white-space: nowrap; }
   .note { font-size: 13px; color: #5a5470; margin-top: 8px; }
   #gpu { font-size: 12px; color: #6a4bd1; margin-top: 6px; }
@@ -346,41 +353,9 @@
     <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="settings">Settings</button></div>
     <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="matchBtn">Watch the last over (IND v AUS)</button><button id="quitMissionBtn">Quit mission</button><button id="menuBtn">Main menu</button></div><div id="pBest" class="note" style="text-align:center"></div></div>
     <div class="tab" data-tab="controls" hidden>
-      <div class="tabs subTabs" id="ctrlTabs"><button data-ctl="touch">📱 Phone and tablet (Android, iPhone, iPad)</button><button data-ctl="keys">💻 Computer (Windows, Mac, Linux)</button></div>
-      <div id="ctrlKeys" class="keys">
-        <kbd>W / ↑</kbd><span>Go. In the air: front flip</span>
-        <kbd>S / ↓</kbd><span>Brake, reverse. In the air: back flip</span>
-        <kbd>A D / ← →</kbd><span>Steer. In the air: spin</span>
-        <kbd>Shift</kbd><span>Boost</span>
-        <kbd>H</kbd><span>Horn (every ride has its own)</span>
-        <kbd>V / Enter</kbd><span>Get out and walk, or get into the nearest vehicle: parked ones, or grab one from traffic</span>
-        <kbd>M</kbd><span>Map: small, full, hidden</span>
-        <kbd>Space</kbd><span>Jump, or hop off a rail</span>
-        <kbd>E</kbd><span>Hold for the ride's stunt: wheelie, stoppie (with S), two-wheel tilt, drift, JCB arm</span>
-        <kbd>Q</kbd><span>Trick. In the air: tailwhip, no-hander, superman, salute, barrel roll or spin. On the ground: 180 turn (a full smoky donut on the Dhak-Dhak 350)</span>
-        <kbd>F</kbd><span>Hit and kick on two wheels, horn in autos and cars, dig with the JCB</span>
-        <kbd>Mouse</kbd><span>Drag to look, wheel to zoom</span>
-        <kbd>R / ⟲</kbd><span>Back to your last safe spot</span>
-        <kbd>Esc / P</kbd><span>Pause</span>
-        <kbd>O / B</kbd><span>Change graphics / speed test</span>
-        <kbd>Boats</kbd><span>Lehar Jet, Sagar Yacht and the Maharani Cruise ride the sea, the city river and the lakes, and drive on roads and the beach too</span>
-        <kbd>Edges</kbd><span>The world is round: ride off one edge and you come back in on the other side</span>
-      </div>
-      <div id="ctrlTouch" class="keys" hidden>
-        <kbd>Lower part</kbd><span>Put a thumb down anywhere in the bottom 40% of the screen and the stick appears there. Point to go (default): push the stick the way you want to ride on screen and your ride turns and goes that way. Push to the edge to boost. Pull straight back to brake, then reverse straight back (pull back and to one side to steer the tail). In the air it spins and flips. Classic mode in Settings: up to go, sideways to turn. Settings also has a fixed stick, sensitivity, sizes, and a way to drag the stick and buttons where you like.</span>
-        <kbd>⟲ button</kbd><span>Back to your last safe spot if you get stuck</span>
-        <kbd>Upper part</kbd><span>Drag anywhere above to turn the camera</span>
-        <kbd>JUMP</kbd><span>Jump, or hop off a rail</span>
-        <kbd>Stunt</kbd><span>Hold: wheelie, tilt, drift or JCB arm (the label changes with the ride)</span>
-        <kbd>Trick</kbd><span>In the air: whip, no hand, superman, roll or spin. On the ground: 180</span>
-        <kbd>Hit</kbd><span>Hit, horn or dig</span>
-        <kbd>Map</kbd><span>Tap the small map (or ⤢) for the full map, – to tuck it away, 🗺️ to bring it back</span>
-        <kbd>🚪 button</kbd><span>Get out and walk anywhere, or jump into the nearest vehicle (parked or from traffic)</span>
-        <kbd>📯 button</kbd><span>Horn. Every ride has its own: a bell on cycles, beeps on scooters, a huge blast on the cruise ship</span>
-        <kbd>Boats</kbd><span>Lehar Jet, Sagar Yacht and the Maharani Cruise ride the sea, the city river and the lakes, and they can drive on roads and the beach too. Stunt: carve; trick: whirlpool spin</span>
-        <kbd>Edges</kbd><span>The world is round: ride off one edge and you come back in on the other side</span>
-      </div>
-      <div class="note">Chain tricks within 2.5 seconds to build a multiplier. Some mixes have names: try a flip with a spin, or a roll with a flip in the riksha.</div>
+      <div id="ctlHead" class="ctlHead"></div>
+      <div id="ctlBody"></div>
+      <div class="ctlFoot"><button class="small" id="ctlOther"></button></div>
     </div>
     <div class="tab" data-tab="ride" hidden>
       <h4>Hero</h4><div class="row" id="pChars"></div>

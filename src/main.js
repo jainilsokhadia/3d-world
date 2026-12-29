@@ -423,7 +423,7 @@ function tick(now) {
     } else if (!match.update(dt, player, inp, camera)) player.update(dt, inp, camera);
     ui.clearPressed(); updateTalkBack(dt);
     crowd.update(dt, player); traffic.update(dt, player); animals.update(dt, player);
-    for (const f of world.anim) f(dt);
+    for (const f of world.anim) f(dt, player.pos);
     updateKites(elapsed); updatePetals(dt, elapsed);
     const z = world.zoneAt(player.pos.x, player.pos.z); if (z && !menuCam) ui.setZone(z.label);
     if (!match.active) { missions.update(dt); police.update(dt, camera); } else if (audio.sirenLevel) audio.sirenLevel(0);

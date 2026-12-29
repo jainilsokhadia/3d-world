@@ -19,10 +19,10 @@ const KEYS = [
   [24, 0x070b2a, 0x141d55, 0x2a2a66, 0, 0.35],
 ];
 const SEASON_TINT = {
-  winter: { tint: 0xc9dcff, mix: 0.18, fogNear: 110, fogFar: 0.85, sun: 0.85 },   // a light winter haze, not a wall of fog
+  winter: { tint: 0xc9dcff, mix: 0.18, fogNear: 40, fogFar: 0.55, sun: 0.85, mist: 1 },
   spring: { tint: 0xffc6dd, mix: 0.12, fogNear: 110, fogFar: 1, sun: 1 },
   summer: { tint: 0xffe2a0, mix: 0.12, fogNear: 120, fogFar: 1, sun: 1.12 },
-  monsoon: { tint: 0x7c8a9e, mix: 0.45, fogNear: 70, fogFar: 0.7, sun: 0.45 },
+  monsoon: { tint: 0x7c8a9e, mix: 0.45, fogNear: 30, fogFar: 0.5, sun: 0.45, mist: 0.5 },
   autumn: { tint: 0xffc08a, mix: 0.16, fogNear: 100, fogFar: 0.9, sun: 0.95 },
 };
 const CROWN = {   // tree colours per season (neem-type trees turn into pink blossom trees in spring)
@@ -87,6 +87,45 @@ export function createEnv(scene, R) {
     const lerp = (x, y) => cA.setHex(x).lerp(cB.setHex(y), k).clone();
     return { top: lerp(a[1], b[1]), mid: lerp(a[2], b[2]), bot: lerp(a[3], b[3]), sun: a[4] + (b[4] - a[4]) * k, amb: a[5] + (b[5] - a[5]) * k };
   }
+  // ground mist: soft banks of fog that lie low over the roads and drift with the breeze (winter mornings most of all)
+  const MIST = 44, mistTex = canvasTex(256, 64, (x, w, h) => {
+    for (let k = 0; k < 14; k++) { const cx = w * (0.12 + Math.random() * 0.76), cy = h * (0.55 + Math.random() * 0.2), r = h * (0.35 + Math.random() * 0.35); const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r * 2.2); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.save(); x.translate(cx, cy); x.scale(2.2, 1); x.translate(-cx, -cy); x.beginPath(); x.arc(cx, cy, r * 2.2, 0, 7); x.fill(); x.restore(); }
+    const fade = x.createLinearGradient(0, 0, 0, h); fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(0.3, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = fade; x.fillRect(0, 0, w, h);   // soft top edge
+    const side = x.createLinearGradient(0, 0, w, 0); side.addColorStop(0, 'rgba(0,0,0,1)'); side.addColorStop(0.25, 'rgba(0,0,0,0)'); side.addColorStop(0.75, 'rgba(0,0,0,0)'); side.addColorStop(1, 'rgba(0,0,0,1)'); x.fillStyle = side; x.fillRect(0, 0, w, h);   // and soft ends
+  });
+  const mistMat = new THREE.MeshBasicMaterial({ map: mistTex, color: 0xeef2f6, transparent: true, opacity: 0, depthWrite: false, fog: true });
+  const mist = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mistMat, MIST); mist.frustumCulled = false; mist.visible = false; mist.renderOrder = 2; scene.add(mist);
+  const mp = [], mq = new THREE.Quaternion(), ms = V(), mpos = V(), myAxis = V(0, 1, 0);
+  for (let i = 0; i < MIST; i++) mp.push({ x: 0, z: 0, y: 0, w: 1, h: 1, ph: Math.random() * 6, live: false });
+  const placeMist = (b, c, wide) => {
+    for (let t = 0; t < 8; t++) {   // prefer the roads, so the mist lies along the streets
+      const a = Math.random() * Math.PI * 2, d = wide ? rand(20, 120) : rand(95, 125);
+      b.x = c.x + Math.cos(a) * d; b.z = c.z + Math.sin(a) * d;
+      if (world.indoorAt && world.indoorAt(b.x, b.z)) continue;
+      if (t < 6 && world.onRoad && !world.onRoad(b.x, b.z)) continue;
+      break;
+    }
+    b.w = rand(26, 46); b.h = rand(4, 7.5); b.y = b.h * 0.32 + rand(-0.3, 0.6); b.live = true;
+  };
+  function mistStep(dt, camera, amount) {
+    mist.visible = amount > 0.02; if (!mist.visible) { for (const b of mp) b.live = false; return; }
+    mistMat.opacity = amount;
+    const c = camera.position, wind = dt * 1.2;
+    const n = Math.max(12, Math.floor(MIST * Math.min(1, 0.4 + quality.kites * 0.6))); mist.count = n;
+    for (let i = 0; i < n; i++) {
+      const b = mp[i];
+      if (!b.live) placeMist(b, c, true);
+      b.x += wind; b.z += wind * 0.3;   // drifting with the breeze
+      const d = Math.hypot(b.x - c.x, b.z - c.z);
+      if (d > 135) placeMist(b, c, false);
+      const near = clamp((d - 8) / 22, 0, 1);   // banks thin out as you ride into them, so what's right in front of you stays readable
+      ms.set(b.w * (0.7 + near * 0.3), b.h * near + 0.001, 1);
+      mq.setFromAxisAngle(myAxis, Math.atan2(c.x - b.x, c.z - b.z));   // always face the camera
+      mpos.set(b.x, b.y + Math.sin(performance.now() * 0.0004 + b.ph) * 0.3, b.z);
+      m4.compose(mpos, mq, ms); mist.setMatrixAt(i, m4);
+    }
+    mist.instanceMatrix.needsUpdate = true;
+  }
   let lastSeason = null, quality = { far: 520, kites: 1 };
   function apply(dt, player, camera) {
     const now = new Date();
@@ -109,8 +148,13 @@ export function createEnv(scene, R) {
     hemi.intensity = sm.amb * (env.season === 'monsoon' ? 0.85 : 1); hemi.color.copy(sm.mid).lerp(tmp.setHex(0xffffff), 0.6); hemi.groundColor.copy(sm.bot).multiplyScalar(0.6);
     rim.intensity = 0.3 + dark * 0.5; rim.color.setHex(dark > 0.5 ? 0x7a8cff : 0xbfe0ff);
     scene.fog.color.copy(sm.bot).lerp(sm.mid, 0.4).lerp(tint, st.mix);
-    scene.fog.near = st.fogNear * (dark > 0.6 ? 0.8 : 1); scene.fog.far = quality.far * st.fogFar * (env.season === 'winter' && env.hour > 5 && env.hour < 9.5 ? 0.8 : 1);
+    scene.fog.near = st.fogNear * (dark > 0.6 ? 0.8 : 1); scene.fog.far = quality.far * st.fogFar * (env.season === 'winter' && env.hour > 5 && env.hour < 9.5 ? 0.6 : 1);
+    // winter fog is grey-white, not the colour of the sky; low mist lies over the roads
+    const mistAmt = (st.mist || 0) * (env.season === 'winter' ? (env.hour > 4.5 && env.hour < 10 ? 1 : env.hour > 19 || env.hour < 4.5 ? 0.75 : 0.45) : 0.6);
+    if (mistAmt > 0) scene.fog.color.lerp(tmp.setHex(dark > 0.6 ? 0x5a6378 : 0xdfe3e8), 0.55 * mistAmt);
     scene.background.copy(scene.fog.color);
+    mistMat.color.copy(scene.fog.color).lerp(tmp.setHex(0xffffff), dark > 0.6 ? 0.1 : 0.35);
+    mistStep(dt, camera, mistAmt * 0.7 * (world.indoorAt && world.indoorAt(player.pos.x, player.pos.z) ? 0 : 1) * (player.pos.y > 30 ? 0.3 : 1));
     // street lamps glow and pool light at night, and your ride turns its light on
     L.heads.material.emissiveIntensity = dark * 1.6; pools.material.opacity = dark * 0.35; pools.visible = dark > 0.05;
     head.intensity = dark > 0.3 ? 60 * dark : 0;
