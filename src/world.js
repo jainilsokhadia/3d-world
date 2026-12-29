@@ -2,7 +2,8 @@
 // Every landmark here is an original low-poly take, not a copy of the real building.
 import * as THREE from 'three';
 import { V, rand, randi, pick, clamp, hex, INK, toon, glow, lineMat, texMat, canvasTex, mesh, box, cyl, ball, limb,
-  outlineThin, outlineMid, outlineThick, bakeWorld, gradientMap } from './core.js';
+  outlineThin, outlineMid, outlineThick, bakeWorld, gradientMap, groundDetail, asphaltTex, waterNormal, tileUV } from './core.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const T = 300;                 // district size
 export const ROADS = [-450, -150, 150, 450];
@@ -72,6 +73,15 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (const sx of [-2.2, 2.2]) sg.add(cyl(0.12, 0.12, 3, 0x7a4a24, sx, 1.5, 0, 6, false));
     g.add(sg); post(x, z, 0.4);
   }
+  // water that catches the sun: ripples from a normal map that drift over time
+  const waterMats = [];
+  function waterMat(color, map = null) {
+    const nm = waterNormal.clone(); nm.needsUpdate = true;
+    const m = new THREE.MeshPhongMaterial({ color, map, specular: 0xfff4e0, shininess: 90, normalMap: nm, normalScale: new THREE.Vector2(0.7, 0.7) });
+    waterMats.push(m); return m;
+  }
+  W.anim.push((dt) => { for (const m of waterMats) { m.normalMap.offset.x += dt * 0.02; m.normalMap.offset.y += dt * 0.035; } });
+  W.waterMats = waterMats;
   // floating kicker for boats: a jump ramp with orange and white floats and a pair of buoys
   function seaKicker(g, x, z, dx, dz, L = 9, Wd = 5, h = 2.2) {
     ramp(g, x, z, dx, dz, L, Wd, h, 0xff9f1c);
@@ -88,8 +98,10 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (let i = 0; i < n; i++) { const t = i / (n - 1), p = V(ax + (bx - ax) * t, 0, az + (bz - az) * t); g.add(limb(p, p.clone().setY(top), 0.05, toon(0x3b3550), false)); }
     W.rails.push({ ax, az, top, len, dx: (bx - ax) / len, dz: (bz - az) / len });
   }
+  const groundMats = new Map();
+  const groundMat = (color) => { if (!groundMats.has(color)) groundMats.set(color, new THREE.MeshToonMaterial({ color, map: groundDetail, gradientMap })); return groundMats.get(color); };
   function ground(g, cx, cz, w, d, color, y = 0.01) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), toon(color)); m.position.set(cx, y, cz); m.material.userData.noShadow = true; g.add(m); return m;
+    const m = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(w, d), w, d, 7).rotateX(-Math.PI / 2), groundMat(color)); m.position.set(cx, y, cz); m.material.userData.noShadow = true; g.add(m); return m;
   }
 
   // ---------- textures ----------
@@ -159,11 +171,12 @@ export function buildWorld(scene, { shadows = true } = {}) {
 
   // ---------- road grid ----------
   const roadG = new THREE.Group();
+  const asphalt = new THREE.MeshToonMaterial({ color: 0xbfc4d6, map: asphaltTex, gradientMap });
   {
     const span = LIM * 2;
     for (const r of ROADS) {
-      roadG.add(box(ROAD_W, 0.04, span, 0x4f5468, r, 0.02, 0, false));
-      roadG.add(box(span, 0.04, ROAD_W, 0x4f5468, 0, 0.021, r, false));
+      const along = new THREE.Mesh(tileUV(new THREE.BoxGeometry(ROAD_W, 0.04, span), ROAD_W, span, 9), asphalt); along.position.set(r, 0.02, 0); roadG.add(along);
+      const across = new THREE.Mesh(tileUV(new THREE.BoxGeometry(span, 0.04, ROAD_W), span, ROAD_W, 9), asphalt); across.position.set(0, 0.021, r); roadG.add(across);
       for (const s of [-1, 1]) {   // white edge lines and kerbs
         roadG.add(box(0.25, 0.05, span, 0xffffff, r + s * (ROAD_W / 2 - 0.6), 0.03, 0, false));
         roadG.add(box(span, 0.05, 0.25, 0xffffff, 0, 0.031, r + s * (ROAD_W / 2 - 0.6), false));
@@ -366,7 +379,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
   // Statue of Unity-inspired: a giant bronze statue across a river, reached by a bridge
   district('unity', -1, -1, 0x86cf62, (g, cx, cz) => {
     const RZ0 = cz - 30, RZ1 = cz + 30, BX0 = cx + 55, BX1 = cx + 85;
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(T - ROAD_W - 4, RZ1 - RZ0).rotateX(-Math.PI / 2), toon(0x3aa8ff)); water.position.set(cx, 0.08, (RZ0 + RZ1) / 2); g.add(water);
+    const water = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(T - ROAD_W - 4, RZ1 - RZ0), T, RZ1 - RZ0, 14).rotateX(-Math.PI / 2), waterMat(0x2a9fe0)); water.position.set(cx, 0.08, (RZ0 + RZ1) / 2); scene.add(water);
     W.water.push({ minX: cx - IN, maxX: BX0, minZ: RZ0, maxZ: RZ1 }, { minX: BX1, maxX: cx + IN, minZ: RZ0, maxZ: RZ1 });
     g.add(box(BX1 - BX0, 0.5, RZ1 - RZ0 + 10, 0xd8d0c4, (BX0 + BX1) / 2, 0.25, cz, false));   // bridge deck
     for (const s of [BX0, BX1]) { rail(g, s + (s === BX0 ? 0.8 : -0.8), RZ0 - 5, s + (s === BX0 ? 0.8 : -0.8), RZ1 + 5, 1.0); }
@@ -404,8 +417,8 @@ export function buildWorld(scene, { shadows = true } = {}) {
       x.strokeStyle = 'rgba(255,255,255,0.75)'; x.lineWidth = 5;
       for (let k = 0; k < 3; k++) { x.beginPath(); for (let i = 0; i <= w; i += 8) x.lineTo(i, k * 43 + 18 + Math.sin(i / 10) * 5); x.stroke(); }
     }, true);
-    waterTex.repeat.set(12, 3);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(T - ROAD_W, cz + IN - SEA).rotateX(-Math.PI / 2), texMat(waterTex)); sea.position.set(cx, 0.08, (SEA + cz + IN) / 2);
+    waterTex.repeat.set(0.6, 0.6);
+    const sea = new THREE.Mesh(tileUV(new THREE.PlaneGeometry(T - ROAD_W, cz + IN - SEA), T - ROAD_W, cz + IN - SEA, 14).rotateX(-Math.PI / 2), waterMat(0xffffff, waterTex)); sea.position.set(cx, 0.08, (SEA + cz + IN) / 2);
     scene.add(sea); W.anim.push((dt) => { waterTex.offset.y += dt * 0.08; });
     W.water.push({ minX: cx - IN, maxX: cx + IN, minZ: SEA, maxZ: cz + IN + 2 });
     g.add(box(T - ROAD_W, 0.06, 6, 0xffffff, cx, 0.03, SEA - 2, false));   // surf line
@@ -436,9 +449,15 @@ export function buildWorld(scene, { shadows = true } = {}) {
   // Jaisalmer-inspired: golden desert dunes and a sandstone fort on a plateau
   district('jaisalmer', -1, 1, 0xeac27c, (g, cx, cz) => {
     const GOLD = 0xd9a85c, LIGHT = 0xf0c987;
-    // dunes as pairs of ramps
+    // a few pyramids, because why should Egypt have all the fun
+    const PYRS = [[cx + 78, cz - 42, 26, 15], [cx + 118, cz - 90, 14, 8], [cx + 36, cz - 98, 12, 7]];
+    for (const [x, z, half, h] of PYRS) pyramid(g, x, z, half, h);
+    // dunes as pairs of ramps, kept clear of the pyramids
     for (let k = 0; k < 14; k++) {
-      const x = cx + rand(-110, 110), z = cz + rand(-120, -10), L = rand(10, 18), w = rand(10, 18), h = rand(2, 4.5), a = rand(0, Math.PI * 2);
+      let x = cx + rand(-110, 110), z = cz + rand(-120, -10);
+      for (let tries = 0; tries < 12 && W.pyrAt(x, z, 22); tries++) { x = cx + rand(-110, 10); z = cz + rand(-120, -10); }
+      if (W.pyrAt(x, z, 22)) continue;
+      const L = rand(10, 18), w = rand(10, 18), h = rand(2, 4.5), a = rand(0, Math.PI * 2);
       const dx = Math.cos(a), dz = Math.sin(a);
       ramp(g, x - dx * L / 2, z - dz * L / 2, dx, dz, L, w, h, LIGHT, false); ramp(g, x + dx * L * 0.35, z + dz * L * 0.35, -dx, -dz, L * 0.7, w, h, 0xe3b470, false);
     }
@@ -453,14 +472,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = fx + ox * PW / 2, z = fz + oz * PD / 2; g.add(cyl(4, 4.5, 14, GOLD, x, 7, z, 12)); post(x, z, 4.6); }
     for (let k = 0; k < 5; k++) house(g, fx - 24 + k * 12, fz + 8, 9, 10, rand(5, 9), LIGHT, false);
     solid(fx - 30, fx + 30, fz + 2.5, fz + 13.5);
-    // a few pyramids, because why should Egypt have all the fun
-    const PYRS = [[cx + 78, cz - 42, 26, 15], [cx + 118, cz - 90, 14, 8], [cx + 36, cz - 98, 12, 7]];
-    for (const [x, z, half, h] of PYRS) pyramid(g, x, z, half, h);
     signBoard(g, cx + 50, cz - 70, -0.6, 'JAISALMER KE PYRAMID', 'Made in India · no camel parking');
     // a few desert huts and cacti-like shrubs
-    for (let k = 0; k < 6; k++) { let x = cx + 60 + rand(-40, 40), z = cz + rand(-110, 120); if (W.pyrAt(x, z, 4)) z = cz + rand(20, 120); g.add(cyl(3, 3, 3, 0xd9b38a, x, 1.5, z, 10)); g.add(mesh(new THREE.ConeGeometry(3.6, 2.6, 10), 0xb88b4a).translateX(x).translateY(4.3).translateZ(z)); post(x, z, 3.2); }
+    for (let k = 0; k < 6; k++) { let x = cx + 60 + rand(-40, 40), z = cz + rand(-110, 120); if (W.pyrAt(x, z, 8)) z = cz + rand(20, 120); g.add(cyl(3, 3, 3, 0xd9b38a, x, 1.5, z, 10)); g.add(mesh(new THREE.ConeGeometry(3.6, 2.6, 10), 0xb88b4a).translateX(x).translateY(4.3).translateZ(z)); post(x, z, 3.2); }
     poster(g, fx, 3, fz - PD / 2 - 0.1, Math.PI, 7, 5);
-    loop(fx - 40, fz - 45, fx + 40, fz - 32, 2); loop(cx + 30, cz - 60, cx + 110, cz + 60, 1);
+    loop(fx - 40, fz - 45, fx + 40, fz - 32, 2); loop(cx + 20, cz + 10, cx + 110, cz + 120, 1);
     W.spawns.jaisalmer = { name: 'Jaisalmer dunes', pos: V(cx, 0, cz - 130), heading: Math.PI };
   }, 'Jaisalmer');
 
@@ -491,8 +507,15 @@ export function buildWorld(scene, { shadows = true } = {}) {
       return cr;
     };
     W.crowns = {};
-    W.crowns.neem = make(treeSpots.neem, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), new THREE.IcosahedronGeometry(2.4, 1).scale(1, 0.8, 1).translate(0, 4.6, 0), 0x5fbf3a, 0x7a5236);
-    W.crowns.gulmohar = make(treeSpots.gulmohar, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), new THREE.IcosahedronGeometry(2.6, 1).scale(1.2, 0.6, 1.2).translate(0, 4.4, 0), 0xff5a2e, 0x7a5236);
+    // a crown made of a few overlapping puffs, so trees look soft instead of like one ball
+    const fluffy = (r, flat, y, wide = 1) => mergeGeometries([
+      new THREE.IcosahedronGeometry(r, 1).scale(wide, flat, wide).translate(0, y, 0),
+      new THREE.IcosahedronGeometry(r * 0.62, 1).scale(wide, flat, wide).translate(r * 0.75 * wide, y - r * 0.15, r * 0.2),
+      new THREE.IcosahedronGeometry(r * 0.58, 1).scale(wide, flat, wide).translate(-r * 0.6 * wide, y - r * 0.1, -r * 0.45),
+      new THREE.IcosahedronGeometry(r * 0.55, 1).scale(wide, flat, wide).translate(r * 0.1, y + r * 0.55 * flat, -r * 0.3),
+    ].map((g) => g.index ? g.toNonIndexed() : g), false);
+    W.crowns.neem = make(treeSpots.neem, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), fluffy(2.4, 0.8, 4.6), 0x5fbf3a, 0x7a5236);
+    W.crowns.gulmohar = make(treeSpots.gulmohar, new THREE.CylinderGeometry(0.2, 0.3, 3, 6).translate(0, 1.5, 0), fluffy(2.6, 0.6, 4.4, 1.2), 0xff5a2e, 0x7a5236);
     // palms: a leaning trunk and drooping leaves
     const trunk = new THREE.CylinderGeometry(0.22, 0.32, 8, 6).translate(0, 4, 0).applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0.12, 0, 0, 0));
     const leaves = new THREE.ConeGeometry(3.6, 1.6, 7).rotateX(Math.PI).translate(0.9, 8.4, 0);

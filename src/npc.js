@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { V, rand, pick, clamp, damp, angleDiff, toon, gradientMap, outlineThin, mesh, box, cyl, ball, bakeColored, bakeWhole, INK } from './core.js';
 import { buildVehicle, driverBust, TRAFFIC_TYPES, TRAFFIC_WEIGHTS } from './vehicles.js';
 import { ROADS } from './world.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const LINES = {
   near: ['Kya scene hai bhai?', 'Selfie le lu?', 'Bhai helmet pehen le!', 'Arre waah, mast ride!', 'Chai piyega?', 'Jugaad first class!', 'Bhai, lift dega?', 'Moye moye...', 'Kitne ka liya?', 'Ek number bhai!', 'Dhyan se chalana beta', 'Reel bana raha hai kya?'],
@@ -50,17 +51,30 @@ export const line = (kind, mood = 'rude') => {
 
 // ---------------- crowd: fully instanced ----------------
 export function createCrowd(scene, W, count, say) {
+  // rounder, more natural people: tapered torso with shoulders, a soft face, spiky hair, shoes and hands
+  const merge = (...g) => mergeGeometries(g, false);
+  const cone = (r, h, x, y, z, rx, rz) => new THREE.ConeGeometry(r, h, 5).translate(0, h / 2, 0).rotateX(rx).rotateZ(rz).translate(x, y, z);
   const PG = {
-    body: new THREE.BoxGeometry(0.46, 0.6, 0.28), head: new THREE.SphereGeometry(0.16, 12, 8),
-    hair: new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    leg: new THREE.BoxGeometry(0.16, 0.86, 0.18).translate(0, -0.43, 0), arm: new THREE.BoxGeometry(0.12, 0.6, 0.12).translate(0, -0.3, 0),
-    eye: new THREE.SphereGeometry(0.03, 6, 6), shadow: new THREE.CircleGeometry(0.5, 14).rotateX(-Math.PI / 2),
+    body: merge(new THREE.CylinderGeometry(0.22, 0.17, 0.56, 12).scale(1, 1, 0.62), new THREE.SphereGeometry(0.22, 12, 5).scale(1, 0.32, 0.62).translate(0, 0.27, 0)),
+    head: merge(new THREE.SphereGeometry(0.16, 14, 10).scale(0.95, 1.04, 1), new THREE.SphereGeometry(0.115, 10, 7).scale(1, 0.85, 1).translate(0, -0.06, 0.035),
+      new THREE.SphereGeometry(0.036, 6, 4).scale(0.5, 1, 0.8).translate(-0.152, -0.005, 0), new THREE.SphereGeometry(0.036, 6, 4).scale(0.5, 1, 0.8).translate(0.152, -0.005, 0),
+      new THREE.SphereGeometry(0.02, 6, 4).translate(0, -0.025, 0.158)),
+    hair: merge(new THREE.SphereGeometry(0.175, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.SphereGeometry(0.16, 10, 6).scale(1, 0.85, 0.8).translate(0, -0.05, -0.05),
+      cone(0.05, 0.12, -0.06, 0.1, 0.1, 1.1, 0.3), cone(0.05, 0.13, 0, 0.12, 0.1, 1.0, 0), cone(0.05, 0.12, 0.06, 0.1, 0.1, 1.1, -0.3)),
+    leg: new THREE.CylinderGeometry(0.085, 0.065, 0.82, 8).translate(0, -0.41, 0),
+    shoe: merge(new THREE.CapsuleGeometry(0.06, 0.12, 3, 7).rotateX(Math.PI / 2).scale(1, 0.75, 1).translate(0, -0.84, 0.05), new THREE.BoxGeometry(0.13, 0.03, 0.25).translate(0, -0.885, 0.05)),
+    arm: merge(new THREE.CylinderGeometry(0.06, 0.048, 0.56, 8).translate(0, -0.28, 0), new THREE.SphereGeometry(0.065, 8, 5).scale(1, 0.8, 1)),
+    hand: new THREE.SphereGeometry(0.055, 7, 5).scale(0.85, 1.15, 0.75).translate(0, -0.6, 0),
+    eye: new THREE.SphereGeometry(0.03, 8, 6), shadow: new THREE.CircleGeometry(0.5, 14).rotateX(-Math.PI / 2),
   };
   const mat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap });
   const IM = (geo, m, n, share) => { const x = new THREE.InstancedMesh(geo, m, n); x.frustumCulled = false; if (share) x.instanceMatrix = share.instanceMatrix; else x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(x); return x; };
   const I = {};
   for (const [k, mult] of [['body', 1], ['head', 1], ['hair', 1], ['leg', 2], ['arm', 2]]) { I[k] = IM(PG[k], mat, count * mult); I[k].castShadow = true; IM(PG[k], outlineThin, count * mult, I[k]).userData.crowdInk = mult; }
   I.eye = IM(PG.eye, toon(INK), count * 2);
+  I.shoe = IM(PG.shoe, mat, count * 2, I.leg); I.shoe.userData.crowdInk = 2; I.shoe.userData.partOf = true;
+  I.hand = IM(PG.hand, mat, count * 2, I.arm); I.hand.userData.crowdInk = 2; I.hand.userData.partOf = true;
+  const SHOES = [0xffffff, 0x23202e, 0x6b4a36, 0xff4f6d, 0x2ec4ff, 0xd9a85c];
   const shadows = IM(PG.shadow, new THREE.MeshBasicMaterial({ color: 0x2a2150, transparent: true, opacity: 0.3, depthWrite: false }), count);
   const SKINS = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xa5714a];
   const HAIRS = [0x1a1626, 0x2a2238, 0x3b2a20, 0x1a1626, 0x5c3a21, 0xf2f2f7, 0xff7eb6];
@@ -75,13 +89,14 @@ export function createCrowd(scene, W, count, say) {
     p.hair.rotation.x = -0.25; p.eyeL.scale.set(1, 1.5, 0.6); p.eyeR.scale.set(1, 1.5, 0.6);
     const shirt = pick(SHIRTS), pants = pick(PANTS); p.shirt = shirt;
     I.body.setColorAt(i, c.setHex(shirt)); I.head.setColorAt(i, c.setHex(pick(SKINS))); I.hair.setColorAt(i, c.setHex(pick(HAIRS)));
-    I.leg.setColorAt(i * 2, c.setHex(pants)); I.leg.setColorAt(i * 2 + 1, c); I.arm.setColorAt(i * 2, c.setHex(shirt)); I.arm.setColorAt(i * 2 + 1, c);
+    I.leg.setColorAt(i * 2, c.setHex(pants)); I.leg.setColorAt(i * 2 + 1, c);
+    I.shoe.setColorAt(i * 2, c.setHex(pick(SHOES))); I.shoe.setColorAt(i * 2 + 1, c); I.head.getColorAt(i, c); I.hand.setColorAt(i * 2, c); I.hand.setColorAt(i * 2 + 1, c); I.arm.setColorAt(i * 2, c.setHex(shirt)); I.arm.setColorAt(i * 2 + 1, c);
     const loop = pick(weighted), edge = Math.floor(Math.random() * 4), dir = Math.random() < 0.5 ? 1 : -1;
     const A = loop.corners[edge], B = loop.corners[(edge + 1) % 4];
     Object.assign(p, { corners: loop.corners, dir, target: dir > 0 ? (edge + 1) % 4 : edge, pos: A.clone().lerp(B, Math.random()), vel: V(), state: 'walk', t: 0, phase: rand(0, 6), speed: rand(1.0, 1.6), fall: 0, talk: rand(0, 5), mood: pickMood() });
     peds.push(p);
   }
-  for (const k of ['body', 'head', 'hair', 'leg', 'arm']) I[k].instanceColor.needsUpdate = true;
+  for (const k of ['body', 'head', 'hair', 'leg', 'arm', 'shoe', 'hand']) I[k].instanceColor.needsUpdate = true;
 
   let active = count;
   const toP = V(), sm4 = new THREE.Matrix4(), sQ = new THREE.Quaternion(), sS = V(1, 1, 1), sP = V();
@@ -184,7 +199,7 @@ export function createCrowd(scene, W, count, say) {
       for (const k of ['body', 'head', 'hair']) I[k].count = active;
       for (const k of ['leg', 'arm', 'eye']) I[k].count = active * 2;
       shadows.count = active;
-      scene.traverse((o) => { if (o.isInstancedMesh && o.material === outlineThin && o.userData.crowdInk) o.count = active * (o.userData.crowdInk); });
+      scene.traverse((o) => { if (o.isInstancedMesh && o.userData.crowdInk) o.count = active * (o.userData.crowdInk); });
     },
     get active() { return active; },
     // Holi: everyone's clothes get splashed with colour (and back to normal after)

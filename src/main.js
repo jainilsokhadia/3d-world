@@ -61,12 +61,22 @@ scene.fog = new THREE.Fog(0xffe9cf, 120, 520);
 scene.background = new THREE.Color(0x8fd3ff);
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 2200);
 
-let composer = null, bloomPass = null, fxaaPass = null;
+let composer = null, bloomPass = null, fxaaPass = null, gradePass = null;
 if (POST) {
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: PRESETS[cur].msaa }));
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.4, 0.93); composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
+  // gentle grade: a touch more colour and contrast, soft vignette at the edges
+  gradePass = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, sat: { value: 1.08 }, con: { value: 1.05 }, vig: { value: 0.22 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, con, vig; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 col = mix(vec3(l), c.rgb, sat); col = (col - 0.5) * con + 0.5;
+        vec2 d = vUv - 0.5; col *= 1.0 - vig * smoothstep(0.25, 0.75, dot(d, d) * 2.2);
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }`,
+  }); composer.addPass(gradePass);
   fxaaPass = new ShaderPass(FXAAShader); composer.addPass(fxaaPass);
 }
 

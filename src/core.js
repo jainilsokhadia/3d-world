@@ -14,8 +14,9 @@ export const angleDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Mat
 export const INK = 0x1b1530;
 
 export const gradientMap = (() => {
-  const d = new Uint8Array([150, 150, 150, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
-  const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+  // four soft steps: still anime, but rounder shading than the old three hard bands
+  const d = new Uint8Array([138, 138, 138, 255, 184, 184, 184, 255, 226, 226, 226, 255, 255, 255, 255, 255]);
+  const t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
   return t;
 })();
@@ -163,3 +164,42 @@ export function bakeWhole(group) {
   const out = new THREE.Group(); out.add(bakeColored(group)); kept.forEach((k) => out.add(k));
   return out;
 }
+
+// ---------- surface detail, all made in code (no downloads) ----------
+// tileable value noise in 0..1, sized n x n
+export function tileNoise(n, cells, seed = 1) {
+  let a = seed * 9301 + 49297; const rnd = () => ((a = (a * 9301 + 49297) % 233280) / 233280);
+  const g = []; for (let i = 0; i < cells * cells; i++) g.push(rnd());
+  const at = (x, y) => g[((y + cells) % cells) * cells + ((x + cells) % cells)], sm = (t) => t * t * (3 - 2 * t);
+  const out = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const fx = x / n * cells, fy = y / n * cells, ix = Math.floor(fx), iy = Math.floor(fy), tx = sm(fx - ix), ty = sm(fy - iy);
+    out[y * n + x] = (at(ix, iy) * (1 - tx) + at(ix + 1, iy) * tx) * (1 - ty) + (at(ix, iy + 1) * (1 - tx) + at(ix + 1, iy + 1) * tx) * ty;
+  }
+  return out;
+}
+function dataTex(n, fill, srgb = true) {
+  const d = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) { const [r, g, b] = fill(i % n, Math.floor(i / n)); d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+}
+// soft blotches and grit, multiplied over a ground colour
+export const groundDetail = (() => {
+  const n = 128, a = tileNoise(n, 8, 3), b = tileNoise(n, 32, 7), c = tileNoise(n, 64, 11);
+  return dataTex(n, (x, y) => { const i = y * n + x, v = 196 + a[i] * 40 + b[i] * 14 + (c[i] > 0.82 ? -18 : 0); return [v, v, v * 0.98]; });
+})();
+// asphalt: dark grit with lighter specks and the odd patch
+export const asphaltTex = (() => {
+  const n = 256, a = tileNoise(n, 6, 5), b = tileNoise(n, 128, 13), c = tileNoise(n, 12, 17);
+  return dataTex(n, (x, y) => { const i = y * n + x; let v = 112 + b[i] * 12 + a[i] * 14; if (b[i] > 0.9) v += 16; if (c[i] > 0.8) v -= 8; return [v, v + 2, v + 7]; });
+})();
+// rippling water: a normal map from two layers of noise
+export const waterNormal = (() => {
+  const n = 128, a = tileNoise(n, 8, 19), b = tileNoise(n, 16, 23);
+  const h = (x, y) => { const i = ((y + n) % n) * n + ((x + n) % n); return a[i] * 0.7 + b[i] * 0.5; };
+  return dataTex(n, (x, y) => { const dx = (h(x + 1, y) - h(x - 1, y)) * 6, dy = (h(x, y + 1) - h(x, y - 1)) * 6, l = Math.hypot(dx, dy, 1); return [(-dx / l * 0.5 + 0.5) * 255, (-dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255]; }, false);
+})();
+// scale a geometry's UVs so a texture tiles every `tile` metres
+export function tileUV(geo, w, d, tile = 6) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / tile, uv.getY(i) * d / tile); return geo; }
