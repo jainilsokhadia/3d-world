@@ -21,6 +21,9 @@ export const POSTER_LINES = [
   'MOYE\nMOYE', 'PAISA HI\nPAISA HOGA', 'SASTA\nNASHA', 'KHATARNAK\nRIDER', 'CHAI PE\nCHARCHA', 'BAS KAR\nPAGLE', 'JALWA HAI\nHAMARA',
 ];
 
+export const POSTER_HINDI = ['जुगाड़\nज़िंदाबाद', 'चिल\nमार', 'क्या सीन\nहै भाई?', 'एक नंबर\nस्टंट!', 'पूरा सिस्टम\nहिला दिया', 'टेंशन\nनहीं लेने का', 'औकात में\nरह', 'ओवरएक्टिंग के\nपैसे काट', 'भाई क्या कर\nरहा है तू?',
+  'सब मोह माया\nहै', 'हॉर्न\nओके प्लीज़', 'मोये\nमोये', 'पैसा ही\nपैसा होगा', 'सस्ता\nनशा', 'खतरनाक\nराइडर', 'चाय पे\nचर्चा', 'बस कर\nपगले', 'जलवा है\nहमारा'];
+
 export function buildWorld(scene, { shadows = true } = {}) {
   const W = { solids: [], boxes: [], ramps: [], rails: [], posts: [], water: [], pyrs: [], loops: [], spawns: {}, boatSpots: {}, zones: [], anim: [] };
 
@@ -136,7 +139,14 @@ export function buildWorld(scene, { shadows = true } = {}) {
       x.strokeStyle = '#1b1530'; x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8);
       x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
       const lines = line.split('\n');
-      if (i % 2 === 0) {   // every other poster in Japanese-style English, with the plain words in small type under it
+      if (i % 3 === 1) {   // a third of the posters in Hindi
+        const hl = POSTER_HINDI[i].split('\n'), longest = Math.max(...hl.map((l) => l.length));
+        x.font = `800 ${Math.min(62, Math.floor(270 / Math.max(1, longest) * 1.6))}px "Baloo 2", "Noto Sans Devanagari", sans-serif`;
+        hl.forEach((l, k) => { const y = h / 2 - 14 + (k - (hl.length - 1) / 2) * 62; x.lineWidth = 10; x.strokeStyle = '#1b1530'; x.strokeText(l, w / 2, y); x.fillStyle = '#fff'; x.fillText(l, w / 2, y); });
+        x.font = '24px "Bangers", "Arial Black", sans-serif'; x.fillStyle = '#1b1530'; x.fillRect(w / 2 - 120, h - 46, 240, 30); x.fillStyle = '#fff'; x.fillText(lines.join(' '), w / 2, h - 30);
+        return;
+      }
+      if (i % 3 === 0) {   // a third in Japanese-style English, with the plain words in small type under it
         const jl = lines.map((l) => jp(l)), longest = Math.max(...jl.map((l) => l.length));
         x.font = `${Math.min(56, Math.floor(270 / Math.max(1, longest) * 1.05))}px ${JP_FONT}`;
         jl.forEach((l, k) => { const y = h / 2 - 18 + (k - (jl.length - 1) / 2) * 60; x.lineWidth = 10; x.strokeStyle = '#1b1530'; x.strokeText(l, w / 2, y); x.fillStyle = '#fff'; x.fillText(l, w / 2, y); });
@@ -566,9 +576,9 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const glassFront = new THREE.Mesh(new THREE.PlaneGeometry(60, 12), new THREE.MeshToonMaterial({ color: 0x7fd3ff, gradientMap, emissive: 0x2a6fd1, emissiveIntensity: 0.25 })); glassFront.position.set(cx, 7, mz + MD / 2 + 0.06); g.add(glassFront);
     for (let k = -5; k <= 5; k++) g.add(box(0.3, 12, 0.3, 0xffffff, cx + k * 6, 7, mz + MD / 2 + 0.2, false));
     g.add(box(30, 0.6, 8, 0xff3d7f, cx, 6.5, mz + MD / 2 + 4)); for (const sx of [-14, 14]) g.add(cyl(0.3, 0.3, 6.2, 0xf4ece2, cx + sx, 3.1, mz + MD / 2 + 7.5, 8)), post(cx + sx, mz + MD / 2 + 7.5, 0.4, 7);   // entrance canopy
-    signAt(g, 'City Mall', cx, MH - 4, mz + MD / 2 + 0.3, 0, 26, 9, { bg: '#ff3d7f' });
-    signAt(g, 'Cinema', cx - 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#1b1530', fg: '#ffd23f' });
-    signAt(g, 'Food Court', cx + 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#ff9933' });
+    signAt(g, 'City Mall', cx, MH - 4, mz + MD / 2 + 0.3, 0, 26, 9, { bg: '#ff3d7f', style: 'jp' });
+    signAt(g, 'Cinema', cx - 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#1b1530', fg: '#ffd23f', style: 'en' });
+    signAt(g, 'Food Court', cx + 48, 15, mz + MD / 2 + 0.3, 0, 12, 5, { bg: '#ff9933', style: 'hi' });
     signAt(g, 'Big Sale', cx - 30, 3, mz + MD / 2 + 0.3, 0, 6, 3, { bg: '#ffd23f', fg: '#ff3d7f' }); signAt(g, 'Shoes', cx + 30, 3, mz + MD / 2 + 0.3, 0, 6, 3, { bg: '#2ec4ff' });
     person(g, cx - 6, mz + MD / 2 + 3, Math.PI, 0x2a2540); person(g, cx + 6, mz + MD / 2 + 3, Math.PI, 0x2a2540);   // guards
     shop(cx, mz + MD / 2 + 6, 'Mall guard', ['Bag check karwao, madam!', 'Bhai, cycle andar allowed nahi hai', 'Sale third floor pe hai', 'Gaadi parking mein lagao!']);
@@ -600,7 +610,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     stall(g, cx - 30, cz + 90, -Math.PI / 2, 'Coffee', 0x8a5a3a, ['Cold coffee extra cream?', 'Cappuccino 180 ka hai, mall hai bhai', 'Naam kya likhu cup pe?']);
     for (let k = 0; k < 10; k++) tree(cx - 120 + k * 26, cz + 120);
     loop(cx - 30, pz0 - 2, cx + 30, mz + MD / 2 + 9, 6); loop(cx - 100, pz0 + 5, cx + 100, pz1 - 4, 3); loop(cx - 20, cz + 64, cx + 20, cz + 98, 3);
-    W.spawns.mall = { name: 'City Mall', pos: V(cx, 0, cz + 110), heading: 0 };
+    W.spawns.mall = { name: 'City Mall', pos: V(cx - 62, 0, cz + 110), heading: 0 };
   }, 'City Mall');
 
   // Food Street: a long lane of stalls, plastic chairs, and hungry crowds
@@ -631,7 +641,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     }
     const gate = new THREE.Group(); gate.position.set(cx - 128, 0, cz); g.add(gate);
     for (const sz of [-8, 8]) { gate.add(box(1.2, 8, 1.2, 0xff9933, 0, 4, sz)); post(cx - 128, cz + sz, 0.9, 9); }
-    gate.add(box(1.4, 2.2, 18, 0xff9933, 0, 8.6, 0)); signAt(g, 'Food Street', cx - 128.8, 8.6, cz, -Math.PI / 2, 14, 3.4, { bg: '#ffd23f', fg: '#ff3d7f' });
+    gate.add(box(1.4, 2.2, 18, 0xff9933, 0, 8.6, 0)); signAt(g, 'Food Street', cx - 128.8, 8.6, cz, -Math.PI / 2, 14, 3.4, { bg: '#ffd23f', fg: '#ff3d7f', style: 'hi' });
     for (let k = 0; k < 12; k++) bunting(g, cx - 110 + k * 20, cz - 12, cx - 110 + k * 20, cz + 12, 5.6);
     loop(cx - 125, cz - 5, cx + 125, cz + 5, 10); loop(cx - 125, cz + 48, cx + 125, cz + 58, 2); loop(cx - 125, cz - 58, cx + 125, cz - 48, 2);
     W.spawns.food = { name: 'Food Street', pos: V(cx - 140, 0, cz), heading: -Math.PI / 2 };
@@ -664,7 +674,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (let k = 0; k < 6; k++) {   // boutiques behind the stalls
       for (const side of [-1, 1]) { const x = cx + side * 60, z = cz - 110 + k * 44; house(g, x, z, 34, 28, rand(9, 16)); solid(x - 17, x + 17, z - 14, z + 14); signAt(g, pick(['Boutique', 'Fashion', 'Style', 'Trends', 'Desi Look', 'Sale']), x - side * 17.1, 6, z, side > 0 ? -Math.PI / 2 : Math.PI / 2, 10, 4.5, { bg: pick(['#ff3d7f', '#9b5de5', '#2ec4ff', '#ffd23f']) }); }
     }
-    signAt(g, 'Fashion Street', cx, 11, cz - 128, 0, 16, 4, { bg: '#9b5de5' });
+    signAt(g, 'Fashion Street', cx, 11, cz - 128, 0, 16, 4, { bg: '#9b5de5', style: 'jp' });
     for (const sx of [-9, 9]) { g.add(box(1.2, 11, 1.2, 0x9b5de5, cx + sx, 5.5, cz - 128)); post(cx + sx, cz - 128, 0.9, 12); }
     loop(cx - 4, cz - 125, cx + 4, cz + 125, 9); loop(cx - 30, cz - 125, cx - 24, cz + 125, 2); loop(cx + 24, cz - 125, cx + 30, cz + 125, 2);
     W.spawns.fashion = { name: 'Fashion Street', pos: V(cx, 0, cz - 140), heading: Math.PI };
@@ -675,8 +685,8 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const hz = cz - 50;
     plainBox(g, 90, 18, 26, 0xf4f6fb, cx, hz); plainBox(g, 24, 26, 60, 0xf4f6fb, cx - 45, hz + 5); plainBox(g, 24, 26, 60, 0xf4f6fb, cx + 45, hz + 5);
     for (const [x, y, z] of [[cx, 21, hz + 13.2], [cx - 45, 29, hz + 35.2], [cx + 45, 29, hz + 35.2]]) { g.add(box(5, 1.4, 0.4, 0xe0202e, x, y, z, false)); g.add(box(1.4, 5, 0.4, 0xe0202e, x, y, z, false)); }
-    signAt(g, 'Hospital', cx, 15, hz + 13.3, 0, 22, 6, { bg: '#ffffff', fg: '#e0202e' });
-    signAt(g, 'Emergency', cx + 20, 6, hz + 13.3, 0, 10, 3.5, { bg: '#e0202e' });
+    signAt(g, 'Hospital', cx, 15, hz + 13.3, 0, 22, 6, { bg: '#ffffff', fg: '#e0202e', style: 'hi' });
+    signAt(g, 'Emergency', cx + 20, 6, hz + 13.3, 0, 10, 3.5, { bg: '#e0202e', style: 'en' });
     signAt(g, 'Pharmacy', cx - 20, 6, hz + 13.3, 0, 10, 3.5, { bg: '#2e9e5b' });
     g.add(box(16, 0.5, 9, 0xe0202e, cx + 20, 4.5, hz + 18)); for (const sx of [-7, 7]) { g.add(cyl(0.25, 0.25, 4.4, 0xffffff, cx + 20 + sx, 2.2, hz + 22, 8, false)); post(cx + 20 + sx, hz + 22, 0.4, 5); }
     // the ambulance: a white van with a red stripe and a blinking light bar
@@ -693,6 +703,12 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (const [w, d, x, z] of [[1.2, 10, px - 3, pz], [1.2, 10, px + 3, pz], [6, 1.2, px, pz]]) paint(g, w, d, 0xffffff, x, z, 4.05);
     ramp(g, px - 24, pz, 1, 0, 20, 8, 4, 0xc9c0b2); ramp(g, px + 24, pz, -1, 0, 20, 8, 4, 0xc9c0b2);
     for (let k = 0; k < 12; k++) { tree(cx - 120 + k * 22, cz + 110); if (k % 3 === 0) bench(g, cx - 110 + k * 22, cz + 100, Math.PI); }
+    // a medical college and staff quarters, so the campus feels lived in
+    for (let k = 0; k < 4; k++) { const z = cz - 105 + k * 42; house(g, cx + 108, z, 26, 30, rand(10, 16), pick([0xf4ece2, 0xb6e35a, 0x5ab9ff])); solid(cx + 95, cx + 121, z - 15, z + 15); house(g, cx - 108, z, 26, 30, rand(10, 16), pick([0xfff3e0, 0xffd23f, 0xb39ddb])); solid(cx - 121, cx - 95, z - 15, z + 15); }
+    signAt(g, 'Medical College', cx + 94.9, 6, cz - 63, -Math.PI / 2, 10, 4, { bg: '#2a6fd1', style: 'en' }); signAt(g, 'Staff Quarters', cx - 94.9, 6, cz - 63, Math.PI / 2, 10, 4, { bg: '#2e9e5b', style: 'en' });
+    for (let k = 0; k < 10; k++) { tree(cx - 85, cz - 10 + k * 10); tree(cx + 85, cz - 10 + k * 10); }
+    stall(g, cx - 40, cz + 20, Math.PI / 2, 'Chai', 0x8a5a3a, ['Mareez ke saath aaye ho? Chai pi lo', 'Visiting hours chaar baje se', 'Biscuit bhi hai, parle-G']);
+    stall(g, cx - 40, cz + 36, Math.PI / 2, 'Juice', 0x40c4b0, ['Mausambi juice, mareez ke liye best', 'Nariyal paani bhi hai', 'Taaza hai, abhi nikala']);
     for (let k = 0; k < 8; k++) parked(g, cx - 60 + k * 5, cz + 10, 0);
     loop(cx - 50, hz + 16, cx + 50, cz + 30, 5); loop(cx - 120, cz + 90, cx + 120, cz + 105, 2);
     W.spawns.hospital = { name: 'City Hospital', pos: V(cx - 80, 0, cz + 80), heading: 0 };
@@ -755,7 +771,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     for (let k = 0; k < 16; k++) tree(cx - 125 + k * 16.5, cz - 98);
     // entry arch
     for (const sx of [-10, 10]) { g.add(box(1.4, 10, 1.4, 0xff3d7f, cx + sx, 5, cz + 128)); post(cx + sx, cz + 128, 1, 11); }
-    g.add(box(22, 2.4, 1.6, 0xffd23f, cx, 10.4, cz + 128)); signAt(g, 'Fun Zone', cx, 10.4, cz + 128.85, 0, 16, 3.6, { bg: '#ff3d7f', fg: '#ffd23f' });
+    g.add(box(22, 2.4, 1.6, 0xffd23f, cx, 10.4, cz + 128)); signAt(g, 'Fun Zone', cx, 10.4, cz + 128.85, 0, 16, 3.6, { bg: '#ff3d7f', fg: '#ffd23f', style: 'jp' });
     loop(cx - 110, cz + 70, cx + 110, cz + 110, 5); loop(fx - 20, fz + 14, kx + 20, fz + 26, 4); loop(cx - 100, cz + 30, cx + 40, cz + 50, 2);
     W.spawns.funzone = { name: 'Fun Game Zone', pos: V(cx, 0, cz + 112), heading: 0 };
   }, 'Fun Game Zone');
@@ -784,7 +800,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     signAt(g, 'Playground', px + 15, 3, py - 8, 0, 8, 3, { bg: '#7ed957' });
     stall(g, cx + 70, cz + 95, 0, 'Bhutta', 0xffd23f, ['Garam bhutta, nimbu masala laga ke!', 'Bees rupaye ka ek', 'Koyle pe seka hai']);
     stall(g, cx + 95, cz + 95, 0, 'Balloons', 0xff9ec7, ['Gubbare le lo, gubbare!', 'Dil wala ya heart wala?', 'Hawa mein udne wala bhi hai']);
-    signAt(g, 'City Park', cx, 5, cz - 125, 0, 12, 3.6, { bg: '#2e9e5b' });
+    signAt(g, 'City Park', cx, 5, cz - 125, 0, 12, 3.6, { bg: '#2e9e5b', style: 'en' });
     for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, x = cx + Math.cos(a) * 115, z = cz - 15 + Math.sin(a) * 92; if (Math.abs(z - (cz + 90)) > 14) tree(x, z); }
     for (let k = 0; k < 10; k++) bench(g, cx - 90 + k * 20, LZ1 + 22, Math.PI);
     loop(LX0 - 12, LZ0 - 12, LX1 + 12, LZ1 + 12, 6); loop(px - 10, py - 12, px + 50, py + 10, 3);

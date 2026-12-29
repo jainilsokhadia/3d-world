@@ -154,7 +154,7 @@ const rimLight = new THREE.DirectionalLight(0xbfe0ff, 0.5); rimLight.position.se
 const step = (p, text) => { if (window.__loadStep) window.__loadStep(p, text); return new Promise((r) => setTimeout(r, 0)); };   // lets the loading screen repaint
 await step(40, 'Painting the signs…');
 // the Japanese-style lettering on signs needs its font before the signs are drawn (give up after 3 seconds)
-try { if (document.fonts && document.fonts.load) await Promise.race([Promise.all([document.fonts.load('48px "Dela Gothic One"', 'ｶヨ丂ﾉ廾ﾑ匚'), document.fonts.load('40px "Bangers"')]), new Promise((r) => setTimeout(r, 3000))]); } catch (e) { /* use the fallback font */ }
+try { if (document.fonts && document.fonts.load) await Promise.race([Promise.all([document.fonts.load('48px "Dela Gothic One"', 'ｶヨ丂ﾉ廾ﾑ匚'), document.fonts.load('40px "Bangers"'), document.fonts.load('800 40px "Baloo 2"', 'चाय पाव भाजी अस्पताल')]), new Promise((r) => setTimeout(r, 3000))]); } catch (e) { /* use the fallback font */ }
 await step(45, 'Building the city…');
 const world = buildWorld(scene, { shadows: true });
 await step(65, 'Calling the crowd and traffic…');

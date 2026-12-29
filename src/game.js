@@ -42,11 +42,17 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2a2150, transparent: true, opacity: 0.35, depthWrite: false }));
   scene.add(shadow);
   // boost aura: soft glowing puffs that trail the ride, anime style
-  const auraMat = new THREE.SpriteMaterial({ color: 0xff7ad9, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  // a soft round puff, so boost trails and boat foam are clouds, not squares
+  const puff = (() => {
+    const n = 64, d = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const r = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2), a = Math.max(0, 1 - r) ** 1.6, i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.round(a * 255); }
+    const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  })();
+  const auraMat = new THREE.SpriteMaterial({ map: puff, color: 0xff7ad9, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const aura = []; for (let i = 0; i < 8; i++) { const sp = new THREE.Sprite(auraMat.clone()); sp.visible = false; scene.add(sp); aura.push({ sp, t: 0 }); }
   let auraI = 0, auraT = 0;
   // white foam puffs behind a boat
-  const foamMat = new THREE.SpriteMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+  const foamMat = new THREE.SpriteMaterial({ map: puff, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
   const foam = []; for (let i = 0; i < 16; i++) { const sp = new THREE.Sprite(foamMat.clone()); sp.visible = false; scene.add(sp); foam.push({ sp, t: 0 }); }
   let foamI = 0, foamT = 0;
   const isBoat = () => P.stats.kind === 'boat';
@@ -271,7 +277,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     const gh = W.heightAt(P.pos.x, P.pos.z, P.pos.y);
     if (P.grounded) {
       if (gh < P.pos.y - 0.4) { P.grounded = false; P.vy = Math.max(0, P.groundVy); P.airT = 0; P.airTricks = []; }
-      else { const ny = damp(P.pos.y, gh, 30, dt); P.groundVy = (ny - P.pos.y) / dt; P.pos.y = ny; }
+      else { const ny = gh > P.pos.y ? gh : damp(P.pos.y, gh, 30, dt); P.groundVy = (ny - P.pos.y) / dt; P.pos.y = ny; }   // climb at once (steep ramps), settle down softly
     }
     if (!P.grounded) {
       P.airT += dt; P.vy -= G * dt; P.pos.y += P.vy * dt;
