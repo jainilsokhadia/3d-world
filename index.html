@@ -282,6 +282,8 @@
   .swatchBtn { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); flex: 0 0 auto; position: relative; }
   .swatchBtn.on { outline: 3px solid #ffd23f; outline-offset: 2px; } .swatchBtn i { position: absolute; inset: auto 0 -16px; font-size: 10px; font-style: normal; color: var(--ink); }
   .closeX { position: sticky; top: 0; float: right; z-index: 5; width: 44px; height: 44px; margin: -6px -6px 0 0; border-radius: 50%; border: 3px solid var(--ink); background: #ff5fa2; color: #fff; font-size: 22px; font-weight: 900; line-height: 1; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+  #kiteInfo { position: fixed; left: 50%; transform: translateX(-50%); top: calc(250px + env(safe-area-inset-top)); z-index: 14; padding: 5px 12px; border-radius: 999px; background: rgba(27, 21, 48, .65); color: #fff; font: 800 14px system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
+  @media (min-width: 601px) { #kiteInfo { top: calc(70px + env(safe-area-inset-top)); } }
   #matchHud { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(210px + env(safe-area-inset-bottom)); z-index: 14; padding: 8px 16px; border-radius: 999px; border: 3px solid #1b1530; background: #ffd23f; color: #1b1530; font-size: 18px; box-shadow: 0 3px 0 #1b1530; }
   @media (hover: hover) and (pointer: fine) { #matchHud { bottom: 70px; } }
   @media (max-width: 600px), (max-height: 500px) { #mapBox { width: 108px; height: 108px; } #wanted { right: calc(132px + env(safe-area-inset-right)) !important; } }
@@ -359,6 +361,7 @@
 <button id="respawnBtn" aria-label="Get unstuck">⟲</button>
 <button id="matchHud" class="comic" hidden>🏏 LAST OVER</button>
 <button id="kiteHud" class="comic" hidden aria-label="Fly a kite">🪁 KITE</button>
+<div id="kiteInfo" hidden></div>
 <button id="snackHud" class="comic" hidden aria-label="Buy a snack">🍵 SNACK ₹20</button>
 <button id="hornBtn" aria-label="Horn">📯</button>
 <button id="doorBtn" aria-label="Get in or out">🚪</button>

@@ -247,7 +247,7 @@ export function createUI(host) {
       if (keyOnly.length) rows.push(['💻', `On a keyboard there's more: ${keyOnly.join(', ')}`]);
       groups.push(['Stunt combos (press in order, quickly)', rows]);
     }
-    if (k === 'foot') groups.push(['Kite', [[T('🪁 KITE', 'K'), 'Fly a kite. Best at Patang Maidan'], [T('TUG (hold)', 'Space (hold)'), 'Tug the string: the kite climbs'], [T('DHEEL (hold)', 'E (hold)'), 'Let out string: higher and further'], [T('Stick', 'A / D'), 'Steer the kite left and right'], [T('SWOOP', 'Q'), 'Dive through a rival kite\'s string to cut it: KAI PO CHE!'], [T('🚪', 'V or K'), 'Reel it in']]]);
+    if (k === 'foot') groups.push(['Kite', [[T('🪁 KITE', 'K'), 'Fly a kite. Best at Patang Maidan'], [T('Stick ← →', 'A / D'), 'Swing the kite left and right across the sky'], [T('TUG (hold)', 'Space (hold)'), 'Sharp pulls: the kite jerks up and climbs, string goes tight'], [T('DHEEL (hold)', 'E (hold)'), 'Let out string: it flies further away, string goes loose (loose string can get cut)'], [T('SWOOP', 'Q'), 'A fast dive to the side you steer. Dive through a rival kite\'s string to cut it: KAI PO CHE!'], [T('🚪', 'V or K'), 'Reel it in']]]);
     groups.push(['Anytime', always]);
     return { groups, tips };
   }
@@ -288,11 +288,12 @@ export function createUI(host) {
       $('bTrick').textContent = stats.kind === 'foot' ? 'FLIP' : TRICK_LABEL[stats.special] || 'TRICK';
       $('bHit').textContent = HIT_LABEL[stats.hit] || 'HIT';
     },
+    setKiteInfo(t) { const el = $('kiteInfo'); el.hidden = !t; if (t && el.textContent !== t) el.textContent = t; },
     setSnackBtn(on) { const el = $('snackHud'); if (el.hidden === !on) return; el.hidden = !on; },
     setKiteBtn(on) { const el = $('kiteHud'); if (el.hidden === !on) return; el.hidden = !on; },
     setKiteLabels(on) {   // flying a kite: jump tugs, crouch lets out string, trick swoops
       if (on) { $('bJump').textContent = 'TUG'; $('bStunt').textContent = 'DHEEL'; $('bTrick').textContent = 'SWOOP'; } else { $('bJump').textContent = 'JUMP'; $('bStunt').textContent = 'CROUCH'; $('bTrick').textContent = 'FLIP'; }
-      if (on) { this.hint(this.isTouch ? 'Hold TUG to climb, DHEEL to let out string, SWOOP through a rival kite string to cut it. 🚪 reels in.' : 'Hold Space to tug, E to let out string, Q to swoop through a rival kite string. V or K reels in.'); clearTimeout(this._kh); this._kh = setTimeout(() => this.hint(''), 9000); }
+      if (on) { this.hint(this.isTouch ? 'Stick swings the kite left and right. Hold TUG: it jerks up and climbs. Hold DHEEL: more string, it flies further. Tap SWOOP: a dive that cuts rival strings. 🚪 reels in.' : 'A / D swing the kite. Hold Space: tug, it climbs. Hold E: let out string. Q: swoop dive that cuts strings. V or K reels in.'); clearTimeout(this._kh); this._kh = setTimeout(() => this.hint(''), 9000); }
     },
     setMatchBtn(on) { const el = $('matchHud'); if (el.hidden === !on) return; el.hidden = !on; },
     impact(big) { const el = $('impact'); el.className = big ? 'big' : ''; void el.offsetWidth; el.classList.add('go'); },

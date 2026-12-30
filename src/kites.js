@@ -29,6 +29,9 @@ export function createKites(scene, W, ui, audio, onCut) {
   const strings = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, fog: true }));
   const sPos = new Float32Array((MAX + 1) * 6); strings.geometry.setAttribute('position', new THREE.BufferAttribute(sPos, 3)); strings.frustumCulled = false; scene.add(strings);
   const mine = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff4f6d, side: THREE.DoubleSide, fog: true })); mine.visible = false; mine.scale.setScalar(2.2); scene.add(mine);
+  const myString = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, fog: true })); myString.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(17 * 3), 3)); myString.frustumCulled = false; myString.visible = false; scene.add(myString);
+  const trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xff7ad9, transparent: true, opacity: 0.8, fog: true })); trail.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3)); trail.frustumCulled = false; trail.visible = false; scene.add(trail);
+  const trailPts = [];
   const c = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = V(1, 1, 1), tmp = V(), tmp2 = V();
   const wind = V(1, 0, 0.35).normalize(), windR = V(-wind.z, 0, wind.x);
   // a rival kite: hangs downwind of its flyer and wanders about
@@ -40,7 +43,7 @@ export function createKites(scene, W, ui, audio, onCut) {
   const P = { pos: V(), prev: V(), len: 8, el: 0.6, az: 0, swoop: 0, speed: 0, hand: V(), falling: 0, type: 'basic' };
   K.start = (player, type = 'basic') => {
     if (K.active) return;
-    K.active = true; K.fresh = true; P.type = KITE_TYPES[type] ? type : 'basic'; P.len = 8; P.el = 0.5; P.az = 0; P.swoop = 0; P.falling = 0;
+    K.active = true; K.fresh = true; P.type = KITE_TYPES[type] ? type : 'basic'; P.len = 22; P.el = 0.5; P.az = 0; P.swoop = 0; P.falling = 0;
     mine.material.color.setHex(KITE_TYPES[P.type].color); mine.visible = true;
     P.hand.copy(player.pos).add(tmp.set(0, 1.9, 0)); place(P.pos, P.hand, P.len, P.el, P.az); P.prev.copy(P.pos);
     // away from the kite ground, a few neighbours come out to fight you from the rooftops
@@ -48,7 +51,7 @@ export function createKites(scene, W, ui, audio, onCut) {
     if (!K.zoneNear(player.pos)) for (let k = 0; k < 4; k++) { const a = player.pos.clone().add(tmp.set(rand(-40, 40), rand(8, 14), rand(-40, 40))); K.local.push(rival(a)); }
     ui.setKiteLabels(true); ui.flash('PATANG UDAO!', 'info'); if (audio.whoosh) audio.whoosh();
   };
-  K.stop = () => { K.active = false; K.camPos = null; mine.visible = false; K.local = []; ui.setKiteLabels(false); };
+  K.stop = () => { K.active = false; K.camPos = null; myString.visible = false; trail.visible = false; trailPts.length = 0; ui.setKiteInfo && ui.setKiteInfo(''); mine.visible = false; K.local = []; ui.setKiteLabels(false); };
   K.zoneNear = (pos) => (W.kiteZones || []).find((z) => Math.hypot(pos.x - z.cx, pos.z - z.cz) < z.r + 40);
 
   const segDist = (p, a, b) => { tmp.copy(b).sub(a); const L2 = tmp.lengthSq() || 1; const t = clamp(tmp2.copy(p).sub(a).dot(tmp) / L2, 0, 1); return tmp2.copy(a).addScaledVector(tmp, t).distanceTo(p); };
@@ -75,48 +78,73 @@ export function createKites(scene, W, ui, audio, onCut) {
     inst.count = n; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     if (!K.active) { strings.geometry.setDrawRange(0, s * 2); strings.geometry.attributes.position.needsUpdate = true; return false; }
 
-    // your kite
+    // your kite: three clearly different moves
+    //  TUG (hold): short sharp pulls, the kite jerks up and climbs, string goes taut
+    //  DHEEL (hold): string pays out fast, the kite drifts further downwind and a little lower, string sags
+    //  SWOOP (tap): a hard dive to the side you're steering, fast enough to cut a string, with a trail
+    //  stick: swings the kite left and right across the sky
     P.hand.copy(player.pos).add(tmp.set(0, 1.9, 0));
+    const steer = inp.point ? clamp(inp.point.x * 1.4, -1, 1) : inp.steer || 0;
     if (P.falling > 0) {
-      P.falling -= dt; P.pos.addScaledVector(wind, dt * 4); P.pos.y -= dt * 3;
+      P.falling -= dt; P.pos.addScaledVector(wind, dt * 4); P.pos.y -= dt * 3; P.tension = 0;
       if (P.falling <= 0) K.stop();
     } else {
       const tug = inp.up ? 1 : 0, letOut = inp.down ? 1 : 0;
-      if (inp.pressed.trick && P.swoop <= 0) { P.swoop = 1.1; if (audio.whoosh) audio.whoosh(); }
+      if (inp.pressed.trick && P.swoop <= 0) { P.swoop = 0.9; P.swoopDir = steer > 0.1 ? 1 : steer < -0.1 ? -1 : (P.az >= 0 ? -1 : 1); if (audio.whoosh) audio.whoosh(); ui.flash('SWOOP!', 'info'); }
       P.swoop = Math.max(0, P.swoop - dt);
-      P.len = clamp(P.len + (letOut * 14 - tug * 2.5 + 1.2) * dt, 8, 85);
-      const targetEl = P.swoop > 0 ? 0.25 : clamp(0.55 + tug * 0.55 - letOut * 0.15, 0.3, 1.35);
-      P.el = damp(P.el, targetEl, P.swoop > 0 ? 5 : 1.6, dt);
-      P.az = clamp(P.az + inp.steer * dt * (1.1 + tug * 0.8), -1.3, 1.3);
-      P.prev.copy(P.pos); place(P.pos, P.hand, P.len, P.el, P.az); P.pos.y += Math.sin(t * 2.7) * 0.5 * (1 - tug);
+      if (tug) { P.jerk = (P.jerk || 0) - dt; if (P.jerk <= 0) { P.jerk = 0.35; P.kick = 1; if (audio.whoosh && Math.random() < 0.4) audio.whoosh(); } } else P.jerk = 0;
+      P.kick = Math.max(0, (P.kick || 0) - dt * 3.5);
+      // string length: tugging reels a little in, dheel lets it fly out
+      P.len = clamp(P.len + (letOut ? 22 : 0) * dt - (tug ? 4 : 0) * dt + 0.6 * dt, 8, 90);
+      // height: tug climbs hard in jerks; dheel lets it sink a bit as it runs away; a swoop dives right down
+      const targetEl = P.swoop > 0 ? 0.12 : clamp(0.62 + tug * 0.6 + P.kick * 0.25 - letOut * 0.22, 0.25, 1.38);
+      P.el = damp(P.el, targetEl, P.swoop > 0 ? 7 : tug ? 3 : 1.4, dt);
+      // side to side: the stick swings it across the sky; a swoop throws it hard to one side
+      const azT = P.swoop > 0 ? clamp(P.az + P.swoopDir * 1.2, -1.15, 1.15) : clamp(steer * 1.1, -1.1, 1.1);
+      P.az = damp(P.az, azT, P.swoop > 0 ? 6 : 2.2, dt);
+      P.tension = tug ? 1 : letOut ? 0.15 : P.swoop > 0 ? 0.9 : 0.55;
+      P.prev.copy(P.pos); place(P.pos, P.hand, P.len, P.el, P.az);
+      P.pos.y += Math.sin(t * 2.7) * 0.5 * (1 - P.tension) + P.kick * 0.8;
+      if (letOut) { P.pos.x += Math.sin(t * 5.3) * 0.6; P.pos.z += Math.cos(t * 4.1) * 0.6; }   // a loose kite wobbles
       P.speed = P.pos.distanceTo(P.prev) / Math.max(dt, 1e-3);
       if (!K.fresh && (inp.pressed.door || inp.pressed.kite)) { K.stop(); ui.flash('PATANG UTAAR LI', 'info'); return false; }
       K.fresh = false;
-      // cutting: sweep your kite through a rival's string fast enough
+      // cutting: sweep your kite through a rival's string fast enough (a swoop always is)
       const power = KITE_TYPES[P.type].manja;
       for (const r of list) {
         if (r.cut) continue;
-        if (segDist(P.pos, r.anchor, r.pos) < 1.4 + power * 0.4 && P.speed > 7 / power) {
+        if (segDist(P.pos, r.anchor, r.pos) < 1.6 + power * 0.5 && (P.swoop > 0 || P.speed > 9 / power)) {
           r.cut = true; r.t = 0; r.fall.copy(wind).multiplyScalar(3).setY(-0.5);
           ui.flash(pick(['KAI PO CHE!', 'KAAT DIYA!', 'LAPET!']), 'info'); if (audio.cheer) audio.cheer(); onCut(r);
-        } else if (P.speed < 4 && segDist(r.pos, P.hand, P.pos) < 1.2 && Math.random() < dt * 0.35 / power) {
-          P.falling = 2.5; ui.flash('PATANG KAT GAYI! KAI PO CHE (unke liye)', 'bad'); break;
+        } else if (P.tension < 0.3 && segDist(r.pos, P.hand, P.pos) < 1.2 && Math.random() < dt * 0.5 / power) {
+          P.falling = 2.5; ui.flash('PATANG KAT GAYI! DHEEL ZYADA HO GAYI', 'bad'); break;
         }
       }
     }
-    m4.compose(P.pos, q.setFromAxisAngle(tmp.set(0, 1, 0), Math.atan2(wind.x, wind.z) + P.az * 0.5), one); mine.position.copy(P.pos); mine.quaternion.copy(q);
-    if (P.falling <= 0) { sPos.set([P.hand.x, P.hand.y, P.hand.z, P.pos.x, P.pos.y - 0.8, P.pos.z], s * 6); s++; }
+    // the kite banks with its swing and noses down in a swoop
+    mine.position.copy(P.pos); mine.rotation.set(P.swoop > 0 ? 0.9 : -0.2 - (P.kick || 0) * 0.4, Math.atan2(wind.x, wind.z) + Math.PI, -P.az * 0.6 + (P.swoop > 0 ? P.swoopDir * 0.8 : 0) + Math.sin(t * 3) * 0.15);
+    // your string: straight when taut, sagging when slack
+    const sp = myString.geometry.attributes.position.array, N = 16, sag = (1 - (P.tension ?? 0.5)) * Math.min(P.len, 60) * 0.18;
+    for (let k = 0; k <= N; k++) { const u = k / N; tmp.copy(P.hand).lerp(P.pos, u); tmp.y -= Math.sin(u * Math.PI) * sag; sp[k * 3] = tmp.x; sp[k * 3 + 1] = tmp.y; sp[k * 3 + 2] = tmp.z; }
+    myString.geometry.attributes.position.needsUpdate = true; myString.visible = P.falling <= 0;
+    myString.material.color.setHex(P.tension > 0.9 ? 0xffe066 : 0xffffff);
+    // swoop trail
+    trailPts.unshift(P.pos.clone()); if (trailPts.length > 24) trailPts.pop();
+    const tp = trail.geometry.attributes.position.array; trailPts.forEach((v, k) => { tp[k * 3] = v.x; tp[k * 3 + 1] = v.y; tp[k * 3 + 2] = v.z; });
+    trail.geometry.setDrawRange(0, trailPts.length); trail.geometry.attributes.position.needsUpdate = true; trail.visible = P.swoop > 0;
+    // readout: how much string is out, how high, how tight
+    ui.setKiteInfo && ui.setKiteInfo(`🪁 Dor ${Math.round(P.len)} m · Height ${Math.round(P.pos.y - player.pos.y)} m · ${P.tension > 0.9 ? 'TIGHT' : P.tension < 0.3 ? 'LOOSE' : 'OK'}`);
     strings.geometry.setDrawRange(0, s * 2); strings.geometry.attributes.position.needsUpdate = true;
     return K.active;
   };
   // the camera stands behind you, looking up at your kite
-  K.camera = (camera, player) => {
-    tmp.copy(P.pos).sub(player.pos).setY(0); const d = tmp.length() || 1; tmp.multiplyScalar(1 / d);
-    const want = tmp2.copy(player.pos).addScaledVector(tmp, -9).add(V(0, 2.4, 0));
+  K.camera = (camera, player) => {   // behind you, facing downwind, so swinging the kite moves it across the screen
+    const want = tmp2.copy(player.pos).addScaledVector(wind, -9).add(tmp.set(0, 2.6, 0));
     if (!K.camPos) K.camPos = camera.position.clone();
-    K.camPos.lerp(want, 0.12); camera.position.copy(K.camPos);
-    const look = tmp2.copy(player.pos).lerp(P.pos, 0.4); look.y = Math.min(look.y, player.pos.y + 2 + Math.hypot(look.x - camera.position.x, look.z - camera.position.z) * 0.32); camera.lookAt(look);   // keep you in view at the bottom
-    return Math.atan2(-tmp.x, -tmp.z);   // the way to face
+    K.camPos.lerp(want, 0.1); camera.position.copy(K.camPos);
+    const look = tmp2.copy(player.pos).addScaledVector(wind, 25); look.y = player.pos.y + 2 + clamp(P.pos.y - player.pos.y, 0, 60) * 0.45;
+    look.addScaledVector(windR, Math.sin(P.az) * 6); camera.lookAt(look);
+    tmp.copy(P.pos).sub(player.pos).setY(0); return Math.atan2(-tmp.x, -tmp.z);   // the way to face
   };
   K.kitePos = P.pos;
   return K;
