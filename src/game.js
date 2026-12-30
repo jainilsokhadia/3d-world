@@ -331,6 +331,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       if (P.grounded) { P.vy = 11; P.grounded = false; P.airT = 0; P.airTricks = []; }
       P.specialT = 0.8; P.specialKind = 'backflip'; audio.whoosh(); return;
     }
+    if (s.kind === 'air') {
+      if (P.grounded) { ui.flash(s.heli ? 'PEHLE UDO, PHIR GHUMO!' : 'ROLL HAWA MEIN HOTA HAI', 'info'); return; }
+      if (P.specialT > 0) return;
+      P.specialT = s.heli ? 1.0 : 1.1; P.specialKind = s.special; P.rollDir = (P.steerLast || 0) > 0 ? -1 : 1; audio.whoosh(); ui.flash(s.heli ? 'GHOOMAR!' : 'BARREL ROLL!', 'info'); return;
+    }
     if (!P.grounded && !P.grind) {
       if (P.specialT > 0) return;
       P.specialT = s.special === 'whip' ? 0.45 : s.special === 'roll' ? 0.7 : s.special === 'spin' ? 0.8 : 0.9;
@@ -634,7 +639,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       P.speed = damp(P.speed, low && climb <= 0 ? 0 : tgt, 1.1, dt);
       P.vy = damp(P.vy, climb * 9, 3, dt);
       P.heading -= inp.steer * s.turn * dt;
-      P.roll = damp(P.roll, -inp.steer * 0.25, 4, dt); P.pitch = damp(P.pitch, -P.speed / s.max * 0.28 + (inp.throttle < 0 ? 0.12 : 0), 3, dt);
+      if (!(P.specialT > 0)) P.roll = damp(P.roll, -inp.steer * 0.25, 4, dt); P.pitch = damp(P.pitch, -P.speed / s.max * 0.28 + (inp.throttle < 0 ? 0.12 : 0), 3, dt);
     } else {
       P.thr = clamp(P.thr + inp.throttle * 0.45 * dt, 0, 1);
       const tgt = P.thr * (boosting ? s.boost : s.max);
@@ -656,8 +661,15 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
         P.heading -= inp.steer * s.turn * clamp(P.speed / s.vrot, 0.4, 1.2) * dt;
       }
       P.rotHint = (P.rotHint || 0) - dt;
-      P.roll = damp(P.roll, low ? 0 : -inp.steer * 0.7, 3, dt);
+      if (!(P.specialT > 0)) P.roll = damp(P.roll, low ? 0 : -inp.steer * 0.7, 3, dt);
       P.pitch = damp(P.pitch, low ? 0 : clamp(Math.atan2(P.vy, Math.max(P.speed, 5)), -0.45, 0.55), 3, dt);
+    }
+    // the trick button in the air: a full barrel roll (planes) or a pirouette (helicopter)
+    if (P.specialT > 0) {
+      const dur = heli ? 1.0 : 1.1, k = Math.min(dt, P.specialT) / dur;
+      if (P.specialKind === 'spin') P.spin += TAU * k; else P.roll += TAU * k * (P.rollDir || 1);
+      P.specialT -= dt;
+      if (P.specialT <= 0) { P.roll -= nearestMul(P.roll, TAU); P.spin -= nearestMul(P.spin, TAU); P.airTricks = []; addTrick(P.specialKind, P.specialKind === 'spin' ? 'HELI PIROUETTE' : 'BARREL ROLL', heli ? 150 : 200); }
     }
     P.vHead = P.heading;
     // move: low down you still bump into things; high up you clear the rooftops
