@@ -28,13 +28,14 @@ export const POSTER_HINDI = ['जुगाड़\nज़िंदाबाद', 
   'सब मोह माया\nहै', 'हॉर्न\nओके प्लीज़', 'मोये\nमोये', 'पैसा ही\nपैसा होगा', 'सस्ता\nनशा', 'खतरनाक\nराइडर', 'चाय पे\nचर्चा', 'बस कर\nपगले', 'जलवा है\nहमारा'];
 
 export function buildWorld(scene, { shadows = true } = {}) {
+  const before = new Set(scene.children);
   const W = { solids: [], boxes: [], roofs: [], ramps: [], rails: [], posts: [], water: [], pyrs: [], loops: [], spawns: {}, boatSpots: {}, zones: [], anim: [] };
 
   // ---------- helpers ----------
   const pyrH = (p, x, z) => { const m = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)); return m >= p.half ? -1 : p.h * (1 - m / p.half); };
   W.pyrAt = (x, z, pad = 0) => W.pyrs.some((p) => Math.abs(x - p.x) < p.half + pad && Math.abs(z - p.z) < p.half + pad);
   const solid = (minX, maxX, minZ, maxZ) => W.solids.push({ minX, maxX, minZ, maxZ });
-  const post = (x, z, r = 0.4, top = 99) => W.posts.push({ x, z, r, top });
+  const post = (x, z, r = 0.4, top = 99) => { const o = { x, z, r, top }; W.posts.push(o); return o; };
   const loop = (minX, minZ, maxX, maxZ, w = 1) => W.loops.push({ corners: [V(minX, 0, minZ), V(maxX, 0, minZ), V(maxX, 0, maxZ), V(minX, 0, maxZ)], w });
   const edges = (g, geo, obj) => { const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), lineMat()); l.position.copy(obj.position); l.rotation.copy(obj.rotation); g.add(l); };
 
@@ -195,7 +196,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     return h;
   }
   const treeSpots = { neem: [], gulmohar: [], palm: [] };
-  const tree = (x, z, type = Math.random() < 0.7 ? 'neem' : 'gulmohar') => { treeSpots[type].push({ x, z }); post(x, z, 0.5, 3); };
+  const tree = (x, z, type = Math.random() < 0.7 ? 'neem' : 'gulmohar') => { treeSpots[type].push({ x, z, post: post(x, z, 0.5, 3) }); };
 
   // ---------- road grid ----------
   const roadG = new THREE.Group();
@@ -225,7 +226,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const poles = new THREE.InstancedMesh(poleGeo, toon(0x5a6080), lamps.length), heads = new THREE.InstancedMesh(headGeo, new THREE.MeshToonMaterial({ color: 0xfffbe6, gradientMap, emissive: 0xffd27a, emissiveIntensity: 0 }), lamps.length);
     lamps.forEach(([x, z, dir], i) => {
       const rot = dir === 1 ? 0 : dir === -1 ? Math.PI : dir === 2 ? -Math.PI / 2 : Math.PI / 2;
-      m4.makeRotationY(rot).setPosition(x, 0, z); poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); post(x, z, 0.35, 7);
+      m4.makeRotationY(rot).setPosition(x, 0, z); poles.setMatrixAt(i, m4); heads.setMatrixAt(i, m4); post(x, z, 0.35, 7).brk = { kind: 'lamp', meshes: [poles, heads], i };
     });
     poles.castShadow = true; scene.add(poles, heads);
     W.lamps = { heads, spots: lamps.map(([x, z, dir]) => { const rot = dir === 1 ? 0 : dir === -1 ? Math.PI : dir === 2 ? -Math.PI / 2 : Math.PI / 2; return { x: x + Math.cos(rot) * 1.6, z: z - Math.sin(rot) * 1.6 }; }) };
@@ -992,10 +993,10 @@ export function buildWorld(scene, { shadows = true } = {}) {
       for (let k = 0; k < 3; k++) { x.beginPath(); for (let i = 0; i <= cw; i += 8) x.lineTo(i, k * 43 + 18 + Math.sin(i / 10) * 5); x.stroke(); }
     }, true);
     seaTex.repeat.set(0.5, 0.5); W.anim.push((dt) => { seaTex.offset.y += dt * 0.05; });
-    const SW = 4200, SD = 2600;   // the sea runs on past the horizon
+    const SW = XMAX - XMIN, SD = ZMAX - B1;   // exactly the world's sea, so its copies round the globe meet edge to edge
     const sea = new THREE.Mesh(tileUV(segPlane(SW, SD), SW, SD, 16).rotateX(-Math.PI / 2), waterMat(0xffffff, seaTex)); sea.position.set(midX, -0.03, B1 + SD / 2); scene.add(sea);   // just under the land, so the airport island sits on top
     // the sea wraps round the airport island; a causeway road joins it to the beach
-    const AX0 = -700, AX1 = 500, AZ0 = 680, AZ1 = 960, CW0 = -162, CW1 = -138;
+    const AX0 = -700, AX1 = 1120, AZ0 = 680, AZ1 = 960, CW0 = -162, CW1 = -138;
     W.water.push({ minX: XMIN, maxX: CW0, minZ: B1, maxZ: AZ0 }, { minX: CW1, maxX: XMAX, minZ: B1, maxZ: AZ0 }, { minX: AX1, maxX: XMAX, minZ: AZ0, maxZ: ZMAX },
       { minX: XMIN, maxX: AX0, minZ: AZ0, maxZ: ZMAX }, { minX: AX0, maxX: AX1, minZ: AZ1, maxZ: ZMAX });
     W.airportRect = { minX: AX0, maxX: AX1, minZ: AZ0, maxZ: AZ1 }; W.causeway = { minX: CW0, maxX: CW1, minZ: B1 - 2, maxZ: AZ0 + 2 };
@@ -1017,7 +1018,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
       g.add(cyl(0.06, 0.06, 2.6, 0xffffff, x, 1.3, z, 5, false)); g.add(mesh(new THREE.ConeGeometry(2, 0.8, 8), pick([0xff4f6d, 0xffd23f, 0x2ec4ff, 0xff9f1c, 0x7ed957])).translateX(x).translateY(2.8).translateZ(z));
       g.add(box(0.9, 0.3, 2, 0xffffff, x + 1.6, 0.3, z, false)); post(x, z, 0.25);
     }
-    for (let k = 0; k < 90; k++) { const x = rand(XMIN + 10, XMAX - 10), z = rand(B0 + 4, B0 + 50); if (x > RIVER.x0 - 10 && x < RIVER.x1 + 10) continue; treeSpots.palm.push({ x, z }); post(x, z, 0.45, 6); }
+    for (let k = 0; k < 90; k++) { const x = rand(XMIN + 10, XMAX - 10), z = rand(B0 + 4, B0 + 50); if (x > RIVER.x0 - 10 && x < RIVER.x1 + 10) continue; treeSpots.palm.push({ x, z, post: post(x, z, 0.45, 6) }); }
     // beach volleyball courts, a game going on
     for (const vx of [XMIN + 200, 520]) {
       const vz = B0 + 80;
@@ -1034,16 +1035,16 @@ export function buildWorld(scene, { shadows = true } = {}) {
     // the jetty, with a cruise ship tied up and yachts at anchor
     deck(g, 400, B1 + 40, 4, 40, 1.1, 0xb07a4a, 0, 1); ramp(g, 400, B1 - 6, 0, 1, 6, 8, 1.1, 0xb07a4a);
     { const cs = buildVehicle('cruise'), cb = solidOnly(bakeWhole(cs.group)); cb.position.set(420, 0, B1 + 60); cb.rotation.y = Math.PI / 2; g.add(cb); solid(404, 436, B1 + 56.5, B1 + 63.5); }
-    for (const [yx, yz, ry] of [[-250, B1 + 50, 0.4], [650, B1 + 160, -0.8], [620, B1 + 70, 1.9]]) { const ym = buildVehicle('yacht', pick([0x1f6fff, 0xd9332b, 0x2e9e5b])), yb = solidOnly(bakeWhole(ym.group)); yb.position.set(yx, 0, yz); yb.rotation.y = ry; g.add(yb); solid(yx - 2.5, yx + 2.5, yz - 2.5, yz + 2.5); }
+    for (const [yx, yz, ry] of [[-250, B1 + 50, 0.4], [1000, B1 + 45, -0.8], [620, B1 + 50, 1.9]]) { const ym = buildVehicle('yacht', pick([0x1f6fff, 0xd9332b, 0x2e9e5b])), yb = solidOnly(bakeWhole(ym.group)); yb.position.set(yx, 0, yz); yb.rotation.y = ry; g.add(yb); solid(yx - 2.5, yx + 2.5, yz - 2.5, yz + 2.5); }
     // a lighthouse on a little island, buoys and jumps out at sea
-    { const ix = 720, iz = B1 + 260; deck(g, ix, iz, 14, 14, 1.2, 0xe9cf8f); g.add(cyl(2.6, 3.4, 18, 0xffffff, ix, 10, iz, 12)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 8, iz, 12, false)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 14, iz, 12, false)); g.add(cyl(1.8, 1.8, 2, 0xffe27a, ix, 20, iz, 10)); solid(ix - 3.4, ix + 3.4, iz - 3.4, iz + 3.4); for (let k = 0; k < 6; k++) treeSpots.palm.push({ x: ix + rand(-11, 11), z: iz + rand(-11, 11) }); }
+    { const ix = 880, iz = B1 + 42; deck(g, ix, iz, 14, 14, 1.2, 0xe9cf8f); g.add(cyl(2.6, 3.4, 18, 0xffffff, ix, 10, iz, 12)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 8, iz, 12, false)); g.add(cyl(2.7, 2.7, 3, 0xd9332b, ix, 14, iz, 12, false)); g.add(cyl(1.8, 1.8, 2, 0xffe27a, ix, 20, iz, 10)); solid(ix - 3.4, ix + 3.4, iz - 3.4, iz + 3.4); for (let k = 0; k < 6; k++) treeSpots.palm.push({ x: ix + rand(-11, 11), z: iz + rand(-11, 11) }); }
     for (let k = 0, n = 0; k < 200 && n < 22; k++) { const bx = rand(XMIN + 20, XMAX - 20), bzz = rand(B1 + 20, ZMAX - 20); const inW = (x, z) => W.water.some((w) => x > w.minX && x < w.maxX && z > w.minZ && z < w.maxZ); if (!inW(bx, bzz) || !inW(bx, bzz - 30)) continue; n++; g.add(cyl(0.5, 0.7, 1.4, pick([0xff4f6d, 0xffd23f, 0xffffff]), bx, 0.5, bzz, 10)); post(bx, bzz, 0.7, 1.4); }
     seaKicker(g, -300, B1 + 40, 1, 0); seaKicker(g, 0, B1 + 45, -1, 0, 10, 6, 2.8); seaKicker(g, 300, B1 + 40, 1, 0); seaKicker(g, -600, B1 + 40, -1, 0, 9, 5, 2.4);
-    seaKicker(g, 620, B1 + 220, 0, -1, 12, 7, 3.2); seaKicker(g, 760, B1 + 330, 0, 1, 10, 6, 2.6); seaKicker(g, 560, B1 + 380, -1, 0, 12, 7, 3.4);
+    seaKicker(g, 700, B1 + 40, 1, 0, 12, 7, 3.2); seaKicker(g, 1060, B1 + 40, -1, 0, 10, 6, 2.6); seaKicker(g, 540, B1 + 45, -1, 0, 12, 7, 3.4);
 
     // ---------- Aasmaan International Airport, on its own island ----------
     {
-      const ax = (AX0 + AX1) / 2, az = (AZ0 + AZ1) / 2, RWZ = 915, TWZ = 865, TX0 = -420, TX1 = -60, TZ0 = 705, TZ1 = 775, tcx = (TX0 + TX1) / 2;
+      const ax = (AX0 + AX1) / 2, az = (AZ0 + AZ1) / 2, RWZ = 920, TWZ = 862, TX0 = -420, TX1 = -60, TZ0 = 705, TZ1 = 775, tcx = (TX0 + TX1) / 2;
       const asphaltM = new THREE.MeshToonMaterial({ color: 0x8e93a6, map: asphaltTex, gradientMap });
       ground(g, ax, az, AX1 - AX0, AZ1 - AZ0, 0x9cc77a, 0.015);                            // grass
       g.add(box(AX1 - AX0 + 4, 1.2, AZ1 - AZ0 + 4, 0xbdb3a3, ax, -0.6, az, false));   // sea wall around the island
@@ -1077,13 +1078,16 @@ export function buildWorld(scene, { shadows = true } = {}) {
         signAt(g, 'City · Beach', (CW0 + CW1) / 2, 6.6, gz + 0.35, 0, 18, 2.6, { bg: '#2e9e5b', style: 'en' }); signAt(g, 'Aasmaan Airport', (CW0 + CW1) / 2, 6.6, gz - 0.35, Math.PI, 18, 2.6, { bg: '#2a6fd1', style: 'en' }); }   // gantry over the causeway
       for (let x = -330; x < -170; x += 20) chev(x, 692, -Math.PI / 2, 0xffffff); for (let x = -40; x > -130; x -= 20) chev(x, 692, Math.PI / 2, 0xffffff);   // arrows to the causeway
       for (let z = 698; z > 676; z -= 7) chev((CW0 + CW1) / 2, z, 0, 0x2e9e5b);
-      const rw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(1180, 0.05, 46), 1180, 46, 12), asphaltM); rw.position.set(-100, 0.045, RWZ); g.add(rw);
-      const tw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(1160, 0.05, 22), 1160, 22, 12), asphaltM); tw.position.set(-100, 0.044, TWZ); g.add(tw);
-      for (const x of [-620, -300, 100, 420]) slab(x - 11, x + 11, 850, RWZ - 20, 0x8e93a6, 0.046);   // taxiway links
-      for (let x = -660; x < 460; x += 30) slab(x, x + 14, RWZ - 0.4, RWZ + 0.4, 0xffffff, 0.07);    // centre line
-      for (const end of [-680, 470]) for (let k = 0; k < 8; k++) slab(end, end + 22, RWZ - 20 + k * 5.4, RWZ - 17.6 + k * 5.4, 0xffffff, 0.07);   // threshold stripes
-      for (let x = -680; x <= 480; x += 40) for (const sd of [-1, 1]) g.add(box(0.5, 0.5, 0.5, sd > 0 ? 0xfff2b0 : 0xffffff, x, 0.25, RWZ + sd * 24, false));   // edge lights
-      for (let x = -670; x <= 470; x += 30) g.add(box(0.35, 0.3, 0.35, 0x2ec4ff, x, 0.15, TWZ + 11.5, false));   // blue taxiway lights
+      const RW0 = -690, RW1 = 1100, RWW = 66, RWC = (RW0 + RW1) / 2;   // runway: 1.8 km long, 66 m wide
+      const rw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(RW1 - RW0, 0.05, RWW), RW1 - RW0, RWW, 12), asphaltM); rw.position.set(RWC, 0.045, RWZ); g.add(rw);
+      const tw = new THREE.Mesh(tileUV(new THREE.BoxGeometry(RW1 - RW0 - 20, 0.05, 24), RW1 - RW0 - 20, 24, 12), asphaltM); tw.position.set(RWC, 0.044, TWZ); g.add(tw);
+      for (const x of [-640, -300, 100, 500, 900, 1060]) slab(x - 12, x + 12, 850, RWZ - RWW / 2 + 1, 0x8e93a6, 0.046);   // taxiway links
+      for (let x = RW0 + 50; x < RW1 - 50; x += 30) slab(x, x + 16, RWZ - 0.5, RWZ + 0.5, 0xffffff, 0.07);    // centre line
+      for (const x of [RW0 + 150, RW1 - 170]) for (const sd of [-1, 1]) slab(x, x + 40, RWZ + sd * 11 - 3, RWZ + sd * 11 + 3, 0xffffff, 0.07);   // touchdown zone marks
+      for (const sd of [-1, 1]) slab(RW0 + 5, RW1 - 5, RWZ + sd * (RWW / 2 - 1.2) - 0.4, RWZ + sd * (RWW / 2 - 1.2) + 0.4, 0xffffff, 0.07);   // side stripes
+      for (const end of [RW0 + 8, RW1 - 38]) for (let k = 0; k < 12; k++) slab(end, end + 30, RWZ - 29 + k * 5.2, RWZ - 26.4 + k * 5.2, 0xffffff, 0.07);   // threshold stripes
+      for (let x = RW0; x <= RW1; x += 40) for (const sd of [-1, 1]) g.add(box(0.5, 0.5, 0.5, sd > 0 ? 0xfff2b0 : 0xffffff, x, 0.25, RWZ + sd * (RWW / 2 + 1), false));   // edge lights
+      for (let x = RW0 + 10; x <= RW1 - 10; x += 30) g.add(box(0.35, 0.3, 0.35, 0x2ec4ff, x, 0.15, TWZ + 12.5, false));   // blue taxiway lights
       // terminal: glass front, check-in, security, shops, gates; you can ride or walk in through the doors
       const tGlass = new THREE.MeshToonMaterial({ color: 0x6fb8e8, transparent: true, opacity: 0.18, depthWrite: false, gradientMap });
       const pane = (w, h, x, y, z, rotY = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.15), tGlass); m.position.set(x, y, z); m.rotation.y = rotY; m.userData.keep = true; g.add(m); };
@@ -1176,8 +1180,8 @@ export function buildWorld(scene, { shadows = true } = {}) {
       { const fx = -620, fz = 820; g.add(box(18, 7, 14, 0xd9332b, fx, 3.5, fz)); solid(fx - 9, fx + 9, fz - 7, fz + 7); signAt(g, 'Fire Station', fx, 5, fz + 7.1, 0, 8, 2, { bg: '#d9332b', style: 'en' }); }
       W.indoors = [{ minX: TX0, maxX: TX1, minZ: TZ0, maxZ: TZ1 }, { minX: 130, maxX: 190, minZ: 717, maxZ: 763 }, { minX: 270, maxX: 330, minZ: 717, maxZ: 763 }];
       W.indoorAt = (x, z) => W.indoors.some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
-      W.mapRects = [{ minX: -690, maxX: 490, minZ: RWZ - 23, maxZ: RWZ + 23, color: '#5b5f72' }, { minX: -680, maxX: 480, minZ: TWZ - 11, maxZ: TWZ + 11, color: '#6e7387' }, { minX: -680, maxX: 480, minZ: TZ1, maxZ: 850, color: '#b8bcc6' }, { minX: TX0, maxX: TX1, minZ: TZ0, maxZ: TZ1, color: '#e8e2d6' }, { minX: W.causeway.minX, maxX: W.causeway.maxX, minZ: W.causeway.minZ, maxZ: W.causeway.maxZ, color: '#5b5f72' }];
-      W.airSpots = { runway: { name: 'Runway 09', pos: V(-650, 0, RWZ), heading: -Math.PI / 2 }, runway2: { name: 'Runway 09', pos: V(-610, 0, RWZ), heading: -Math.PI / 2 } };
+      W.mapRects = [{ minX: RW0, maxX: RW1, minZ: RWZ - RWW / 2, maxZ: RWZ + RWW / 2, color: '#5b5f72' }, { minX: RW0 + 10, maxX: RW1 - 10, minZ: TWZ - 12, maxZ: TWZ + 12, color: '#6e7387' }, { minX: -680, maxX: 480, minZ: TZ1, maxZ: 850, color: '#b8bcc6' }, { minX: TX0, maxX: TX1, minZ: TZ0, maxZ: TZ1, color: '#e8e2d6' }, { minX: W.causeway.minX, maxX: W.causeway.maxX, minZ: W.causeway.minZ, maxZ: W.causeway.maxZ, color: '#5b5f72' }];
+      W.airSpots = { runway: { name: 'Runway 09', pos: V(RW0 + 40, 0, RWZ), heading: -Math.PI / 2 }, runway2: { name: 'Runway 09', pos: V(RW0 + 80, 0, RWZ), heading: -Math.PI / 2 } };
       W.spawns.airport = { name: 'Aasmaan Airport', pos: V(-240, 0, 690), heading: Math.PI };
       W.spawns.helipad = { name: 'Airport helipad', pos: V(-460, 0, 800), heading: -Math.PI / 2 };
       W.zones.push({ name: 'airport', label: 'Aasmaan Airport', color: 0xcfd3db, cx: ax, cz: az, minX: AX0, maxX: AX1, minZ: AZ0, maxZ: AZ1 });
@@ -1196,7 +1200,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
     const make = (spots, trunkGeo, crownGeo, crownColor, trunkColor) => {
       if (!spots.length) return;
       const tr = new THREE.InstancedMesh(trunkGeo, toon(trunkColor), spots.length), cr = new THREE.InstancedMesh(crownGeo, new THREE.MeshToonMaterial({ color: crownColor, gradientMap }), spots.length), ink = new THREE.InstancedMesh(crownGeo, outlineMid, spots.length);
-      spots.forEach((t, i) => { const k = rand(0.85, 1.25); m4.compose(p.set(t.x, 0, t.z), q.setFromAxisAngle(V(0, 1, 0), rand(0, 6)), s.set(k, k, k)); tr.setMatrixAt(i, m4); cr.setMatrixAt(i, m4); ink.setMatrixAt(i, m4); });
+      spots.forEach((t, i) => { const k = rand(0.85, 1.25); m4.compose(p.set(t.x, 0, t.z), q.setFromAxisAngle(V(0, 1, 0), rand(0, 6)), s.set(k, k, k)); tr.setMatrixAt(i, m4); cr.setMatrixAt(i, m4); ink.setMatrixAt(i, m4); if (t.post) t.post.brk = { kind: 'tree', meshes: [tr, cr, ink], i }; });
       tr.castShadow = cr.castShadow = true; scene.add(tr, cr, ink);
       return cr;
     };
@@ -1217,7 +1221,39 @@ export function buildWorld(scene, { shadows = true } = {}) {
     W.treeSpots = treeSpots;
   }
 
+  // ---------- the world repeats round the globe ----------
+  // Copies of the city sit beyond each edge (sharing the same geometry), so riding off one side you see the other side
+  // coming up ahead, and crossing over is seamless. A copy only draws when you're near its edge.
+  {
+    const WW = XMAX - XMIN, WH = ZMAX - ZMIN, D = 760;
+    const mine = scene.children.filter((o) => !before.has(o));
+    const boxes = mine.map((o) => new THREE.Box3().setFromObject(o));
+    W.ghosts = [];
+    for (const gx of [-1, 0, 1]) for (const gz of [-1, 0, 1]) {
+      if (!gx && !gz) continue;
+      const grp = new THREE.Group(); grp.position.set(gx * WW, 0, gz * WH); grp.visible = false;
+      const items = [];
+      mine.forEach((o, i) => {   // only what lies near the edge that this copy shows
+        const b = boxes[i], wanted = (gx > 0 ? b.min.x < XMIN + D : gx < 0 ? b.max.x > XMAX - D : true) && (gz > 0 ? b.min.z < ZMIN + D : gz < 0 ? b.max.z > ZMAX - D : true);
+        if (wanted) { const c = o.clone(); grp.add(c); items.push({ c, b: b.clone().translate(new THREE.Vector3(gx * WW, 0, gz * WH)) }); }
+      });
+      scene.add(grp); W.ghosts.push({ grp, gx, gz, items });
+    }
+    // a copy, and each piece of it, only draws when it's within sight (the fog distance) of the camera
+    let tick = 0;
+    W.updateGhosts = (cx, cz, sight = 600) => {
+      if ((tick = (tick + 1) % 6) !== 0) return;
+      const R = Math.min(D, sight + 60);
+      for (const g of W.ghosts) {
+        const on = (g.gx > 0 ? cx > XMAX - R : g.gx < 0 ? cx < XMIN + R : true) && (g.gz > 0 ? cz > ZMAX - R : g.gz < 0 ? cz < ZMIN + R : true);
+        g.grp.visible = on; if (!on) continue;
+        for (const it of g.items) { const dx = Math.max(it.b.min.x - cx, 0, cx - it.b.max.x), dz = Math.max(it.b.min.z - cz, 0, cz - it.b.max.z); it.c.visible = dx * dx + dz * dz < R * R; }
+      }
+    };
+  }
+
   // ---------- collision queries ----------
+  const EDGE = 12;   // how far past the edge you can go before the wrap takes you round
   const STEP = 0.25, CLIMB = 0.35, PCLIMB = 1.2;   // pyramids are steep, so riding up them gets more slack
   function rampH(r, x, z) {
     const dx = x - r.cx, dz = z - r.cz, u = dx * r.ux + dz * r.uz, v = -dx * r.uz + dz * r.ux;
@@ -1238,13 +1274,13 @@ export function buildWorld(scene, { shadows = true } = {}) {
   };
   W.roofAt = (x, z, pad = 0) => { let best = null; for (const r of W.roofs) if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad && (!best || r.top > best.top)) best = r; return best; };
   W.blockedSolid = (x, z, pad) => {
-    if (x < XMIN || x > XMAX || z < ZMIN || z > ZMAX) return true;
+    if (x < XMIN - EDGE || x > XMAX + EDGE || z < ZMIN - EDGE || z > ZMAX + EDGE) return true;
     for (const s of W.solids) if (x > s.minX - pad && x < s.maxX + pad && z > s.minZ - pad && z < s.maxZ + pad) return true;
     return false;
   };
   const overRoof = (sd, y) => (sd.roof && y >= sd.top - STEP) || (sd.roofed && y > 0.3);   // up on the roofs, the houses themselves are the walls   // once someone has climbed a wall, its top is a place to stand
   W.blocked = (x, z, y, rad = 0.45) => {
-    if (x < XMIN || x > XMAX || z < ZMIN || z > ZMAX) return true;
+    if (x < XMIN - EDGE || x > XMAX + EDGE || z < ZMIN - EDGE || z > ZMAX + EDGE) return true;
     for (const sd of W.solids) if (!overRoof(sd, y) && x > sd.minX - rad && x < sd.maxX + rad && z > sd.minZ - rad && z < sd.maxZ + rad) return true;
     if (y > 0.3) for (const r of W.roofs) if (r.top > y + STEP && x > r.minX - rad && x < r.maxX + rad && z > r.minZ - rad && z < r.maxZ + rad) return true;
     for (const b of W.boxes) if (b.top > y + STEP && inBox(b, x, z, 0.2)) return true;
@@ -1255,9 +1291,10 @@ export function buildWorld(scene, { shadows = true } = {}) {
   };
   // Pushes a circle (x, z, radius) out of anything solid at height y, so a rider can never stay stuck inside.
   W.pushOut = (x, z, y, rad = 0.45) => {
+    W.lastPost = null;
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
-      x = clamp(x, XMIN + rad, XMAX - rad); z = clamp(z, ZMIN + rad, ZMAX - rad);
+      x = clamp(x, XMIN - EDGE + rad, XMAX + EDGE - rad); z = clamp(z, ZMIN - EDGE + rad, ZMAX + EDGE - rad);
       for (const s of W.solids) {
         if (overRoof(s, y)) continue;
         if (x <= s.minX - rad || x >= s.maxX + rad || z <= s.minZ - rad || z >= s.maxZ + rad) continue;
@@ -1285,6 +1322,7 @@ export function buildWorld(scene, { shadows = true } = {}) {
         if (y > p.top) continue;
         const dx = x - p.x, dz = z - p.z, rr = p.r + rad * 0.6, d2 = dx * dx + dz * dz;
         if (d2 >= rr * rr) continue;
+        W.lastPost = p;
         const d = Math.sqrt(d2) || 0.001, nx = d2 ? dx / d : 1, nz = d2 ? dz / d : 0;
         x = p.x + nx * (rr + 0.01); z = p.z + nz * (rr + 0.01); moved = true;
       }
@@ -1301,12 +1339,12 @@ export function buildWorld(scene, { shadows = true } = {}) {
   // The world wraps round like a globe: ride off one edge and you come back in at the other.
   // Going north from the city you arrive on the beach (or, on the water, at the far side of the sea).
   W.wrap = (x, z, boat, rad = 0.5) => {
-    const m = rad + 0.6; let nx = x, nz = z, hit = false;
-    if (x < XMIN + m) { nx = XMAX - m - 1.5; hit = true; } else if (x > XMAX - m) { nx = XMIN + m + 1.5; hit = true; }
-    if (z < ZMIN + m) { nz = ZMAX - m - 1.5; hit = true; } else if (z > ZMAX - m) { nz = ZMIN + m + 1.5; hit = true; }
+    const WW = XMAX - XMIN, WH = ZMAX - ZMIN; let nx = x, nz = z, hit = false; void rad;
+    if (x < XMIN) { nx = x + WW; hit = true; } else if (x > XMAX) { nx = x - WW; hit = true; }
+    if (z < ZMIN) { nz = z + WH; hit = true; } else if (z > ZMAX) { nz = z - WH; hit = true; }
     if (!hit) return null;
     if (boat === 'air') return { x: nx, z: nz };   // aircraft wrap anywhere
-    if (W.blockedSolid(nx, nz, rad)) return null;   // every ride can cross land or water, so only buildings stop the wrap
+    if (W.blockedSolid(nx, nz, 0.3)) return null;   // every ride can cross land or water, so only buildings stop the wrap
     return { x: nx, z: nz };
   };
   W.boatOK = (x, z) => W.inWater(x, z) || W.onRoad(x, z) || W.onBeach(x, z);

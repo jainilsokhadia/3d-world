@@ -5,6 +5,7 @@ import { VEHICLES, buildVehicle } from './vehicles.js';
 import { buildRider, CHARACTERS } from './characters.js';
 import { OUTFITS } from './progress.js';
 import { line } from './npc.js';
+import { createDamage } from './damage.js';
 
 const TAU = Math.PI * 2, G = 24;
 const nearestMul = (a, m) => Math.round(a / m) * m;
@@ -34,6 +35,14 @@ const COMBO_NAMES = [
 export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root);
   const airG = new THREE.Group(); airG.rotation.order = 'YXZ'; root.add(airG);
+  const chuteG = new THREE.Group(); chuteG.visible = false; root.add(chuteG);
+  const canopy = new THREE.Group(), wing = new THREE.Group(); chuteG.add(canopy, wing);
+  { const cm = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.36), new THREE.MeshToonMaterial({ color: 0xff4f6d, side: THREE.DoubleSide }));
+    cm.position.y = 3.2; cm.scale.set(1, 0.7, 1); canopy.add(cm);
+    const stripe = new THREE.Mesh(new THREE.SphereGeometry(3.22, 16, 8, 0, Math.PI * 2, Math.PI * 0.18, Math.PI * 0.08), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })); stripe.position.y = 3.2; stripe.scale.set(1, 0.7, 1); canopy.add(stripe);
+    const lm = new THREE.LineBasicMaterial({ color: 0x1b1530 }); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; canopy.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 1.5, 0), V(Math.cos(a) * 2.9, 4.6, Math.sin(a) * 2.9)]), lm)); }
+    const wm = new THREE.Mesh(new THREE.ConeGeometry(4.2, 0.2, 3).rotateX(Math.PI / 2).scale(1, 1, 0.55), new THREE.MeshToonMaterial({ color: 0x2ec4ff })); wm.position.set(0, 2.6, 0.3); wm.rotation.z = Math.PI; wing.add(wm);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0x1b1530 })); bar.position.set(0, 1.9, -0.3); wing.add(bar); }
   const airIn = new THREE.Group(); airG.add(airIn);
   const pitchG = new THREE.Group(); airIn.add(pitchG);
   const pitchIn = new THREE.Group(); pitchG.add(pitchIn);
@@ -83,6 +92,13 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     rig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     tiltIn.add(rig.root);
     const hc = (m.height || 1) * 0.5; airG.position.y = hc; airIn.position.y = -hc;
+    {   // how far the nose and tail stick out, so long rides stop at a wall with their bumper, not their middle
+      const bb = new THREE.Box3(), tb = new THREE.Box3(), inv = new THREE.Matrix4(); m.group.updateMatrixWorld(true); inv.copy(m.group.matrixWorld).invert();
+      m.group.traverse((o) => { if (!o.isMesh || !o.geometry) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); tb.copy(o.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); bb.union(tb); });
+      P.halfF = bb.isEmpty() ? P.radius : Math.max(P.radius, -bb.min.z); P.halfB = bb.isEmpty() ? P.radius : Math.max(P.radius, bb.max.z);
+      if (P.stats.kind === 'foot' || P.stats.kind === 'two') P.halfF = P.halfB = P.radius;
+    }
+    P.dmg = 0; P.dmgPuff = 0;
     // engines: gears, nitro flame out of the exhaust
     P.motor = !!m.exhaust && P.stats.kind !== 'air'; P.thr = 0; P.flyT = 0; P.gear = 1; P.shiftT = 0; P.crankA = 0; P.wheelA = 0; P.barA = 0; P.lift = 0;
     P.flame = null;
@@ -93,7 +109,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       m.group.add(fl); P.flame = fl;
     }
     shadow.scale.set((m.width || 0.7) * 0.9 + 0.3, 1, (m.length || 1.4) * 0.6);
-    ui.setRideLabels(P.stats, P.type);
+    P.chute = null; chuteG.visible = false; P.freefall = false;
+    ui.setRideLabels(P.stats, P.type); if (ui.playing && ui.rideHint) ui.rideHint(P.stats);
     resetTricks();
     if (P.placed && !fits(P.pos.x, P.pos.z, P.radius)) spawn({ pos: P.pos.clone(), heading: P.heading });   // swapped between boat and land
   }
@@ -116,6 +133,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     spawn({ pos: P.safe, heading: P.safeHeading });
   }
   function crash(msg) {
+    P.chute = null; chuteG.visible = false;
     if (P.crashed) return;
     P.crashed = true; P.crashT = 0; P.speed *= 0.3; P.shake = 0.6; breakChain(false);
     ui.flash(msg || pick(['DHADAAM!', 'GIR GAYA!', 'BHAI SAMBHAL!', 'MOYE MOYE']), 'bad');
@@ -210,7 +228,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   P.park = park;
   function door() {
     if (P.crashed) return;
-    if (P.type === 'walk') { enterNearest(); return; }
+    if (P.type === 'walk') { if (P.grounded) enterNearest(); return; }
+    if (isAir() && !P.grounded && P.pos.y - W.heightAt(P.pos.x, P.pos.z, P.pos.y) > 6) { bailOut(); return; }
     if (Math.abs(P.speed) > 4 || !P.grounded) { ui.flash('PEHLE ROKO, PHIR UTRO!', 'info'); return; }
     // step out on the left, or the right if that side is blocked
     const left = V(-P.dir.z, 0, P.dir.x), w = (P.model.width || 0.8) / 2 + 0.9;
@@ -225,6 +244,31 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     P.pos.copy(spot); P.pos.y = W.heightAt(spot.x, spot.z, P.pos.y + 0.5); P.heading = P.vHead = head; P.speed = 0; P.vy = 0; P.grounded = true;
     P.safe.copy(P.pos); P.safeHeading = head; cam.init = false;
     ui.flash('BAHAR AA GAYE', 'info'); audio.thud();
+  }
+  // Jump out mid-air: the empty aircraft flies on and goes down, you fall free until you open a parachute or a glider.
+  const wrecks = [];
+  function bailOut() {
+    const w = bakeWhole(P.model.group); w.position.copy(P.pos); w.rotation.set(0, P.heading, 0); scene.add(w);
+    wrecks.push({ o: w, vx: -Math.sin(P.heading) * P.speed, vz: -Math.cos(P.heading) * P.speed, vy: P.vy, t: 0 });
+    const pos = P.pos.clone(), head = P.heading, sp = P.speed;
+    setRide('walk', P.charId);
+    P.pos.copy(pos); P.pos.y -= 1.5; P.heading = P.vHead = head; P.speed = Math.min(sp * 0.3, 8); P.vy = 0; P.grounded = false; P.airT = 0; P.airTricks = []; P.chute = null;
+    ui.flash(ui.isTouch ? 'BAIL OUT! CHUTE DABAO!' : 'BAIL OUT! SPACE: PARACHUTE', 'info'); audio.whoosh();
+  }
+  function updateWrecks(dt) {
+    for (let i = wrecks.length - 1; i >= 0; i--) {
+      const k = wrecks[i]; k.t += dt; k.vy -= 9.8 * 0.5 * dt;
+      k.o.position.x += k.vx * dt; k.o.position.z += k.vz * dt; k.o.position.y += k.vy * dt; k.o.rotation.z += dt * 0.4; k.o.rotation.x = Math.max(-0.6, k.o.rotation.x - dt * 0.15);
+      const gh = W.heightAt(k.o.position.x, k.o.position.z, k.o.position.y);
+      if (k.o.position.y <= gh || k.t > 14) { if (Math.hypot(k.o.position.x - P.pos.x, k.o.position.z - P.pos.z) < 400) { audio.thud(); P.shake = Math.max(P.shake, 0.3); } scene.remove(k.o); wrecks.splice(i, 1); }
+    }
+  }
+  P.updateWrecks = updateWrecks;
+  P.damage = createDamage(scene, W);
+  function openChute(kind) {
+    if (P.chute === kind) return;
+    P.chute = kind; P.vy = Math.max(P.vy, kind === 'glider' ? -3 : -7); chuteG.visible = true; canopy.visible = kind !== 'glider'; wing.visible = kind === 'glider';
+    ui.flash(kind === 'glider' ? 'GLIDER!' : 'PARACHUTE!', 'info'); audio.whoosh();
   }
   function enterNearest() {
     let best = null, bd = 1e9;
@@ -274,6 +318,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   P.cullParked = (dt, from) => { parkCull -= dt; if (parkCull > 0) return; parkCull = 0.5; for (const pk of parked) pk.g.visible = (pk.pos.x - from.x) ** 2 + (pk.pos.z - from.z) ** 2 < 180 * 180; };
   function trickAction() {
     const s = P.stats;
+    if (s.kind === 'foot') {   // on foot the trick is a backflip: no bikes, no handbrakes
+      if (P.climb || P.crouch || (P.specialT > 0)) return;
+      if (P.grounded) { P.vy = 11; P.grounded = false; P.airT = 0; P.airTricks = []; }
+      P.specialT = 0.8; P.specialKind = 'backflip'; audio.whoosh(); return;
+    }
     if (!P.grounded && !P.grind) {
       if (P.specialT > 0) return;
       P.specialT = s.special === 'whip' ? 0.45 : s.special === 'roll' ? 0.7 : s.special === 'spin' ? 0.8 : 0.9;
@@ -343,11 +392,14 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       moveXZ(dt);
       return;
     }
-    if (inp.pressed.trick) trickAction();
+    const freefall = kind === 'foot' && !P.grounded && !P.climb && P.pos.y - W.heightAt(P.pos.x, P.pos.z, P.pos.y) > 4;
+    if (freefall !== P.freefall) { P.freefall = freefall; ui.setFallLabels && ui.setFallLabels(freefall, P.stats); if (freefall && !P.chute) ui.hint(ui.isTouch ? 'Falling! Tap CHUTE for a parachute or GLIDER to glide.' : 'Falling! Space opens a parachute, Q a glider.'); }
+    if (freefall && inp.pressed.jump) openChute('chute');
+    if (inp.pressed.trick) { if (freefall) openChute('glider'); else trickAction(); }
     if (inp.pressed.hit) hitAction();
     if (inp.pressed.horn) honk();
-    if (inp.pressed.door) door();
-    if (kind === 'air') { flight(dt, inp); finishStep(dt); return; }
+    if (inp.pressed.door) { door(); if (P.stats.kind !== kind) return; }   // got out or bailed out: next frame runs with the new ride
+    if (kind === 'air') { flight(dt, inp); if (P.grounded) unstick(dt, inp); finishStep(dt); return; }
     P.thrIn = inp.throttle;
     P.crouch = kind === 'foot' && !P.climb && !!inp.down && P.grounded;
     if (kind === 'foot' && P.climb) { climbStep(dt, inp); finishStep(dt); return; }
@@ -444,7 +496,15 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       if (gh < P.pos.y - 0.4) { P.grounded = false; P.vy = Math.max(0, P.groundVy); P.airT = 0; P.airTricks = []; }
       else { const ny = gh > P.pos.y ? gh : damp(P.pos.y, gh, 30, dt); P.groundVy = (ny - P.pos.y) / dt; P.pos.y = ny; }   // climb at once (steep ramps), settle down softly
     }
-    if (!P.grounded) {
+    if (!P.grounded && kind === 'foot' && P.chute) {
+      const glide = P.chute === 'glider';
+      P.airT += dt; P.vy = Math.max(P.vy - G * 0.5 * dt, glide ? -2.4 - Math.max(0, -inp.throttle) * 3 : -3.6);
+      P.pos.y += P.vy * dt;
+      P.speed = damp(P.speed, glide ? 13 + Math.max(0, inp.throttle) * 6 : clamp(inp.throttle, -0.4, 1) * 6, 1.2, dt);
+      P.heading -= inp.steer * (glide ? 0.9 : 1.6) * dt; P.vHead = P.heading;
+      P.roll = damp(P.roll, glide ? -inp.steer * 0.5 : 0, 3, dt);
+      if (P.pos.y <= gh) { P.chute = null; chuteG.visible = false; P.roll = 0; P.vy = Math.max(P.vy, -4); land(gh); ui.flash('SOFT LANDING!', 'info'); }
+    } else if (!P.grounded) {
       P.airT += dt; P.vy -= G * dt; P.pos.y += P.vy * dt;
       airControl(dt, inp);
       // catch a rail
@@ -493,16 +553,41 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     fwd.set(-Math.sin(P.vHead), 0, -Math.cos(P.vHead));
     const mx = fwd.x * P.speed * dt, mz = fwd.z * P.speed * dt, nx = P.pos.x + mx, nz = P.pos.z + mz;
     const wr = W.wrap(nx, nz, isBoat(), P.radius);
-    if (wr) {   // round the globe and back in from the other side
-      P.pos.x = wr.x; P.pos.z = wr.z; cam.init = false; P.safe.copy(P.pos); P.safeHeading = P.heading;
-      if (!(P.wrapT > 0)) { ui.flash(pick(['DUNIYA GOL HAI!', 'GHOOM KE AA GAYE!', 'PRITHVI GOL HAI BHAI!']), 'info'); P.wrapT = 3; }
+    if (wr) {   // round the globe and back in from the other side; the camera comes along, so you don't notice
+      shiftCam(wr.x - nx, wr.z - nz); P.pos.x = wr.x; P.pos.z = wr.z; P.safe.copy(P.pos); P.safeHeading = P.heading;
       return;
     }
     const r = W.pushOut(nx, nz, P.pos.y, P.radius);
-    const cx = r.x - nx, cz = r.z - nz, c = Math.hypot(cx, cz), m = Math.hypot(mx, mz);
+    let post = W.lastPost;
+    let cx = r.x - nx, cz = r.z - nz;
     P.pos.x = r.x; P.pos.z = r.z;
+    {   // long rides: the bumper at the front (or back, reversing) has to stay out of walls too
+      const ext = P.speed >= 0 ? P.halfF - P.radius : -(P.halfB - P.radius);
+      if (Math.abs(ext) > 0.3) {
+        const bx = -Math.sin(P.heading), bz = -Math.cos(P.heading), sx = P.pos.x + bx * ext, sz = P.pos.z + bz * ext;
+        const rn = W.pushOut(sx, sz, P.pos.y, P.radius * 0.85);
+        if (rn.x !== sx || rn.z !== sz) { P.pos.x += rn.x - sx; P.pos.z += rn.z - sz; cx += rn.x - sx; cz += rn.z - sz; post = post || W.lastPost; }
+      }
+    }
+    const c = Math.hypot(cx, cz), m = Math.hypot(mx, mz);
     if (c > 1e-4 && m > 1e-4) {
       const head = -(cx * mx + cz * mz) / (c * m);   // 1 means straight into it
+      const impact = Math.abs(P.speed) * Math.max(0, head), kind = P.stats.kind;
+      if (kind !== 'foot' && kind !== 'two' && impact > 5) {
+        if (post && post.brk && P.damage.knock(post, mx / m, mz / m, impact)) {   // lamp post or tree goes down, you plough on
+          P.pos.x = nx; P.pos.z = nz; P.speed *= 0.6; P.shake = Math.max(P.shake, Math.min(0.7, impact / 30)); audio.thud();
+          ui.flash(post.brk.kind === 'tree' ? pick(['PED GIRA DIYA!', 'PED KA KATAL!']) : pick(['KHAMBA GIRA!', 'BIJLI GAYI!']), 'bad');
+          P.dmg = Math.min(1, P.dmg + impact / 120); return;
+        }
+        if (!post) {   // a wall: it cracks and spits chunks, you bounce back as hard as you hit it
+          const nxn = cx / c, nzn = cz / c, hx = P.pos.x - nxn * (P.radius + (P.speed >= 0 ? P.halfF - P.radius : P.halfB - P.radius) * Math.max(0, head)), hz = P.pos.z - nzn * (P.radius + (P.speed >= 0 ? P.halfF - P.radius : P.halfB - P.radius) * Math.max(0, head));
+          P.damage.hitWall(hx, P.pos.y + Math.min(2.2, 0.7 + (P.model.height || 1) * 0.45), hz, nxn, nzn, impact);
+          P.speed *= -Math.min(0.45, 0.12 + impact * 0.012); P.shake = Math.max(P.shake, Math.min(1, impact / 28)); audio.thud(); ui.impact && ui.impact(impact > 18);
+          P.dmg = Math.min(1, P.dmg + impact / 70);
+          if (impact > 12) ui.flash(impact > 26 ? pick(['DHADAAM! DEEWAR TOD DI!', 'BULLDOZER BAN GAYA!']) : pick(['THOK DIYA!', 'DENT PAD GAYA!', 'NUKSAAN HO GAYA!']), 'bad');
+          return;
+        }
+      }
       if (head > 0.8) {
         if (Math.abs(P.speed) > 14 && P.grounded && P.stats.kind === 'two') crash('DEEWAR SE PYAAR!');
         if (P.stats.kind === 'foot' && P.thrIn > 0 && P.speed > 0 && !P.crouch && !P.wasWet && tryClimb()) return;
@@ -544,13 +629,18 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     } else {
       P.thr = clamp(P.thr + inp.throttle * 0.45 * dt, 0, 1);
       const tgt = P.thr * (boosting ? s.boost : s.max);
-      P.speed += clamp(tgt - P.speed, -s.accel * 0.6 * dt, s.accel * dt * (boosting ? 1.5 : 1));
-      if (low && inp.throttle < 0) P.speed = Math.max(0, P.speed - 14 * dt);   // wheel brakes on the ground
+      if (low && inp.throttle < 0 && P.speed < 0.6) { P.thr = 0; P.speed = Math.max(-7, P.speed - 5 * dt); }   // stopped on the ground: back up (pushback)
+      else if (low && inp.throttle >= 0 && P.speed < 0) P.speed = Math.min(0, P.speed + 8 * dt);
+      else {
+        P.speed += clamp(tgt - P.speed, -s.accel * 0.6 * dt, s.accel * dt * (boosting ? 1.5 : 1));
+        if (low && inp.throttle < 0) P.speed = Math.max(0, P.speed - 14 * dt);   // wheel brakes on the ground
+      }
       const fly = P.speed > s.vrot;
       if (low) {
-        P.heading -= inp.steer * s.turn * 0.6 * clamp(P.speed / 8, 0, 1) * dt;
+        const sp = Math.abs(P.speed), tiller = Math.abs(inp.steer) > 0.1 ? 0.35 : 0;   // the nose wheel turns you slowly even when stopped
+        P.heading -= inp.steer * s.turn * 0.6 * Math.max(tiller, clamp(sp / 8, 0, 1)) * (P.speed < -0.1 ? -1 : 1) * dt;
         P.vy = fly && climb > 0 ? 3 : 0;
-        if (P.speed > s.vrot * 0.85 && !fly && !(P.rotHint > 0)) { ui.flash('JUMP DABAO, UDO!', 'info'); P.rotHint = 4; }
+        if (P.speed > s.vrot * 0.85 && !fly && !(P.rotHint > 0)) { ui.flash(ui.isTouch ? 'UP DABAO, UDO!' : 'SPACE DABAO, UDO!', 'info'); P.rotHint = 4; }
       } else {
         if (P.speed < s.vstall) P.vy -= 9.8 * 0.7 * dt;                                  // too slow: it sinks
         else P.vy = damp(P.vy, climb * s.climb, 1.4, dt);
@@ -565,8 +655,13 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     fwd.set(-Math.sin(P.heading), 0, -Math.cos(P.heading));
     let nx = P.pos.x + fwd.x * P.speed * dt, nz = P.pos.z + fwd.z * P.speed * dt;
     const wr = W.wrap(nx, nz, 'air', P.radius);
-    if (wr) { nx = wr.x; nz = wr.z; cam.init = false; if (!(P.wrapT > 0)) { ui.flash(pick(['DUNIYA GOL HAI!', 'GHOOM KE AA GAYE!']), 'info'); P.wrapT = 3; } }
-    if (P.pos.y - gh < 6) { const r = W.pushOut(nx, nz, P.pos.y, P.radius); if (Math.hypot(r.x - nx, r.z - nz) > 0.05 && Math.abs(P.speed) > 12 && !low) { crash('DHADAAM! PLANE THOK GAYA'); } nx = r.x; nz = r.z; }
+    if (wr) { shiftCam(wr.x - nx, wr.z - nz); nx = wr.x; nz = wr.z; }
+    if (P.pos.y - gh < 6) {
+      const r = W.pushOut(nx, nz, P.pos.y, P.radius), hit = Math.hypot(r.x - nx, r.z - nz) > 0.05;
+      if (hit && Math.abs(P.speed) > 12 && !low) crash('DHADAAM! PLANE THOK GAYA');
+      else if (hit && low) { P.speed = damp(P.speed, 0, 6, dt); P.thr = Math.min(P.thr, 0.15); }   // nose against something on the ground: it stops, so you can turn or back away
+      nx = r.x; nz = r.z;
+    }
     P.pos.x = nx; P.pos.z = nz;
     P.pos.y = Math.min(450, P.pos.y + P.vy * dt);
     const g2 = W.heightAt(P.pos.x, P.pos.z, P.pos.y + 0.5);
@@ -584,9 +679,10 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (Math.abs(inp.steer) > 0.2) P.heading -= inp.steer * 1.4 * dt;
     if (P.specialKind !== 'spin' || !(P.specialT > 0)) P.spin = damp(P.spin, nearestMul(P.spin, Math.PI), 4, dt);
     const tilt = s.kind === 'jcb' ? 0 : -clamp(inp.pitch, -1, 1) * 0.42;
-    P.flip = damp(P.flip, tilt, 6, dt);
+    if (P.specialKind !== 'backflip') P.flip = damp(P.flip, tilt, 6, dt);
     if (P.specialT > 0) {
-      const k = P.specialKind, dur = k === 'whip' ? 0.45 : k === 'roll' ? 0.7 : k === 'spin' ? 0.8 : 0.9;
+      const k = P.specialKind, dur = k === 'whip' ? 0.45 : k === 'roll' ? 0.7 : k === 'spin' || k === 'backflip' ? 0.8 : 0.9;
+      if (k === 'backflip') P.flip = Math.min(TAU, P.flip + TAU / dur * dt);
       if (k === 'whip' && P.model.framePivot) P.whip += TAU / dur * dt;
       if (k === 'roll') P.roll += TAU / dur * dt;
       if (k === 'spin') P.spin += TAU * 1.0 / dur * dt * (P.steerLast >= 0 ? -1 : 1);
@@ -608,13 +704,14 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     const sp = nearestMul(P.spin, Math.PI);
     P.heading += sp; P.vHead = P.heading;
     if (Math.round(sp / Math.PI) % 2) P.speed = -P.speed * 0.8;
-    P.spin = 0; P.flip = 0; P.roll = 0; P.whip = 0; P.specialT = 0;
+    P.spin = 0; P.flip = 0; P.roll = 0; P.whip = 0; P.specialT = 0; P.specialKind = null;
   }
   function land(gh) {
     const flipErr = Math.abs(P.flip - nearestMul(P.flip, TAU)), rollErr = Math.abs(P.roll - nearestMul(P.roll, TAU)), spinErr = Math.abs(P.spin - nearestMul(P.spin, Math.PI));
     const hard = P.vy < -26;
     P.pos.y = gh; P.grounded = true; P.groundVy = 0;
-    if (flipErr > 0.75 || rollErr > 0.75 || spinErr > 0.9 || P.specialT > 0.15 || (hard && P.stats.kind === 'two')) { P.spin = P.flip = P.roll = P.whip = 0; P.airTricks = []; crash(); }
+    if (P.stats.kind === 'foot' && P.vy < -30) { P.spin = P.flip = P.roll = P.whip = 0; P.airTricks = []; crash('PARACHUTE KHOLNA THA!'); }
+    else if (flipErr > 0.75 || rollErr > 0.75 || spinErr > 0.9 || P.specialT > 0.15 || (hard && P.stats.kind === 'two')) { P.spin = P.flip = P.roll = P.whip = 0; P.airTricks = []; crash(); }
     else { landTricks(); if (P.vy < -10) { P.shake = 0.2; audio.thud(); } }
     P.vy = 0;
   }
@@ -696,6 +793,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     A.nohand = damp(A.nohand, P.nohandT > 0 ? 1 : 0, 12, dt); A.superman = damp(A.superman, P.superT > 0 ? 1 : 0, 10, dt);
     P.rig.update(A);
     auraT -= dt;
+    P.dmg = Math.max(0, (P.dmg || 0) - dt * 0.015);
+    if (P.dmg > 0.45 && s.kind !== 'foot' && (P.dmgPuff -= dt) <= 0) {   // a battered ride smokes from the bonnet until it heals
+      P.dmgPuff = 0.22 - P.dmg * 0.12; const a = aura[auraI++ % aura.length]; a.t = 0.6; a.sp.visible = true;
+      a.sp.position.set(0, (m.height || 1) * 0.9, -(P.halfF || 1) * 0.6).applyMatrix4(m.group.matrixWorld); a.sp.material.color.setHex(0x7c7c88);
+    }
     if (inp.boost && inp.throttle > 0 && s.kind !== 'foot' && Math.abs(P.speed) > s.max * 0.9 && auraT <= 0) {
       auraT = 0.05; const a = aura[auraI++ % aura.length]; a.t = 0.45; a.sp.visible = true;
       if (m.exhaust) a.sp.position.copy(m.exhaust).applyMatrix4(m.group.matrixWorld).addScaledVector(P.dir, -0.6).add(V(rand(-0.15, 0.15), rand(-0.1, 0.15), rand(-0.15, 0.15)));
@@ -735,6 +837,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
 
   // ---------------- camera ----------------
   const cam = { yawOff: 0, pitchOff: 0, dist: 1, init: false, pos: V(), look: V() };
+  function shiftCam(dx, dz) { cam.pos.x += dx; cam.pos.z += dz; cam.look.x += dx; cam.look.z += dz; }
   function camera(camObj, dt, inp) {
     const m = P.model, h = (m.height || 1) * (P.crouch ? 0.6 : 1), big = Math.max(1, (m.length || 1.3) / 2);
     if (Math.abs(inp.lookX) > 0) { cam.yawOff -= inp.lookX * 0.006; cam.lookIdle = 0; } else { cam.lookIdle = (cam.lookIdle || 0) + dt; if (cam.lookIdle > 1.2) cam.yawOff = damp(cam.yawOff, 0, 2, dt); }

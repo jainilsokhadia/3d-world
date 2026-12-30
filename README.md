@@ -24,7 +24,7 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **Festivals**: Holi colours, a Ganpati procession with dhol, Uttarayan kites over Amdavad and Diwali diyas and fireworks. Auto picks one by date (approximate), or choose one in Settings.
 - **Coins and unlocks**: stunt combos and missions earn ₹ coins to unlock rides and outfits. Coins, unlocks and best scores stay on your device.
 - **Fly**: Udan Khatola helicopter (hover anywhere), Toofan Jet and the Aasmaan Airliner. Planes start on the runway: open the throttle with W, hold Space (Jump) to lift off past take-off speed, E (Stunt) to dive, A/D to bank. The world wraps round, and the fog lifts as you climb.
-- **Aasmaan Airport**: an island joined to the beach by a causeway, with a 1.2 km runway and taxiway, a glass terminal you can walk or ride into (check-in, security, shops, gates, departures board, passengers, pilots, crew, guards), jet bridges and parked airliners, ground crew and a marshaller, a control tower, hangars, a helipad, a fire station and a windsock.
+- **Aasmaan Airport**: an island joined to the beach by a causeway, with a 1.8 km, 66 m wide runway and taxiway, a glass terminal you can walk or ride into (check-in, security, shops, gates, departures board, passengers, pilots, crew, guards), jet bridges and parked airliners, ground crew and a marshaller, a control tower, hangars, a helipad, a fire station and a windsock.
 - **A round world**: the ground curves away to the horizon like a small planet (you see it best from a plane), and the world wraps round in every direction.
 - **Roz Nagar**, a new east side of everyday places: a railway junction with a train at the platform, a bus depot, a petrol pump, a market square with vegetable carts, a grocer, chemist, bank and ATM, post office, barber, tailor, sweet shop and more, plus a school, a police station, a single-screen cinema, a park with swings and an open gym, a water tank and a mobile tower.
 - **Round map and globe**: the full map is a round window you can drag and zoom, and it wraps round the world. The Globe tab shows the whole world on a ball you can spin; tap a place on either to see its name and go there.
@@ -36,7 +36,12 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **Police**: a proper wailing siren that gets louder as the jeep closes in; chases end after 30 seconds (countdown on the badge); the jeep pulls alongside and fades out of the way so you can always see yourself.
 - **Horns**: H or the 📯 button. Each ride has its own: a bell on the cycles, beeps on scooters, a long blast on the cruise ship.
 - **Map**: a small round map in the corner turns with you and shows mission targets, job starts, boat starts and the police jeep. Tap it (or press M) for the full map with every district named, tap – to tuck it away and 🗺️ to bring it back. On a phone it can be dragged like the other controls.
-- **Menus**: a start screen to pick hero, ride, spot and graphics; a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs. Controls shows only what the ride you're on does, for the device you're holding, with a button to see the other.
+- **Seamless loop**: the buildings on the far side of the world show up ahead of you as you near an edge, and you cross without any message or jump.
+- **Jump out**: press V (or 🚪) high up in any aircraft to jump out. Then Jump (CHUTE) opens a parachute and Trick (GLIDER) opens a glider you can steer down.
+- **Planes back up**: on the ground, pull back (S) when stopped to push back, and steer at low speed to get out of tight spots.
+- **Crash damage**: drive into a wall hard and it cracks and throws out chunks, and you bounce back as hard as you hit it. Lamp posts and trees get knocked flat. A battered ride smokes until it recovers, and the city fixes everything after about half a minute.
+- **On foot**: the Trick button (Q) is a backflip; ride tricks only happen on rides.
+- **Menus**: a start screen that asks only hero, ride and place (graphics, time, season and outfit start on auto and live in Settings); a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs. Controls shows only what the ride you're on does, for the device you're holding, with a button to see the other.
 
 ## Controls
 
@@ -58,4 +63,5 @@ Auto picks a preset and adjusts to your screen. High has real sun shadows, bloom
 - `npc.js` crowd, traffic, animals and their lines
 - `game.js` player physics, stunts, combos and camera
 - `ui.js` menus, HUD, speech bubbles and input
+- `damage.js` cracks, falling lamp posts and trees, flying debris, and repairs
 - `main.js` renderer, sky, lights, quality presets and the main loop

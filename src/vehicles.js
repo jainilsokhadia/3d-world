@@ -20,7 +20,7 @@ export const VEHICLES = {
   cruise:  { name: 'Maharani Cruise', blurb: 'A whole cruise ship. Slow, huge, unstoppable', kind: 'boat', max: 14, boost: 19, accel: 3.5, turn: 0.55, hop: 1.6, radius: 3.4, special: 'spin', stunt: 'surf', hit: 'horn' },
   bus:     { name: 'City Bus', blurb: 'Grabbed off the road', kind: 'car', max: 19, boost: 24, accel: 5, turn: 1.3, hop: 2.4, radius: 2.0, special: 'roll', stunt: 'drift', hit: 'horn' },
   truck:   { name: 'Truck', blurb: 'Grabbed off the road', kind: 'car', max: 21, boost: 26, accel: 5.5, turn: 1.4, hop: 2.6, radius: 2.0, special: 'roll', stunt: 'drift', hit: 'horn' },
-  heli:    { name: 'Udan Khatola Heli', blurb: 'Hover anywhere. Jump climbs, Stunt drops', kind: 'air', heli: true, max: 30, boost: 42, accel: 8, turn: 1.6, hop: 0, radius: 2.4, special: 'spin', stunt: 'none', hit: 'horn' },
+  heli:    { name: 'Udan Khatola Heli', blurb: 'Hover anywhere, climb, drop and land anywhere', kind: 'air', heli: true, max: 30, boost: 42, accel: 8, turn: 1.6, hop: 0, radius: 2.4, special: 'spin', stunt: 'none', hit: 'horn' },
   jet:     { name: 'Toofan Jet', blurb: 'Fast stunt jet. Takes off from the airport runway', kind: 'air', max: 85, boost: 120, accel: 14, turn: 1.1, vrot: 38, vstall: 28, climb: 24, hop: 0, radius: 3, special: 'roll', stunt: 'none', hit: 'horn' },
   airliner: { name: 'Aasmaan Airliner', blurb: 'A big passenger jet. Needs the long runway', kind: 'air', max: 78, boost: 92, accel: 5, turn: 0.45, vrot: 55, vstall: 40, climb: 11, hop: 0, radius: 6, special: 'roll', stunt: 'none', hit: 'horn' },
   jcb:     { name: 'Khudai Machine', blurb: 'Digs, scoops, spins in place', kind: 'jcb', max: 12, boost: 16, accel: 6, turn: 1.8, hop: 5.5, radius: 2.1, special: 'spin', stunt: 'arm', hit: 'dig' },

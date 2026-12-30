@@ -383,8 +383,7 @@ function startGame(sel) {
   player.spawn(world.spawns[sel.spot] || world.spawns.amdavad);
   player.enabled = true; menuCam = false; paused = false;
   ui.setScore(player.score); ui.flash(world.spawns[sel.spot]?.name.toUpperCase() || 'CHALO!', 'info');
-  if (ui.isTouch) ui.hint('Thumb down in the bottom part of the screen to steer and go. Drag higher up to turn the camera.');
-  setTimeout(() => ui.hint(''), 5000);
+  ui.rideHint(player.stats);
 }
 
 // shopkeepers and stall owners call out when you come close
@@ -424,10 +423,11 @@ function tick(now) {
     ui.clearPressed(); updateTalkBack(dt);
     crowd.update(dt, player); traffic.update(dt, player); animals.update(dt, player);
     for (const f of world.anim) f(dt, player.pos);
+    world.updateGhosts(camera.position.x, camera.position.z, scene.fog.far);
     updateKites(elapsed); updatePetals(dt, elapsed);
     const z = world.zoneAt(player.pos.x, player.pos.z); if (z && !menuCam) ui.setZone(z.label);
     if (!match.active) { missions.update(dt); police.update(dt, camera); } else if (audio.sirenLevel) audio.sirenLevel(0);
-    player.cullParked(dt, player.pos);
+    player.cullParked(dt, player.pos); player.updateWrecks(dt); player.damage.update(dt, player.pos.x, player.pos.z);
     minimap.update(dt); minimap.frame(dt);
     fest.update(dt, env);
     splashCheck(dt); shopTalk(dt);

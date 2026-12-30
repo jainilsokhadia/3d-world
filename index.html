@@ -121,7 +121,8 @@
   #gpu { font-size: 12px; color: #6a4bd1; margin-top: 6px; }
   @media (max-width: 600px), (max-height: 500px) {
     #hud .score { font-size: 21px; } #hud .speed { font-size: 14px; }
-    #clock { font-size: 11px; top: calc(60px + env(safe-area-inset-top)); right: auto; left: calc(12px + env(safe-area-inset-left)); max-width: calc(100vw - 160px); } #mission { top: calc(118px + env(safe-area-inset-top)); font-size: 12px; }
+    #clock { font-size: 11px; top: calc(182px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); left: auto; max-width: calc(100vw - 24px); }   /* under the smaller map, clear of the score and FPS */
+    #zone { top: calc(214px + env(safe-area-inset-top)); font-size: 18px; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }   /* below the buttons and map, never under them */ #mission { top: calc(118px + env(safe-area-inset-top)); font-size: 12px; }
     #trick { font-size: 30px; top: 14%; } #combo b { font-size: 32px; } #flash { font-size: 32px; }
     .logo { font-size: 36px; } .logo small { font-size: 16px; } .card { min-width: 96px; padding: 6px; } .card small { display: none; }
     .go { font-size: 26px; padding: 4px 36px; } .bubble { font-size: 13px; }
@@ -256,6 +257,9 @@
   #mapFull[hidden] { display: none; }
   #mapFull .mapPanel { background: #fffaf0; border: 3px solid var(--ink); border-radius: 16px; padding: 10px; box-shadow: 5px 5px 0 var(--ink); display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 96vw; }
   #mapStage { position: relative; }
+  #bigMap[hidden] { display: none; }
+  #mapFull .mapPanel { max-height: calc(100dvh - 16px); overflow-y: auto; position: relative; padding-top: 12px; }
+  #mapX { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--ink); background: #ff3d7f; color: #fff; font-weight: 900; font-size: 20px; padding: 0; z-index: 2; }
   #bigMap, #globe { border-radius: 50%; border: 3px solid var(--ink); display: block; touch-action: none; cursor: grab; }
   #globe { border: 0; background: radial-gradient(circle at 50% 50%, #1d2b5c 0%, #0b1030 70%); }
   #globeWrap { position: relative; } #globeWrap[hidden] { display: none; }
@@ -274,6 +278,20 @@
   #wanted { right: calc(156px + env(safe-area-inset-right)) !important; }
   body.arranging #mapBox { outline: 3px dashed #ffd23f; outline-offset: 4px; border-radius: 50%; touch-action: none; }
   @media (max-width: 600px), (max-height: 500px) { #mapBox { width: 108px; height: 108px; } #wanted { right: calc(132px + env(safe-area-inset-right)) !important; } }
+  /* narrow phones held upright: smaller round buttons, coins on their own line, and every caption stacked below the map */
+  @media (max-width: 600px) and (orientation: portrait) {
+    #pauseBtn, #respawnBtn, #hornBtn, #doorBtn { width: 40px !important; height: 40px !important; font-size: 18px !important; }
+    #pauseBtn:not(.ctl-placed), #respawnBtn:not(.ctl-placed), #hornBtn:not(.ctl-placed), #doorBtn:not(.ctl-placed) { top: calc(8px + env(safe-area-inset-top)) !important; }
+    #pauseBtn:not(.ctl-placed) { right: calc(10px + env(safe-area-inset-right)) !important; } #respawnBtn:not(.ctl-placed) { right: calc(56px + env(safe-area-inset-right)) !important; }
+    #hornBtn:not(.ctl-placed) { right: calc(102px + env(safe-area-inset-right)) !important; } #doorBtn:not(.ctl-placed) { right: calc(148px + env(safe-area-inset-right)) !important; }
+    #hud { max-width: calc(100vw - 210px); } #hud .coins { display: block; font-size: 17px; margin-left: 0; }
+    #mapBox { top: calc(56px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+    #clock { top: calc(174px + env(safe-area-inset-top)) !important; }
+    #zone { top: calc(202px + env(safe-area-inset-top)) !important; }
+    #trick { top: calc(236px + env(safe-area-inset-top)); } #combo { top: calc(300px + env(safe-area-inset-top)); } #flash { top: max(44%, calc(380px + env(safe-area-inset-top))); }
+    #wanted { right: auto !important; left: calc(12px + env(safe-area-inset-left)); top: calc(112px + env(safe-area-inset-top)) !important; }
+    #mission { top: calc(150px + env(safe-area-inset-top)) !important; max-width: calc(100vw - 150px); }
+  }
 </style>
 <script>
   // Shows a readable message if the game can't start (no WebGL, a blocked download, a script error).
@@ -335,7 +353,7 @@
 <button id="hornBtn" aria-label="Horn">📯</button>
 <button id="doorBtn" aria-label="Get in or out">🚪</button>
 <div id="mapBox"><canvas id="miniMap" aria-label="Map"></canvas><button class="mbtn" id="mapMax" aria-label="Open the full map">⤢</button><button class="mbtn" id="mapMin" aria-label="Hide the map">–</button><button id="mapOpen" aria-label="Show the map">🗺️</button></div>
-<div id="mapFull" hidden><div class="mapPanel">
+<div id="mapFull" hidden><div class="mapPanel"><button id="mapX" aria-label="Close map">✕</button>
   <div class="tabs mapTabs"><button data-mv="map" class="on">🗺️ Map</button><button data-mv="globe">🌍 Globe</button></div>
   <div id="mapStage"><canvas id="bigMap"></canvas><div id="globeWrap" hidden><canvas id="globe"></canvas><div id="globeLabels"></div></div>
     <div class="mapCtl"><button id="mapZoomIn" aria-label="Zoom in">+</button><button id="mapZoomOut" aria-label="Zoom out">−</button><button id="mapMe" aria-label="Back to me">◎</button></div></div>
@@ -354,12 +372,10 @@
     <div class="logo comic">3D WORLD<small>DESI DHAMAAL · デシ・ダマール · Jugaad Zindabad</small></div>
     <div id="best" class="note" style="text-align:center"></div>
     <h4>Pick your hero</h4><div class="row" id="sChars"></div>
-    <h4>Outfit</h4><div class="row" id="sOutfits"></div>
     <h4>Pick your ride</h4><div class="row" id="sRides"></div>
     <h4>Where to start</h4><div class="row" id="sSpots"></div>
-    <h4>Time of day</h4><div class="row" id="sTime"></div>
-    <h4>Season</h4><div class="row" id="sSeason"></div>
-    <h4>Graphics</h4><div class="row" id="sQual"></div>
+    <div hidden><div class="row" id="sOutfits"></div><div class="row" id="sTime"></div><div class="row" id="sSeason"></div><div class="row" id="sQual"></div></div>
+    <div class="note" style="text-align:center">Outfit, time of day, season and graphics start on auto. Change them any time from the pause menu.</div>
     <button class="go" id="playBtn">CHALO!</button>
     <div class="note" style="text-align:center">Earn ₹ coins from stunt combos and missions to unlock rides and outfits. Progress stays on this device.</div>
   </div>

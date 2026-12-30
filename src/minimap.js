@@ -41,12 +41,18 @@ export function createMinimap(W, ui) {
   const setMode = (m) => {
     M.mode = m; ui.sel.map = m === 'max' ? 'mini' : m; ui.save();
     box.classList.toggle('off', m === 'off'); full.hidden = m !== 'max';
+    if (m === 'max' && !M.pushed && typeof history !== 'undefined' && history.pushState) { try { history.pushState({ map: 1 }, ''); M.pushed = true; } catch (e) { /* not allowed here */ } }
+    if (m !== 'max' && M.pushed) { M.pushed = false; if (!M.fromBack && typeof history !== 'undefined') try { history.back(); } catch (e) { /* fine */ } }
     if (m === 'max') { showPick && showPick(null); if (M.view === 'map') { view.follow = true; drawBig(); } }
   };
   $('mapMin').onclick = (e) => { e.stopPropagation(); setMode('off'); };
   $('mapMax').onclick = (e) => { e.stopPropagation(); setMode('max'); };
   $('mapOpen').onclick = (e) => { e.stopPropagation(); setMode('mini'); };
-  $('mapClose').onclick = () => setMode('mini');
+  $('mapClose').onclick = () => setMode('mini'); $('mapX').onclick = () => setMode('mini');
+  full.addEventListener('click', (e) => { if (e.target === full) setMode('mini'); });   // tap outside the panel to close
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && M.mode === 'max') { e.stopImmediatePropagation(); setMode('mini'); } }, true);
+  // the phone's Back button closes the map instead of leaving the page
+  window.addEventListener('popstate', () => { if (M.mode === 'max') { M.fromBack = true; setMode('mini'); M.fromBack = false; } });
   mini.onclick = () => { if (!ui.arranging) setMode('max'); };
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && ui.playing) setMode(M.mode === 'mini' ? 'max' : M.mode === 'max' ? 'off' : 'mini'); });
   M.setMode = setMode;

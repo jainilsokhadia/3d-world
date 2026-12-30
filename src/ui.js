@@ -163,17 +163,21 @@ export function createUI(host) {
       move.push([T('UP', 'Space'), 'Climb'], [T('DOWN', 'E or C'), 'Go down and land anywhere'], [T('Stick edge', 'Shift'), 'Fly fast']);
       moves.push([T(trick, 'Q'), 'Spin in the air']);
       tips.push('Lift straight off from anywhere. Let go of UP and you hover.');
+      moves.push([T('🚪', 'V or Enter'), 'Jump out mid-air, then open a parachute or glider']);
     } else if (k === 'air') {
       move.push([T('Stick up / down', 'W / S'), T('Lower screen: push up for more power, pull back for less (and brakes on the ground)', 'More power / less power (brakes on the ground)')], [T('Stick sideways', 'A / D'), 'Taxi on the ground, bank and turn in the air']);
       move.push([T('UP', 'Space'), 'Pull up. Once you\'re fast enough on the runway, this takes off'], [T('DOWN', 'E or C'), 'Nose down to come in and land'], [T('Stick edge', 'Shift'), 'Afterburner']);
       moves.push([T(trick, 'Q'), s.special === 'roll' ? 'Barrel roll' : 'Trick']);
-      tips.push('Take off: full power down the runway, then hold UP when the screen says so. Too slow in the air and you sink.');
+      tips.push('Take off: full power down the runway, then hold UP when the screen says so. Too slow in the air and you sink. Stopped on the ground, pull back to back up.');
+      moves.push([T('🚪', 'V or Enter'), 'Jump out mid-air, then open a parachute or glider']);
     } else if (k === 'foot') {
       move.push([T('Stick', 'W / S'), T('Lower screen: walk where you point. Push further to run', 'Walk forward / back')], ...(touch ? [] : [['A / D', 'Turn'], ['Shift', 'Run']]));
       move.push([T('JUMP', 'Space'), 'Jump. While climbing: let go']);
       move.push([T('CROUCH (hold)', 'C, Ctrl or E (hold)'), 'Crouch and sneak: lower, slower, quieter']);
       moves.push([T('Stick into a wall', 'W into a wall'), 'Climb walls, ledges and buildings. At the top you pull yourself up']);
       moves.push([T('Stick back', 'S'), 'Climb back down']);
+      moves.push([T('CHUTE', 'Space'), 'Falling from high up: open a parachute'], [T('GLIDER', 'Q'), 'Falling from high up: fly a glider, stick to steer']);
+      moves.push([T('FLIP', 'Q'), 'Backflip']);
       moves.push([T(hit, 'F'), 'Punch and kick']);
       tips.push('Walk into a wall and keep going to climb it. Walk into water and you swim.');
     } else {
@@ -187,7 +191,7 @@ export function createUI(host) {
       tips.push(boat ? 'Boats go everywhere: sea, river, roads, sand and grass.' : 'It drives on water too, like a jet ski.');
       if (k === 'two' || k === 'riksha' || k === 'car') tips.push('Chain tricks within 2.5 seconds for a multiplier.');
     }
-    always.push([T('📯', 'H'), 'Horn'], [T('🚪', 'V or Enter'), k === 'foot' ? 'Get into the nearest ride (parked, or grab one from traffic)' : 'Get out and walk']);
+    always.push([T('📯', 'H'), 'Horn'], [T('🚪', 'V or Enter'), k === 'foot' ? 'Get into the nearest ride (parked, or grab one from traffic)' : k === 'air' ? 'Get out on the ground, or jump out in the air and open a parachute' : 'Get out and walk']);
     always.push([T('Upper screen', 'Mouse'), T('Drag to look around', 'Drag to look, wheel to zoom')], [T('Map', 'M'), T('Tap for the full map, – to tuck it away', 'Map: small, full, hidden')], [T('⟲', 'R'), 'Back to your last safe spot'], [T('⏸', 'Esc or P'), 'Pause']);
     groups.push([k === 'air' ? 'Fly' : k === 'foot' ? 'Walk' : k === 'boat' ? 'Sail' : 'Drive', move]); if (moves.length) groups.push(['Moves', moves]); groups.push(['Anytime', always]);
     return { groups, tips };
@@ -218,12 +222,15 @@ export function createUI(host) {
     trick(label, pts, n) { trickEl.innerHTML = `${label}<small>+${pts}${n > 1 ? `  x${n}` : ''}</small>`; trickEl.classList.remove('show'); void trickEl.offsetWidth; trickEl.classList.add('show'); trickTimer = 1.3; },
     combo(name, pts, mult) { comboEl.innerHTML = `${name ? `<b>${name}</b>` : 'COMBO'}<small>${pts.toLocaleString('en-IN')} pts · x${mult}</small>`; comboEl.classList.remove('show'); void comboEl.offsetWidth; comboEl.classList.add('show'); comboTimer = 2.2; },
     flash(text, kind = 'info') { flashEl.textContent = text; flashEl.className = 'comic show ' + kind; flashTimer = 1.4; },
+    setFallLabels(on, stats) {   // falling free: the jump button opens a parachute, the trick button a glider
+      if (on) { $('bJump').textContent = 'CHUTE'; $('bTrick').textContent = 'GLIDER'; } else this.setRideLabels(stats);
+    },
     setRideLabels(stats, type) {
       ctlStats = stats; if (type) ctlType = type;
       const air = stats.kind === 'air';
       $('bJump').textContent = air ? 'UP' : 'JUMP';
       $('bStunt').textContent = air ? 'DOWN' : stats.kind === 'foot' ? 'CROUCH' : STUNT_LABEL[stats.stunt] || 'STUNT';
-      $('bTrick').textContent = TRICK_LABEL[stats.special] || 'TRICK';
+      $('bTrick').textContent = stats.kind === 'foot' ? 'FLIP' : TRICK_LABEL[stats.special] || 'TRICK';
       $('bHit').textContent = HIT_LABEL[stats.hit] || 'HIT';
     },
     impact(big) { const el = $('impact'); el.className = big ? 'big' : ''; void el.offsetWidth; el.classList.add('go'); },
@@ -241,6 +248,19 @@ export function createUI(host) {
       if (d) $('challanText').innerHTML = `<b>CHALLAN</b><br>₹${d.fine} for ${d.reason}.<br>Pay up, try some chai-paani, or run for it?`;
     },
     say, updateBubbles, input: null, hint(t) { const h = $('hint'); h.hidden = !t; h.textContent = t || ''; },
+    // a short line on how to drive what you just got on, worded for the buttons or keys you actually have
+    rideHint(st) {
+      if (!st) return;
+      const k = st.kind, T = isTouch, stunt = STUNT_LABEL[st.stunt], trick = TRICK_LABEL[st.special] || 'TRICK';
+      let t;
+      if (k === 'foot') t = T ? 'Stick to walk, push further to run. Walk into a wall to climb, hold CROUCH to sneak, FLIP for a backflip, and 🚪 gets you into a ride.' : 'W A S D to walk, Shift to run. Walk into a wall to climb, hold C to crouch, Q for a backflip, and V gets you into a ride.';
+      else if (k === 'air' && st.heli) t = T ? 'Stick to fly and turn. Hold UP to climb, DOWN to come down and land anywhere. 🚪 in the air jumps out with a parachute.' : 'W S to fly, A D to turn. Hold Space to climb, C to come down and land anywhere. V in the air jumps out with a parachute.';
+      else if (k === 'air') t = T ? 'Push the stick up for power down the runway, then hold UP to take off. Pull the stick back to slow down, or to back up when stopped. 🚪 in the air jumps out.' : 'Hold W for power down the runway, then hold Space to take off. S slows down, or backs up when stopped. V in the air jumps out.';
+      else if (k === 'boat') t = T ? `Stick to steer and go, on water, roads, anywhere. JUMP off the waves, hold ${stunt}, tap ${trick}.` : `W to go, A D to steer, on water, roads, anywhere. Space to jump, hold E to ${stunt.toLowerCase()}, Q for ${trick.toLowerCase()}.`;
+      else t = T ? `Stick to ride, push to the edge for boost, pull back to brake and reverse. JUMP to jump${st.stunt !== 'none' ? `, hold ${stunt}` : ''}, tap ${trick}.` : `W to go, S to brake and reverse, Shift for boost. Space to jump${st.stunt !== 'none' ? `, hold E to ${stunt.toLowerCase()}` : ''}, Q for ${trick.toLowerCase()}.`;
+      const h = $('hint'), tok = (h.tok = (h.tok || 0) + 1); h.hidden = false; h.textContent = t;
+      setTimeout(() => { if (h.tok === tok) { h.hidden = true; h.textContent = ''; } }, 7000);
+    },
     tick(dt) {
       if (trickTimer > 0 && (trickTimer -= dt) <= 0) trickEl.classList.remove('show');
       if (comboTimer > 0 && (comboTimer -= dt) <= 0) comboEl.classList.remove('show');

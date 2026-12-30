@@ -365,7 +365,7 @@ export function createMatch(scene, W, ui, audio, low) {
     uniforms.uTime.value += dt;
     match.cooldown -= dt;
     // ride into the stadium bowl to start it
-    const dx = (player.pos.x - cx) / 72, dz = (player.pos.z - cz) / 60, inside = dx * dx + dz * dz < 1;
+    const dx = (player.pos.x - cx) / 72, dz = (player.pos.z - cz) / 60, inside = dx * dx + dz * dz < 1 && player.grounded && player.pos.y < 8;   // on the ground in any ride, or once a plane has landed; never while flying over
     if (!match.active && inside && !match.wasInside && match.cooldown <= 0 && player.enabled) match.play();
     match.wasInside = inside;
     updateFireworks(dt, match.active && match.t > T_LAND && match.t < T_END - 1);
@@ -375,7 +375,7 @@ export function createMatch(scene, W, ui, audio, low) {
       reactions(dt, player);
       // the commentator chips in while you ride around inside the stadium
       commT -= dt; commShow -= dt;
-      const near = Math.hypot((player.pos.x - cx) / 110, (player.pos.z - cz) / 90) < 1;
+      const near = Math.hypot((player.pos.x - cx) / 110, (player.pos.z - cz) / 90) < 1 && player.pos.y < 30;
       if (near && player.enabled) {
         if (player.chain.length >= 2 && commT < 8) commentate(pick(COMMENTARY.stunt));
         else if (commT <= 0) commentate(pick(COMMENTARY.idle));
