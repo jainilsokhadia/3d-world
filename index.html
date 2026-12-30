@@ -394,7 +394,7 @@
 <div id="arrange" hidden><div class="comic">Drag the stick and buttons where you like</div><button id="arrangeDone">Done</button></div>
 <div id="pause" class="screen" hidden>
   <div class="panel">
-    <button id="pauseX" class="closeX" aria-label="Close menu and play">✕</button>
+    <button id="pauseX" class="closeX" type="button" aria-label="Close menu and play">✕</button>
     <div class="logo comic" style="font-size:40px">PAUSED<small>Chai break</small></div>
     <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="shop">Shop</button><button data-tab="settings">Settings</button></div>
     <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="quitMissionBtn">Quit mission</button><button id="menuBtn">Main menu</button></div><div id="pBest" class="note" style="text-align:center"></div></div>
@@ -452,5 +452,12 @@
 } }
 </script>
 <script type="module" src="src/main.js"></script>
+<script>
+  // the pause menu's X: works from a tap or a click, even if the page's scripts are an older cached copy
+  (function () {
+    const closeMenu = (e) => { const x = e.target && e.target.closest && e.target.closest('#pauseX'); if (!x) return; e.preventDefault(); e.stopPropagation(); const r = document.getElementById('resumeBtn'); if (r) r.click(); };
+    document.addEventListener('pointerup', closeMenu, true); document.addEventListener('click', closeMenu, true);
+  })();
+</script>
 </body>
 </html>

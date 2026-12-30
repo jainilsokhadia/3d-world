@@ -131,7 +131,7 @@ export function createUI(host) {
   function resume() { if (!state.paused) return; state.paused = false; $('pause').hidden = true; host.paused(false); }
   $('pauseBtn').onclick = pause;
   $('resumeBtn').onclick = resume;
-  $('pauseX').onclick = resume;
+  $('pauseX').onclick = resume; $('pauseX').addEventListener('pointerup', (e) => { e.preventDefault(); resume(); });
   $('restartBtn').onclick = () => { resume(); host.restart(); };
   $('menuBtn').onclick = () => { state.paused = false; state.playing = false; $('pause').hidden = true; $('start').hidden = false; syncCards(); host.toMenu(); };
   const steerBtns = () => document.querySelectorAll('#steerRow button').forEach((b) => b.classList.toggle('on', b.dataset.s === sel.steer));

@@ -276,18 +276,27 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     P.chute = kind; P.vy = Math.max(P.vy, kind === 'glider' ? -3 : -7); chuteG.visible = true; canopy.visible = kind !== 'glider'; wing.visible = kind === 'glider';
     ui.flash(kind === 'glider' ? 'GLIDER!' : 'PARACHUTE!', 'info'); audio.whoosh();
   }
+  // how far you are from a vehicle's body (its footprint as a rotated rectangle), not from its middle
+  const bodyDist = (pos, heading, len, wid) => {
+    const dx = P.pos.x - pos.x, dz = P.pos.z - pos.z, fx = -Math.sin(heading), fz = -Math.cos(heading);
+    const along = Math.abs(dx * fx + dz * fz) - len / 2, across = Math.abs(-dx * fz + dz * fx) - wid / 2;
+    return Math.hypot(Math.max(along, 0), Math.max(across, 0));
+  };
+  const sizeOf = (type, len) => { const v = VEHICLES[type] || {}; const L = len || (v.radius || 1) * 2.4; return [L, v.kind === 'air' && !v.heli ? Math.min(L * 0.12, 6) : Math.max((v.radius || 0.8) * 1.4, Math.min(L * 0.42, 6))]; };
   function enterNearest() {
-    let best = null, bd = 1e9;
-    for (const pk of parked) { const d = Math.hypot(pk.pos.x - P.pos.x, pk.pos.z - P.pos.z) - pk.len / 2; if (d < 3.2 && d < bd) { bd = d; best = { pk }; } }
-    for (const lc of W.lotCars || []) { if (lc.taken) continue; const d = Math.hypot(lc.pos.x - P.pos.x, lc.pos.z - P.pos.z) - lc.len / 2; if (d < 3.4 && d < bd) { bd = d; best = { lc }; } }
+    let best = null, bd = 1e9; const R = 2.6;   // within a couple of metres of any part of it
+    for (const pk of parked) { const [L, Wd] = sizeOf(pk.type, pk.len); const d = bodyDist(pk.pos, pk.heading, L, Wd); if (d < R && d < bd) { bd = d; best = { pk }; } }
+    for (const gp of W.gatePlanes || []) { if (gp.taken) continue; const d = bodyDist(gp.pos, gp.heading, gp.len, 5.2); if (d < R + 1 && d < bd) { bd = d; best = { gp }; } }
+    for (const lc of W.lotCars || []) { if (lc.taken) continue; const [L, Wd] = sizeOf(lc.type, lc.len); const d = bodyDist(lc.pos, lc.heading, L, Wd); if (d < R && d < bd) { bd = d; best = { lc }; } }
     for (const c of traffic.cars) {   // grab one from traffic, like it or not
       if (c.off || !VEHICLES[c.type]) continue;
-      const d = Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) - (c.len || 2) / 2; if (d < 3.2 && d < bd && c.speed < 9) { bd = d; best = { car: c }; }
+      const [L, Wd] = sizeOf(c.type, c.len || (c.m && c.m.length)); const d = bodyDist(c.pos, c.heading, L, Wd); if (d < R && d < bd && c.speed < 9) { bd = d; best = { car: c }; }
     }
     if (!best) { ui.flash('KOI GAADI PAAS NAHI', 'info'); return; }
     let type, pos, heading, color;
     if (best.pk) { ({ type, pos, heading, color } = best.pk); unpark(best.pk); }
     else if (best.lc) { ({ type, pos, heading, color } = best.lc); W.takeLotCar(best.lc); }
+    else if (best.gp) { ({ type, pos, heading, color } = best.gp); best.gp.taken = true; best.gp.obj.visible = false; best.gp.obj.userData.farCulled = false; const i = W.solids.indexOf(best.gp.sol); if (i >= 0) W.solids.splice(i, 1); }
     else {
       const c = best.car; type = c.type; pos = c.pos.clone(); heading = c.heading; color = c.color;
       c.off = true; c.stolen = true; c.m.group.visible = false;
@@ -369,6 +378,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (top === null) for (const b of W.boxes) { if (b.top <= y + 0.3) continue; const dx = ax - b.cx, dz = az - b.cz, u = dx * b.ux + dz * b.uz, v = -dx * b.uz + dz * b.ux; if (Math.abs(u) < b.hu && Math.abs(v) < b.hv) top = Math.max(top || 0, b.top); }
     if (top === null) for (const sd of W.solids) {
       if (ax <= sd.minX || ax >= sd.maxX || az <= sd.minZ || az >= sd.maxZ) continue;
+      if (sd.vehicle) { if (!(P.boardHint > 0)) { ui.flash(ui.isTouch ? '🚪 DABAO, ANDAR BAITHO' : 'V DABAO, ANDAR BAITHO', 'info'); P.boardHint = 3; } break; }   // a car or a plane: get in, don't climb it
       if (sd.top === undefined) { const t = topAt(clamp(ax + fx * 0.4, sd.minX + 0.05, sd.maxX - 0.05), clamp(az + fz * 0.4, sd.minZ + 0.05, sd.maxZ - 0.05), 0); sd.top = t === null ? -1 : t; }
       if (sd.top > y + 0.5) { top = sd.top; solidHit = sd; } break;
     }
@@ -397,7 +407,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   const fwd = V(), tmp = V();
   function step(dt, inp) {
     const s = P.stats, kind = s.kind;
-    P.wrapT = (P.wrapT || 0) - dt; P.shoreT = (P.shoreT || 0) - dt; P.hornT -= dt; P.digT -= dt; P.punchT -= dt; P.kickT -= dt; P.nohandT -= dt; P.superT -= dt;
+    P.wrapT = (P.wrapT || 0) - dt; P.boardHint = (P.boardHint || 0) - dt; P.shoreT = (P.shoreT || 0) - dt; P.hornT -= dt; P.digT -= dt; P.punchT -= dt; P.kickT -= dt; P.nohandT -= dt; P.superT -= dt;
     if (P.crashed) {
       P.crashT += dt; P.speed = damp(P.speed, 0, 3, dt);
       airG.rotation.z = damp(airG.rotation.z, kind === 'two' ? 1.4 : 0.4, 6, dt);

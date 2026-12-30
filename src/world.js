@@ -561,11 +561,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
   const parkedModels = ['car800', 'lord', 'dabba', 'car800', 'lord'].map((t, i) => ({ t, c: [0xff4f6d, 0x2ec4ff, 0xffffff, 0xffd23f, 0x7ed957][i] }));
   // cars in car parks: drawn as instances (one set per model), so each one can be taken: press the door next to it
   const lotModels = parkedModels.map((pm) => { const v = buildVehicle(pm.t, pm.c); return { ...pm, v, baked: bakeWhole(v.group), list: [] }; });
-  W.lotCars = [];
+  W.lotCars = []; W.gatePlanes = [];
   function parked(g, x, z, rotY) {
     const lm = pick(lotModels), v = lm.v; void g;
     const L = (v.length || 3.6) / 2 + 0.2, Wd = (v.width || 1.6) / 2 + 0.2, along = Math.abs(Math.sin(rotY)) > 0.5;
-    const sol = { minX: x - (along ? L : Wd), maxX: x + (along ? L : Wd), minZ: z - (along ? Wd : L), maxZ: z + (along ? Wd : L) }; W.solids.push(sol);
+    const sol = { minX: x - (along ? L : Wd), maxX: x + (along ? L : Wd), minZ: z - (along ? Wd : L), maxZ: z + (along ? Wd : L), vehicle: true }; W.solids.push(sol);
     const car = { type: lm.t, color: lm.c, pos: V(x, 0, z), heading: rotY, len: v.length || 3.6, sol, lm, k: lm.list.length, taken: false };
     lm.list.push(car); W.lotCars.push(car);
   }
@@ -1193,7 +1193,9 @@ export function buildWorld(scene, { shadows = true } = {}) {
       for (let k = 0; k < 4; k++) {
         const gx = TX0 + 40 + k * 80, pz = TZ1 + 46;
         if (k !== 2) {
-          const pm = buildVehicle('airliner', pick([0xff9933, 0x2a6fd1, 0xd9332b])), pb = solidOnly(bakeWhole(pm.group)); pb.position.set(gx + 3, 0, pz); g.add(pb); solid(gx + 0.4, gx + 5.6, pz - 20, pz + 20);
+          const col = pick([0xff9933, 0x2a6fd1, 0xd9332b]), pm = buildVehicle('airliner', col), pb = solidOnly(bakeWhole(pm.group)); pb.position.set(gx + 3, 0, pz); scene.add(pb);
+          const sol = { minX: gx + 0.4, maxX: gx + 5.6, minZ: pz - 20, maxZ: pz + 20, vehicle: true }; W.solids.push(sol);
+          W.gatePlanes.push({ type: 'airliner', color: col, pos: V(gx + 3, 0, pz), heading: 0, len: 40, sol, obj: pb, taken: false });   // you can board these: walk up to one and press the door
           g.add(box(3, 3, 22, 0xd8dce6, gx - 1.5, 4.6, TZ1 + 11)); g.add(box(3.2, 0.3, 22.2, 0x9aa3ad, gx - 1.5, 6.2, TZ1 + 11, false));
           for (const zz of [TZ1 + 8, TZ1 + 18]) { g.add(limb(V(gx - 1.5, 0, zz), V(gx - 1.5, 3.1, zz), 0.25, toon(0x5a6080), false)); post(gx - 1.5, zz, 0.4, 3.2); }
           for (let c = 0; c < 4; c++) { const cx2 = gx + 12 + c * 2.8, cz2 = pz - 4; g.add(box(1.6, 0.9, 2.2, c ? 0xb8bcc8 : 0xffd23f, cx2, 0.6, cz2)); }
