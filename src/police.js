@@ -43,8 +43,8 @@ function jeep() {
 export function createPolice(scene, W, ui, audio, player, crowd, progress, onDialog) {
   // a few officers stand at the junctions
   const officers = [];
-  for (const [x0, iz] of [[-150, 1], [250, 1], [-150, 2], [250, 2], [-450, 1], [550, 2]]) {   // junctions away from the river
-    const x = x0 + 11, z = RZ[iz] + 11, m = cop(); m.position.set(x, 0, z); m.rotation.y = rand(0, Math.PI * 2); m.castShadow = true; scene.add(m);
+  for (const [x0, z0] of [[-150, -150], [250, -150], [-150, 150], [250, 150], [-450, -150], [550, 150], [-150, -750], [550, -750], [-450, -450]]) {   // junctions away from the river
+    const x = x0 + 11, z = z0 + 11, m = cop(); m.position.set(x, 0, z); m.rotation.y = rand(0, Math.PI * 2); m.castShadow = true; scene.add(m);
     officers.push({ m, pos: V(x, 0, z), cd: 0, down: 0 });
   }
   const J = jeep(); J.visible = false; scene.add(J);

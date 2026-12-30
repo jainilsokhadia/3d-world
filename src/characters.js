@@ -1,6 +1,7 @@
 // Playable riders: original anime-style characters with a two-bone rig (elbows and knees bend to reach the controls).
 import * as THREE from 'three';
 import { V, ZAX, mesh, bakeColored, INK } from './core.js';
+import { faceGeometry, heroFaceMaterial, heroShirtMaterial, HERO_FACES } from './faces.js';
 
 export const CHARACTERS = {
   raju:  { name: 'Raju', blurb: 'Chai-loving gully legend', skin: 0xc68642, top: 0xfff3e0, accent: 0xff9933, pants: 0x3b2f7a, hair: 0x1a1626, iris: 0x4a2c17, shoe: 0xffffff, style: 'mustache' },
@@ -31,24 +32,13 @@ function buildHead(c) {
   h.add(part(sphere(0.11).scale(1, 0.85, 1), s, 0, -0.06, -0.035));                       // soft anime chin
   for (const sx of [-1, 1]) h.add(part(sphere(0.035, 10, 8).scale(0.5, 1, 0.8), s, sx * 0.145, -0.005, 0.01));   // ears
   h.add(part(sphere(0.018, 8, 6).scale(1, 0.8, 1.2), shade(s, 0.9), 0, -0.025, -0.152, false));                  // nose
-  for (const sx of [-1, 1]) {   // big anime eyes: white, coloured iris, pupil, two shines
-    const x = sx * 0.056;
-    h.add(part(sphere(0.036, 14, 10).scale(1, 1.3, 0.35), 0xffffff, x, 0.012, -0.131, false));
-    h.add(part(sphere(0.026, 12, 10).scale(1, 1.35, 0.35), c.iris, x, 0.008, -0.139, false));
-    h.add(part(sphere(0.013, 10, 8).scale(1, 1.3, 0.35), INK, x, 0.006, -0.144, false));
-    h.add(part(sphere(0.008, 6, 6), 0xffffff, x + 0.01 * sx, 0.024, -0.147, false));
-    h.add(part(sphere(0.004, 6, 6), 0xffffff, x - 0.008 * sx, -0.006, -0.147, false));
-    const brow = part(new THREE.BoxGeometry(0.05, 0.011, 0.012), hair, x, 0.068, -0.137, false); brow.rotation.z = sx * -0.15; h.add(brow);
-    if (c.blush) h.add(part(sphere(0.022, 8, 6).scale(1.3, 0.6, 0.3), 0xff8fa8, sx * 0.09, -0.042, -0.118, false));
-  }
-  h.add(part(new THREE.BoxGeometry(0.042, 0.009, 0.01), 0x7a2e2e, 0, -0.079, -0.142, false));   // mouth
+  // eyes, brows and mouth are painted on a face decal (see faces.js), so each hero has their own face
   // hair: a cap over the top, a fuller back, and anime spikes along the fringe
   const cap = part(new THREE.SphereGeometry(0.162, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.018, 0.01); cap.rotation.x = 0.22; h.add(cap);
   h.add(part(sphere(0.152).scale(1, 0.92, 0.82), hair, 0, -0.005, 0.045));
   const spike = (x, y, z, rx, rz, len, r) => { const m = part(new THREE.ConeGeometry(r, len, 6).translate(0, len / 2, 0), hair, x, y, z); m.rotation.set(rx, 0, rz); h.add(m); };
   if (c.style !== 'cap') for (let i = -2; i <= 2; i++) spike(i * 0.05, 0.1 - Math.abs(i) * 0.012, -0.1, -1.0 - Math.abs(i) * 0.1, -i * 0.25, 0.1, 0.04);   // fringe
   if (c.style === 'mustache' || c.style === 'glasses') for (let i = -1; i <= 1; i++) spike(i * 0.07, 0.14, 0.03, -0.2, -i * 0.5, 0.12, 0.05);         // crown spikes
-  if (c.style === 'mustache') for (const sx of [-1, 1]) { const m = part(new THREE.CapsuleGeometry(0.012, 0.04, 4, 8).rotateZ(Math.PI / 2), hair, sx * 0.03, -0.052, -0.148, false); m.rotation.z = sx * 0.25; h.add(m); }
   if (c.style === 'ponytail') {
     h.add(part(sphere(0.07), hair, 0, 0.04, 0.16));
     const tail = part(new THREE.ConeGeometry(0.06, 0.32, 8).rotateX(Math.PI).translate(0, -0.16, 0), hair, 0, 0.03, 0.2); tail.rotation.x = -0.5; h.add(tail);
@@ -74,15 +64,16 @@ export function buildRider(id, outfit = null) {
   const t = new THREE.Group();   // torso, head and style pieces, baked into one mesh (hip at the origin)
   t.add(part(new THREE.CylinderGeometry(0.15, 0.14, 0.16, 14).scale(1, 1, 0.72), c.pants, 0, 0.02, 0));               // pelvis
   t.add(part(new THREE.CylinderGeometry(0.152, 0.152, 0.035, 14).scale(1, 1, 0.74), 0x2a2238, 0, 0.1, 0, false));   // belt
-  t.add(part(new THREE.CylinderGeometry(0.2, 0.15, 0.42, 16).scale(1, 1, 0.66), c.top, 0, 0.32, 0));                // chest
   t.add(part(sphere(0.2, 16, 8).scale(1, 0.35, 0.66), c.top, 0, 0.52, 0));                                           // shoulder line
   for (const sx of [-1, 1]) t.add(part(sphere(0.075), c.top, sx * 0.2, 0.46, 0));
   t.add(part(new THREE.TorusGeometry(0.068, 0.02, 6, 16).rotateX(Math.PI / 2), c.accent, 0, 0.57, 0, false));      // collar
-  t.add(part(new THREE.BoxGeometry(0.33, 0.045, 0.02), c.accent, 0, 0.36, -0.132, false));                         // chest stripe
   t.add(part(new THREE.CylinderGeometry(0.05, 0.055, 0.12, 10), c.skin, 0, 0.6, 0));                                // neck
   torso.add(bakeColored(t));
+  const chest = mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.42, 20).scale(1, 1, 0.66), heroShirtMaterial(HERO_FACES[id] ? id : 'raju', c.top, c.accent)); chest.position.y = 0.32; torso.add(chest);   // the shirt, with its own design
   const head = new THREE.Group(); head.position.set(0, 0.66, -0.01); torso.add(head);   // separate, so the rider keeps looking ahead
   const face = bakeColored(buildHead(c)); face.position.y = 0.09; head.add(face);
+  const decal = new THREE.Mesh(faceGeometry({ skull: [0.1425, 0.156, 0.15], chin: { c: [0, -0.06, -0.035], r: [0.11, 0.0935, 0.11] }, front: -1 }), heroFaceMaterial(HERO_FACES[id] ? id : 'raju'));
+  decal.position.y = 0.09; decal.renderOrder = 3; head.add(decal);
 
   const handEnd = () => { const g = new THREE.Group(); g.add(part(sphere(0.05, 10, 8).scale(0.85, 0.7, 1.2), c.skin)); g.add(part(sphere(0.022, 8, 6), c.skin, 0.04, 0.01, -0.01)); g.position.z = FOREARM + 0.035; return g; };
   const shoe = () => {

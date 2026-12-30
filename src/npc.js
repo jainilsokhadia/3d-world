@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { V, rand, pick, clamp, damp, angleDiff, toon, gradientMap, outlineThin, outlineMid, vcMat, mesh, box, cyl, ball, bakeColored, bakeWhole, INK } from './core.js';
 import { buildVehicle, driverBust, unitWheel, TRAFFIC_TYPES, TRAFFIC_WEIGHTS } from './vehicles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { faceGeometry, npcFaceAtlas, clothPatternAtlas, NPC_FACE_COUNT, NPC_FACE_FEMININE, CLOTH } from './faces.js';
 
 export const LINES = {
   near: ['Kya scene hai bhai?', 'Selfie le lu?', 'Bhai helmet pehen le!', 'Arre waah, mast ride!', 'Chai piyega?', 'Jugaad first class!', 'Bhai, lift dega?', 'Moye moye...', 'Kitne ka liya?', 'Ek number bhai!', 'Dhyan se chalana beta', 'Reel bana raha hai kya?'],
@@ -70,10 +71,33 @@ export function createCrowd(scene, W, count, say) {
   const IM = (geo, m, n, share) => { const x = new THREE.InstancedMesh(geo, m, n); x.frustumCulled = false; if (share) x.instanceMatrix = share.instanceMatrix; else x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(x); return x; };
   const I = {};
   for (const [k, mult] of [['body', 1], ['head', 1], ['hair', 1], ['leg', 2], ['arm', 2]]) { I[k] = IM(PG[k], mat, count * mult); I[k].castShadow = true; IM(PG[k], outlineThin, count * mult, I[k]).userData.crowdInk = mult; }
-  I.eye = IM(PG.eye, toon(INK), count * 2);
+  I.eye = IM(PG.eye, toon(INK), count * 2); I.eye.visible = false;   // eyes are painted on the face now
+  // painted faces: one decal per head, sharing the head's matrix; each picks a face from the atlas
+  const faceGeo = faceGeometry({ skull: [0.152, 0.1664, 0.16], chin: { c: [0, -0.06, 0.035], r: [0.115, 0.0978, 0.115] }, front: 1, x0: -0.14, x1: 0.14, y0: -0.18, y1: 0.12 }, 14);
+  const faceIdx = new Float32Array(count); faceGeo.setAttribute('aFace', new THREE.InstancedBufferAttribute(faceIdx, 1));
+  const faceMat = new THREE.MeshToonMaterial({ map: npcFaceAtlas(), gradientMap, alphaTest: 0.45 });
+  faceMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFace;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vMapUv + vec2(mod(aFace, 4.0), 3.0 - floor(aFace / 4.0))) * 0.25;'); };
+  I.face = IM(faceGeo, faceMat, count, I.head);
+  // clothes with patterns: stripes, checks, kurtas, prints, saree borders; tinted by each person's colour
+  const patShader = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aPat; varying vec2 vPatOff;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvPatOff = vec2(mod(aPat, 4.0), 3.0 - floor(aPat / 4.0));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPatOff;').replace('#include <map_fragment>', 'vec2 pUv = vec2(clamp(fract(vMapUv.x + 0.5), 0.02, 0.98), clamp(vMapUv.y, 0.02, 0.98)); diffuseColor *= texture2D(map, (pUv + vPatOff) * 0.25);');
+  };
+  const clothMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, map: clothPatternAtlas() }); clothMat.onBeforeCompile = patShader;
+  const bodyPat = new Float32Array(count); PG.body.setAttribute('aPat', new THREE.InstancedBufferAttribute(bodyPat, 1));
+  I.body.material = clothMat;
+  // extras only some people wear: a saree, skirt or lungi; long hair with a plait; a turban. Each has its own short list.
+  const skirtGeo = new THREE.CylinderGeometry(0.2, 0.34, 0.86, 14, 1, true).translate(0, -0.43, 0);
+  const longGeo = mergeGeometries([new THREE.SphereGeometry(0.17, 12, 8).scale(1.02, 1.3, 0.72).translate(0, -0.1, -0.08), new THREE.CapsuleGeometry(0.045, 0.34, 3, 8).translate(0, -0.42, -0.13)], false);
+  const turbanGeo = mergeGeometries([new THREE.SphereGeometry(0.19, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1.05, 0.95, 1.12).translate(0, 0.02, -0.01), new THREE.TorusGeometry(0.16, 0.04, 6, 16).rotateX(Math.PI / 2).translate(0, 0.03, 0)], false);
+  const extras = { skirt: [], long: [], turban: [] };
   I.shoe = IM(PG.shoe, mat, count * 2, I.leg); I.shoe.userData.crowdInk = 2; I.shoe.userData.partOf = true;
   I.hand = IM(PG.hand, mat, count * 2, I.arm); I.hand.userData.crowdInk = 2; I.hand.userData.partOf = true;
   const SHOES = [0xffffff, 0x23202e, 0x6b4a36, 0xff4f6d, 0x2ec4ff, 0xd9a85c];
+  const SAREES = [0xe0245e, 0x2a6fd1, 0x7ed957, 0xffb627, 0x9b5de5, 0x16a085, 0xff7a3d, 0xc0392b];
+  const TURBANS = [0xff9933, 0xffffff, 0xd9332b, 0x1f3a7a, 0xffd23f, 0xff5fa2];
+  const BODIES = [[1, 1, 45], [1.04, 0.86, 18], [0.98, 1.28, 18], [1.1, 1, 8], [0.9, 1.04, 6], [0.72, 0.92, 7]];   // height, girth, weight; the last is a child
+  const pickBody = () => { let r = Math.random() * 102; for (const b of BODIES) { r -= b[2]; if (r <= 0) return b; } return BODIES[0]; };
   const shadows = IM(PG.shadow, new THREE.MeshBasicMaterial({ color: 0x2a2150, transparent: true, opacity: 0.3, depthWrite: false }), count);
   const SKINS = [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xa5714a];
   const HAIRS = [0x1a1626, 0x2a2238, 0x3b2a20, 0x1a1626, 0x5c3a21, 0xf2f2f7, 0xff7eb6];
@@ -86,8 +110,26 @@ export function createCrowd(scene, W, count, say) {
     const a = (x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); g.add(o); return o; };
     const p = { g, body: a(0, 1.2, 0), head: a(0, 1.68, 0), hair: a(0, 1.71, -0.02), eyeL: a(-0.06, 1.69, 0.145), eyeR: a(0.06, 1.69, 0.145), legL: a(-0.12, 0.9, 0), legR: a(0.12, 0.9, 0), armL: a(-0.31, 1.46, 0), armR: a(0.31, 1.46, 0) };
     p.hair.rotation.x = -0.25; p.eyeL.scale.set(1, 1.5, 0.6); p.eyeR.scale.set(1, 1.5, 0.6);
-    const shirt = pick(SHIRTS), pants = pick(PANTS); p.shirt = shirt;
-    I.body.setColorAt(i, c.setHex(shirt)); I.head.setColorAt(i, c.setHex(pick(SKINS))); I.hair.setColorAt(i, c.setHex(pick(HAIRS)));
+    // who they are: body, face, hair and clothes
+    const [bh, bg] = pickBody(), kid = bh < 0.8, fem = Math.random() < 0.45;
+    g.scale.setScalar(bh); p.body.scale.set(bg, 1, bg * 0.95); p.armL.position.x = -0.31 * bg; p.armR.position.x = 0.31 * bg;
+    if (kid) { p.head.scale.setScalar(1.15); p.hair.scale.setScalar(1.15); }
+    const masc = [...Array(NPC_FACE_COUNT).keys()].filter((k) => !NPC_FACE_FEMININE.includes(k) && (!kid || ![2, 6, 7, 10, 12, 15].includes(k)));
+    const face = fem ? pick(NPC_FACE_FEMININE.filter((k) => !kid || k !== 13)) : pick(masc); faceIdx[i] = face;
+    const old = face === 7 || face === 10 || face === 13;
+    let shirt = pick(SHIRTS), pants = pick(PANTS), pat = pick([CLOTH.plain, CLOTH.stripes, CLOTH.checks, CLOTH.pin, CLOTH.kurta, CLOTH.polo, CLOTH.tee, CLOTH.dots]);
+    p.skirt = null;
+    if (fem) {
+      const r = Math.random();
+      if (r < 0.45 && !kid) { shirt = pick(SAREES); pat = CLOTH.plain; p.skirt = { col: shirt, pat: CLOTH.saree, len: 1 }; }          // saree
+      else if (r < 0.7) { pat = CLOTH.kurta; pants = pick([0xfff3e0, 0xffffff, 0xf4d6e8, 0x2a2540]); }                                  // salwar kurta
+      else if (r < 0.85) p.skirt = { col: pick(SHIRTS), pat: pick([CLOTH.skirt, CLOTH.floral]), len: 0.75 };                            // skirt
+      if (Math.random() < 0.85) extras.long.push(i);
+    } else if (!kid && Math.random() < 0.1) p.skirt = { col: pick([0xffffff, 0x2a6fd1, 0x7ed957, 0xc0392b]), pat: CLOTH.lungi, len: 0.62 };   // lungi
+    if (!fem && !kid && Math.random() < 0.1) { extras.turban.push(i); p.turban = pick(TURBANS); p.hair.scale.setScalar(0.0001); }
+    if (p.skirt) { p.skirtO = a(0, 0.98, 0); p.skirtO.scale.set(bg, p.skirt.len, bg * 0.95); extras.skirt.push(i); }
+    bodyPat[i] = pat; p.shirt = shirt; p.old = old;
+    I.body.setColorAt(i, c.setHex(shirt)); const skin = pick(SKINS); if (p.skirt) pants = p.skirt.pat === CLOTH.lungi ? skin : p.skirt.col; I.head.setColorAt(i, c.setHex(skin)); I.hair.setColorAt(i, c.setHex(old ? 0xd9d9e2 : pick(HAIRS))); p.hairCol = c.getHex();
     I.leg.setColorAt(i * 2, c.setHex(pants)); I.leg.setColorAt(i * 2 + 1, c);
     I.shoe.setColorAt(i * 2, c.setHex(pick(SHOES))); I.shoe.setColorAt(i * 2 + 1, c); I.head.getColorAt(i, c); I.hand.setColorAt(i * 2, c); I.hand.setColorAt(i * 2 + 1, c); I.arm.setColorAt(i * 2, c.setHex(shirt)); I.arm.setColorAt(i * 2 + 1, c);
     const loop = pick(weighted), edge = Math.floor(Math.random() * 4), dir = Math.random() < 0.5 ? 1 : -1;
@@ -96,6 +138,23 @@ export function createCrowd(scene, W, count, say) {
     peds.push(p);
   }
   for (const k of ['body', 'head', 'hair', 'leg', 'arm', 'shoe', 'hand']) I[k].instanceColor.needsUpdate = true;
+  // the extras: their own instanced meshes, one slot per wearer
+  const xpat = new Float32Array(Math.max(1, extras.skirt.length)); skirtGeo.setAttribute('aPat', new THREE.InstancedBufferAttribute(xpat, 1));
+  const skirtMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, map: clothPatternAtlas(), side: THREE.DoubleSide }); skirtMat.onBeforeCompile = patShader;
+  I.skirt = IM(skirtGeo, skirtMat, Math.max(1, extras.skirt.length)); I.skirt.castShadow = true;
+  extras.skirt.forEach((pi, k) => { xpat[k] = peds[pi].skirt.pat; I.skirt.setColorAt(k, c.setHex(peds[pi].skirt.col)); });
+  I.long = IM(longGeo, mat, Math.max(1, extras.long.length)); IM(longGeo, outlineThin, Math.max(1, extras.long.length), I.long);
+  extras.long.forEach((pi, k) => I.long.setColorAt(k, c.setHex(peds[pi].hairCol)));
+  I.turban = IM(turbanGeo, mat, Math.max(1, extras.turban.length)); IM(turbanGeo, outlineThin, Math.max(1, extras.turban.length), I.turban);
+  extras.turban.forEach((pi, k) => I.turban.setColorAt(k, c.setHex(peds[pi].turban)));
+  for (const k of ['skirt', 'long', 'turban']) { if (I[k].instanceColor) I[k].instanceColor.needsUpdate = true; if (!extras[k].length) I[k].count = 0; }
+  const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+  const drawExtras = () => {
+    extras.skirt.forEach((pi, k) => I.skirt.setMatrixAt(k, pi < active ? peds[pi].skirtO.matrixWorld : zeroM));
+    extras.long.forEach((pi, k) => I.long.setMatrixAt(k, pi < active ? peds[pi].head.matrixWorld : zeroM));
+    extras.turban.forEach((pi, k) => I.turban.setMatrixAt(k, pi < active ? peds[pi].head.matrixWorld : zeroM));
+    for (const k of ['skirt', 'long', 'turban']) I[k].instanceMatrix.needsUpdate = true;
+  };
 
   let active = count;
   const toP = V(), sm4 = new THREE.Matrix4(), sQ = new THREE.Quaternion(), sS = V(1, 1, 1), sP = V();
@@ -183,11 +242,11 @@ export function createCrowd(scene, W, count, say) {
         p.g.position.copy(p.pos); p.g.rotation.x = -p.fall * Math.PI / 2; if (p.fall > 0.02) p.g.position.y += 0.15 * p.fall;
         p.g.updateMatrixWorld(true);
         I.body.setMatrixAt(i, p.body.matrixWorld); I.head.setMatrixAt(i, p.head.matrixWorld); I.hair.setMatrixAt(i, p.hair.matrixWorld);
-        I.eye.setMatrixAt(i * 2, p.eyeL.matrixWorld); I.eye.setMatrixAt(i * 2 + 1, p.eyeR.matrixWorld);
         I.leg.setMatrixAt(i * 2, p.legL.matrixWorld); I.leg.setMatrixAt(i * 2 + 1, p.legR.matrixWorld); I.arm.setMatrixAt(i * 2, p.armL.matrixWorld); I.arm.setMatrixAt(i * 2 + 1, p.armR.matrixWorld);
         sS.setScalar(p.fall > 0.5 ? 1.6 : 1); shadows.setMatrixAt(i, sm4.compose(sP.set(p.pos.x, W.heightAt(p.pos.x, p.pos.z, p.pos.y + 0.2) + 0.05, p.pos.z), sQ, sS));
       });
-      for (const k of ['body', 'head', 'hair', 'leg', 'arm', 'eye']) I[k].instanceMatrix.needsUpdate = true;
+      for (const k of ['body', 'head', 'hair', 'leg', 'arm']) I[k].instanceMatrix.needsUpdate = true;
+      drawExtras();
       shadows.instanceMatrix.needsUpdate = true;
     },
     setShadowsVisible(v) { shadows.visible = v; },
@@ -195,7 +254,7 @@ export function createCrowd(scene, W, count, say) {
     setActive(frac) {
       active = Math.max(10, Math.round(count * frac));
       peds.forEach((p, i) => { p.off = i >= active; });
-      for (const k of ['body', 'head', 'hair']) I[k].count = active;
+      for (const k of ['body', 'head', 'hair', 'face']) I[k].count = active;
       for (const k of ['leg', 'arm', 'eye']) I[k].count = active * 2;
       shadows.count = active;
       scene.traverse((o) => { if (o.isInstancedMesh && o.userData.crowdInk) o.count = active * (o.userData.crowdInk); });

@@ -362,6 +362,7 @@ export function createMatch(scene, W, ui, audio, low) {
   }
   // returns true while the cinematic owns the camera
   match.update = (dt, player, inp, camera) => {
+    match.near = false;
     uniforms.uTime.value += dt;
     match.cooldown -= dt;
     // ride into the stadium bowl to start it
@@ -375,7 +376,7 @@ export function createMatch(scene, W, ui, audio, low) {
       reactions(dt, player);
       // the commentator chips in while you ride around inside the stadium
       commT -= dt; commShow -= dt;
-      const near = Math.hypot((player.pos.x - cx) / 110, (player.pos.z - cz) / 90) < 1 && player.pos.y < 30;
+      const near = Math.hypot((player.pos.x - cx) / 110, (player.pos.z - cz) / 90) < 1 && player.pos.y < 30; match.near = near && player.grounded;
       if (near && player.enabled) {
         if (player.chain.length >= 2 && commT < 8) commentate(pick(COMMENTARY.stunt));
         else if (commT <= 0) commentate(pick(COMMENTARY.idle));

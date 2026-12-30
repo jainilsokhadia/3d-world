@@ -6,15 +6,17 @@ import { V, rand, randi, pick, clamp, hex, INK, toon, glow, lineMat, texMat, can
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildVehicle } from './vehicles.js';
 import { createSignAtlas, jp, JP_FONT, styleAt } from './signs.js';
+import { makeArchitecture } from './architecture.js';
+import { buildExpansion } from './expansion.js';
 
 export const T = 300;                 // district size
 export const RX = [-750, -450, -150, 150, 250, 550, 850, 1150];   // 1150 bounds Roz Nagar, the everyday east side   // north-south roads; 150 and 250 run along both banks of the river
 export const RIVER = { x0: 161, x1: 239 };   // the river through the city, between the Amdavad and stadium columns
-export const RZ = [-450, -150, 150, 450];              // east-west roads
+export const RZ = [-1050, -750, -450, -150, 150, 450];   // east-west roads; the two southern ones bound the new south side
 export const ROADS = RZ;
 export const ROAD_W = 18;
 export const LIMX = 1170, LIMZ = 470;   // LIMZ is the city's south and north edge
-export const XMIN = -770, XMAX = 1170, ZMIN = -470, ZCITY = 470, SEA_Z = 600, ZMAX = 1000;   // the beach runs from the last road to SEA_Z, then open sea
+export const XMIN = -770, XMAX = 1170, ZMIN = -1070, ZCITY = 470, SEA_Z = 600, ZMAX = 1000;   // the beach runs from the last road to SEA_Z, then open sea
 const SHIFT = (i) => (i >= 1 ? 100 : 0);   // districts east of the river sit 100 m further east
 export const LIM = LIMZ;
 
@@ -177,7 +179,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
     return g;
   }
   const PALETTE = [0xff9933, 0x40c4b0, 0xff6fa5, 0xffd23f, 0xb6e35a, 0xb39ddb, 0xfff3e0, 0x5ab9ff, 0xff7a5c];
-  function house(g, cx, cz, w, d, h, wall = pick(PALETTE), extras = true) {
+  const ARCH = makeArchitecture({ W, boxGeoUV, edges });
+  W.arch = ARCH;
+  function house(g, cx, cz, w, d, h, wall = pick(PALETTE), extras = true, style = null) {
+    const built = ARCH.build(g, cx, cz, w, d, h, wall, style);
+    if (built != null) return built;
     const geo = boxGeoUV(w, h, d);
     const m = new THREE.Mesh(geo, facade(wall)); m.position.set(cx, h / 2, cz); g.add(m); edges(g, geo, m);
     g.add(box(w + 0.4, 0.6, d + 0.4, 0xf4ece2, cx, h + 0.3, cz, false));
@@ -202,10 +208,10 @@ export function buildWorld(scene, { shadows = true } = {}) {
   const roadG = new THREE.Group();
   const asphalt = new THREE.MeshToonMaterial({ color: 0xbfc4d6, map: asphaltTex, gradientMap });
   {
-    const spanX = XMAX - XMIN, spanZ = LIMZ * 2, midX = (XMIN + XMAX) / 2;
+    const spanX = XMAX - XMIN, spanZ = LIMZ - ZMIN, midX = (XMIN + XMAX) / 2, midZ = (LIMZ + ZMIN) / 2;
     for (const r of RX) {   // north-south
-      const along = new THREE.Mesh(tileUV(new THREE.BoxGeometry(ROAD_W, 0.04, spanZ), ROAD_W, spanZ, 9), asphalt); along.position.set(r, 0.02, 0); roadG.add(along);
-      for (const s of [-1, 1]) roadG.add(box(0.25, 0.05, spanZ, 0xffffff, r + s * (ROAD_W / 2 - 0.6), 0.03, 0, false));
+      const along = new THREE.Mesh(tileUV(new THREE.BoxGeometry(ROAD_W, 0.04, spanZ), ROAD_W, spanZ, 9), asphalt); along.position.set(r, 0.02, midZ); roadG.add(along);
+      for (const s of [-1, 1]) roadG.add(box(0.25, 0.05, spanZ, 0xffffff, r + s * (ROAD_W / 2 - 0.6), 0.03, midZ, false));
     }
     for (const r of RZ) {   // east-west
       const across = new THREE.Mesh(tileUV(new THREE.BoxGeometry(spanX, 0.04, ROAD_W), spanX, ROAD_W, 9), asphalt); across.position.set(midX, 0.021, r); roadG.add(across);
@@ -213,13 +219,13 @@ export function buildWorld(scene, { shadows = true } = {}) {
     }
     // yellow centre dashes, instanced
     const m4 = new THREE.Matrix4(), dash = [];
-    for (const r of RX) for (let t = -LIMZ; t <= LIMZ; t += 7) { if (!RZ.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeTranslation(r, 0.06, t)); }
+    for (const r of RX) for (let t = ZMIN; t <= LIMZ; t += 7) { if (!RZ.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeTranslation(r, 0.06, t)); }
     for (const r of RZ) for (let t = XMIN; t <= XMAX; t += 7) { if (!RX.some((q) => Math.abs(t - q) < ROAD_W / 2 + 1)) dash.push(m4.clone().makeRotationY(Math.PI / 2).setPosition(t, 0.06, r)); }
     const d = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.3, 3).rotateX(-Math.PI / 2), glow(0xffd23f), dash.length);
     dash.forEach((m, i) => d.setMatrixAt(i, m)); scene.add(d);
     // street lamps along the main roads, instanced
     const lamps = [];
-    for (const r of RX) for (let t = -LIMZ + 20; t <= LIMZ - 20; t += 45) { if (!RZ.some((q) => Math.abs(t - q) < 14)) lamps.push([r - ROAD_W / 2 - 1, t, 1], [r + ROAD_W / 2 + 1, t, -1]); }
+    for (const r of RX) for (let t = ZMIN + 20; t <= LIMZ - 20; t += 45) { if (!RZ.some((q) => Math.abs(t - q) < 14)) lamps.push([r - ROAD_W / 2 - 1, t, 1], [r + ROAD_W / 2 + 1, t, -1]); }
     for (const r of RZ) for (let t = XMIN + 20; t <= XMAX - 20; t += 45) { if (!RX.some((q) => Math.abs(t - q) < 14) && !(t > RIVER.x0 - 2 && t < RIVER.x1 + 2)) lamps.push([t, r - ROAD_W / 2 - 1, 2], [t, r + ROAD_W / 2 + 1, -2]); }
     const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6).translate(0, 3.5, 0);
     const headGeo = new THREE.BoxGeometry(2.2, 0.2, 0.5).translate(1.0, 6.9, 0);
@@ -244,11 +250,20 @@ export function buildWorld(scene, { shadows = true } = {}) {
   bakeWorld(roadG, scene, shadows);
 
   // ---------- districts ----------
+  const DIST_MIX = {
+    amdavad: [['pol', 75], ['classic', 25]], jaisalmer: [['haveli', 1]], goa: [['goan', 1]],
+    mall: [['glass', 40], ['deco', 35], ['modern', 25]], fashion: [['deco', 45], ['modern', 30], ['classic', 25]], food: [['deco', 30], ['chawl', 30], ['classic', 40]],
+    hospital: [['modern', 50], ['colonial', 30], ['glass', 20]], station: [['colonial', 70], ['deco', 30]], roznagar: [['chawl', 45], ['classic', 30], ['modern', 25]],
+    indiagate: [['colonial', 1]], school: [['colonial', 50], ['modern', 50]],
+    polgali: [['pol', 1]], sonabazaar: [['haveli', 1]], rangmohalla: [['goan', 1]], ghats: [['haveli', 40], ['pol', 30], ['classic', 30]],
+  };
   const district = (name, i, j, groundColor, fn, label) => {
     const g = new THREE.Group(), cx = i * T + SHIFT(i), cz = j * T;
+    ARCH.mix = DIST_MIX[name] || null;
     ground(g, cx, cz, T - ROAD_W, T - ROAD_W, groundColor);
     W.zones.push({ name, label, color: groundColor, cx, cz, minX: cx - T / 2, maxX: cx + T / 2, minZ: cz - T / 2, maxZ: cz + T / 2 });
     fn(g, cx, cz);
+    ARCH.mix = null;
     bakeWorld(g, scene, shadows);
   };
   const IN = T / 2 - ROAD_W / 2 - 2;   // usable half-size inside a district
@@ -544,12 +559,35 @@ export function buildWorld(scene, { shadows = true } = {}) {
   }
   // parked cars: baked lookalikes in rows; each one is solid
   const parkedModels = ['car800', 'lord', 'dabba', 'car800', 'lord'].map((t, i) => ({ t, c: [0xff4f6d, 0x2ec4ff, 0xffffff, 0xffd23f, 0x7ed957][i] }));
+  // cars in car parks: drawn as instances (one set per model), so each one can be taken: press the door next to it
+  const lotModels = parkedModels.map((pm) => { const v = buildVehicle(pm.t, pm.c); return { ...pm, v, baked: bakeWhole(v.group), list: [] }; });
+  W.lotCars = [];
   function parked(g, x, z, rotY) {
-    const pm = pick(parkedModels), v = buildVehicle(pm.t, pm.c), baked = bakeWhole(v.group);
-    baked.position.set(x, 0, z); baked.rotation.y = rotY; g.add(baked);
+    const lm = pick(lotModels), v = lm.v; void g;
     const L = (v.length || 3.6) / 2 + 0.2, Wd = (v.width || 1.6) / 2 + 0.2, along = Math.abs(Math.sin(rotY)) > 0.5;
-    solid(x - (along ? L : Wd), x + (along ? L : Wd), z - (along ? Wd : L), z + (along ? Wd : L));
+    const sol = { minX: x - (along ? L : Wd), maxX: x + (along ? L : Wd), minZ: z - (along ? Wd : L), maxZ: z + (along ? Wd : L) }; W.solids.push(sol);
+    const car = { type: lm.t, color: lm.c, pos: V(x, 0, z), heading: rotY, len: v.length || 3.6, sol, lm, k: lm.list.length, taken: false };
+    lm.list.push(car); W.lotCars.push(car);
   }
+  function buildLotCars() {
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = V(1, 1, 1), up = V(0, 1, 0);
+    for (const lm of lotModels) {
+      if (!lm.list.length) continue;
+      lm.meshes = [];
+      lm.baked.updateMatrixWorld(true);
+      lm.baked.traverse((o) => {
+        if (!o.isMesh) return;
+        const im = new THREE.InstancedMesh(o.geometry, o.material, lm.list.length); im.userData.local = o.matrixWorld.clone();
+        lm.list.forEach((c, k) => { m4.compose(c.pos, q.setFromAxisAngle(up, c.heading), one).multiply(im.userData.local); im.setMatrixAt(k, m4); });
+        im.userData.noCull = true; im.computeBoundingSphere(); im.castShadow = !o.userData.ink && !o.material.transparent; scene.add(im); lm.meshes.push(im);
+      });
+    }
+  }
+  W.takeLotCar = (car) => {   // the car leaves the car park with you
+    car.taken = true; const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const im of car.lm.meshes || []) { im.setMatrixAt(car.k, zero); im.instanceMatrix.needsUpdate = true; }
+    const i = W.solids.indexOf(car.sol); if (i >= 0) W.solids.splice(i, 1);
+  };
   function stall(g, x, z, rotY, name, color, lines, apron = 0xffffff) {
     const fx = -Math.sin(rotY), fz = -Math.cos(rotY);   // the way the counter faces
     const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rotY;
@@ -943,6 +981,11 @@ export function buildWorld(scene, { shadows = true } = {}) {
     W.spawns.school = { name: 'Roz Nagar School and Park', pos: V(cx, 0, cz + 20), heading: 0 };
   }, 'Roz Nagar School');
 
+  // ---------- the south side: twelve more districts ----------
+  buildExpansion({ W, scene, district, house, solid, post, loop, tree, ramp, deck, rail, poster, signBoard, signAt, person, waterMat, segPlane, tileUV, ARCH, treeSpots, T, IN });
+
+  buildLotCars();
+
   // ---------- the river through the city ----------
   const solidOnly = (grp) => { grp.children.filter((c) => c.userData.keep).forEach((c) => grp.remove(c)); return grp; };   // parked decor drops its see-through glass (saves draw calls)
   const coastG = new THREE.Group();   // river and beach bake together, to keep draw calls down
@@ -1248,6 +1291,12 @@ export function buildWorld(scene, { shadows = true } = {}) {
         const on = (g.gx > 0 ? cx > XMAX - R : g.gx < 0 ? cx < XMIN + R : true) && (g.gz > 0 ? cz > ZMAX - R : g.gz < 0 ? cz < ZMIN + R : true);
         g.grp.visible = on; if (!on) continue;
         for (const it of g.items) { const dx = Math.max(it.b.min.x - cx, 0, cx - it.b.max.x), dz = Math.max(it.b.min.z - cz, 0, cz - it.b.max.z); it.c.visible = dx * dx + dz * dz < R * R; }
+      }
+      // the real city too: districts past the fog aren't drawn at all (they'd only be fog-coloured anyway)
+      for (let i = 0; i < mine.length; i++) {
+        if (mine[i].userData.noCull) continue;
+        const o = mine[i], b = boxes[i], dx = Math.max(b.min.x - cx, 0, cx - b.max.x), dz = Math.max(b.min.z - cz, 0, cz - b.max.z), far = dx * dx + dz * dz > R * R;
+        if (far && o.visible) { o.visible = false; o.userData.farCulled = true; } else if (!far && o.userData.farCulled) { o.visible = true; o.userData.farCulled = false; }
       }
     };
   }

@@ -41,6 +41,13 @@ Play it: https://jainilsokhadia.github.io/3d-world/
 - **Planes back up**: on the ground, pull back (S) when stopped to push back, and steer at low speed to get out of tight spots.
 - **Crash damage**: drive into a wall hard and it cracks and throws out chunks, and you bounce back as hard as you hit it. Lamp posts and trees get knocked flat. A battered ride smokes until it recovers, and the city fixes everything after about half a minute.
 - **On foot**: the Trick button (Q) is a backflip; ride tricks only happen on rides.
+- **The south side**: twelve new districts below the old city, each an original take on an Indian place: Pol Gali (carved pol houses, a gate and a chabutro), Sona Bazaar (sandstone havelis round a step tank), Rang Mohalla (a Goan quarter and a white church), Chawl Nagar (chawls round a festival pandal), Deco Drive (art deco and a round picture house), Cyber Towers (glass towers and a raised metro line you can ride), Ghat Kinara (a lake, ghats and temple spires), Patang Maidan (the kite ground), Shahi Bagh (a walled garden with a domed pavilion), Kerala Kinara (a backwater with houseboats), Pahadi Mall Road (cottages, a clock tower and hills you can ride up) and Mill Compound (old mills and a skate park).
+- **Architecture**: buildings come in eleven styles (pol houses with carved wooden balconies and tiled roofs, havelis with jharokhas and chhatris, Goan villas with a balcao, art deco, glass towers, chawls, colonial blocks, modern homes, Kerala homes, hill cottages), mixed to suit each district.
+- **Faces and people**: the heroes have painted anime faces and shirts with their own designs. Passers-by get one of sixteen faces, different body types (slim, heavy, tall, short, kids), and patterned clothes: kurtas, checks, stripes, printed tees, sarees, skirts, lungis, turbans and long plaits.
+- **Kites**: press K (or 🪁 KITE) on foot to fly a kite. Hold Space (TUG) to climb, E (DHEEL) to let out string, steer with A and D, and press Q (SWOOP) to dive through a rival's string: KAI PO CHE! Patang Maidan is packed with kite flyers.
+- **Stunt combos**: quick button sequences in the air turn into named stunts per ride (BACKFLIP WHIP, 540 TORNADO, BARREL BOMB, DOLPHIN DOUBLE and more). The Controls screen lists them; a few need a keyboard.
+- **Coins**: the Shop tab in the pause menu sells engine and grip upgrades for the ride you're on, paint jobs, and better kites. At any stall, the 🍵 SNACK button (₹20) doubles your coins for a minute.
+- **Car parks**: every parked car can be taken: walk up and press V (or 🚪).
 - **Menus**: a start screen that asks only hero, ride and place (graphics, time, season and outfit start on auto and live in Settings); a pause menu (Esc, P or the II button) with Play, Controls, Change ride and Settings tabs. Controls shows only what the ride you're on does, for the device you're holding, with a button to see the other.
 
 ## Controls
@@ -63,5 +70,6 @@ Auto picks a preset and adjusts to your screen. High has real sun shadows, bloom
 - `npc.js` crowd, traffic, animals and their lines
 - `game.js` player physics, stunts, combos and camera
 - `ui.js` menus, HUD, speech bubbles and input
+- `architecture.js` the building styles; `expansion.js` the south side; `faces.js` painted faces and clothing patterns; `kites.js` kite flying; `stunts.js` stunt combos
 - `damage.js` cracks, falling lamp posts and trees, flying debris, and repairs
 - `main.js` renderer, sky, lights, quality presets and the main loop

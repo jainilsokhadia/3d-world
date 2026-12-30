@@ -18,6 +18,7 @@ import { createProgress } from './progress.js';
 import { createMissions } from './missions.js';
 import { createPolice } from './police.js';
 import { createMinimap } from './minimap.js';
+import { createKites } from './kites.js';
 import { createFestivals } from './festivals.js';
 
 const POST = !window.__TEST_NO_POST;
@@ -25,7 +26,9 @@ const progress = createProgress();
 const ui = createUI({
   progress,
   setTime: (m) => { env.timeMode = m; }, setSeason: (m) => { env.seasonMode = m; }, setFest: (m) => { fest.setMode(m); }, useLocation: () => env.useLocation(),
-  quitMission: () => missions.quit(), challan: (c) => police.choose(c),
+  quitMission: () => missions.quit(), missionActive: () => !!missions.active,
+  currentRide: () => player.type, refreshRide: () => { if (player.type !== 'walk') player.setRide(player.type, ui.sel.char, ui.sel.outfit); },
+  buySnack: () => { if (progress.spend(20)) { progress.snackT = 60; ui.flash('CHAI POWER! DOUBLE COINS', 'info'); audio.whoosh && audio.whoosh(); } else ui.flash('PAISE KAM HAI BHAI', 'bad'); }, challan: (c) => police.choose(c),
   onLine: (tone, pos) => heard(tone, pos),
   play: (sel) => startGame(sel), paused: (p) => { paused = p; if (p && audio.sirenLevel) audio.sirenLevel(0); }, restart: () => { player.spawn(world.spawns[ui.sel.spot]); },
   toMenu: () => { player.enabled = false; menuCam = true; }, bench: () => startBench(), cycleQuality: () => { const m = ['auto', 'high', 'medium', 'low']; setMode(m[(m.indexOf(mode) + 1) % m.length]); },
@@ -261,6 +264,7 @@ const match = createMatch(scene, world, ui, audio, LOW);
 player.extraTargets = match.targets;
 const env = createEnv(scene, { skyMat: sky.material, ...skyRefs, hemi, sunLight, rim: rimLight, world, petals, crowd, traffic, ui });
 const missions = createMissions(scene, world, ui, audio, player, traffic, progress);
+const kitePlay = createKites(scene, world, ui, audio, () => { player.score += 150; ui.setScore(player.score); progress.add(30); ui.combo('KAI PO CHE!', 150, 1); });
 const minimap = createMinimap(world, ui);
 const police = createPolice(scene, world, ui, audio, player, crowd, progress, (d) => { ui.challan(d); if (d) paused = true; else paused = false; });
 minimap.attach(player, missions, police);
@@ -419,7 +423,17 @@ function tick(now) {
     if (menuCam) {
       menuT += dt; const sp = world.spawns[ui.sel.spot] || world.spawns.amdavad;
       camera.position.set(sp.pos.x + Math.sin(menuT * 0.12) * 34, 16, sp.pos.z + Math.cos(menuT * 0.12) * 34); camera.lookAt(sp.pos.x, 3, sp.pos.z);
-    } else if (!match.update(dt, player, inp, camera)) player.update(dt, inp, camera);
+    } else if (!match.update(dt, player, inp, camera)) {
+      if (inp.pressed.kite && !kitePlay.active && player.type === 'walk' && player.grounded && !player.crashed) kitePlay.start(player, progress.kite || 'basic');
+      if (kitePlay.update(dt, player, inp)) {   // flying a kite: stand still, hands up, face the kite
+        player.update(dt, blank, camera); const h = kitePlay.camera(camera, player); player.heading = player.vHead = h; player.nohandT = 0.3;
+      } else player.update(dt, inp, camera);
+      if (kitePlay.active && player.type !== 'walk') kitePlay.stop();
+    }
+    ui.setKiteBtn(ui.playing && player.type === 'walk' && player.grounded && !kitePlay.active && !match.active);
+    if (progress.snackT > 0 && (progress.snackT -= dt) <= 0) ui.flash('CHAI KHATAM', 'info');
+    ui.setSnackBtn(ui.playing && progress.snackT <= 0 && Math.abs(player.speed) < 3 && !kitePlay.active && world.shops.some((sh) => Math.hypot(sh.x - player.pos.x, sh.z - player.pos.z) < sh.r + 2));
+    ui.setMatchBtn(!!match.near && !match.active && ui.playing);
     ui.clearPressed(); updateTalkBack(dt);
     crowd.update(dt, player); traffic.update(dt, player); animals.update(dt, player);
     for (const f of world.anim) f(dt, player.pos);
@@ -454,7 +468,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => { if (window.__loaded) w
 ready = true; void ready;
 if (/[?&]bench/.test(window.location.search)) startBench();
 
-window.__game = { minimap,
+window.__game = { minimap, kitePlay, progress,
   player, crowd, traffic, animals, world, match, talkBack, env, missions, police, fest, progress, ui, renderer, scene, camera, startGame, startBench,
   get fps() { return fps; }, get hz() { return hz; }, get quality() { return cur; }, get mode() { return mode; }, setMode, get benching() { return !!bench; },
 };

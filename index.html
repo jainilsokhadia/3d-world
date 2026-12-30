@@ -277,6 +277,12 @@
   #mapClose { border: 3px solid var(--ink); border-radius: 10px; background: #ff3d7f; color: #fff; font-weight: 800; padding: 6px 18px; }
   #wanted { right: calc(156px + env(safe-area-inset-right)) !important; }
   body.arranging #mapBox { outline: 3px dashed #ffd23f; outline-offset: 4px; border-radius: 50%; touch-action: none; }
+  #kiteHud { position: fixed; left: calc(12px + env(safe-area-inset-left)); top: 52vh; z-index: 14; padding: 6px 12px; border-radius: 999px; border: 3px solid #1b1530; background: #7ed957; color: #1b1530; font-size: 16px; box-shadow: 0 3px 0 #1b1530; }
+  #snackHud { position: fixed; left: calc(12px + env(safe-area-inset-left)); top: calc(52vh + 44px); z-index: 14; padding: 6px 12px; border-radius: 999px; border: 3px solid #1b1530; background: #ffd23f; color: #1b1530; font-size: 15px; box-shadow: 0 3px 0 #1b1530; }
+  .swatchBtn { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); flex: 0 0 auto; position: relative; }
+  .swatchBtn.on { outline: 3px solid #ffd23f; outline-offset: 2px; } .swatchBtn i { position: absolute; inset: auto 0 -16px; font-size: 10px; font-style: normal; color: var(--ink); }
+  #matchHud { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(210px + env(safe-area-inset-bottom)); z-index: 14; padding: 8px 16px; border-radius: 999px; border: 3px solid #1b1530; background: #ffd23f; color: #1b1530; font-size: 18px; box-shadow: 0 3px 0 #1b1530; }
+  @media (hover: hover) and (pointer: fine) { #matchHud { bottom: 70px; } }
   @media (max-width: 600px), (max-height: 500px) { #mapBox { width: 108px; height: 108px; } #wanted { right: calc(132px + env(safe-area-inset-right)) !important; } }
   /* narrow phones held upright: smaller round buttons, coins on their own line, and every caption stacked below the map */
   @media (max-width: 600px) and (orientation: portrait) {
@@ -350,6 +356,9 @@
 <div id="flash" class="comic"></div>
 <button id="pauseBtn" aria-label="Pause">II</button>
 <button id="respawnBtn" aria-label="Get unstuck">⟲</button>
+<button id="matchHud" class="comic" hidden>🏏 LAST OVER</button>
+<button id="kiteHud" class="comic" hidden aria-label="Fly a kite">🪁 KITE</button>
+<button id="snackHud" class="comic" hidden aria-label="Buy a snack">🍵 SNACK ₹20</button>
 <button id="hornBtn" aria-label="Horn">📯</button>
 <button id="doorBtn" aria-label="Get in or out">🚪</button>
 <div id="mapBox"><canvas id="miniMap" aria-label="Map"></canvas><button class="mbtn" id="mapMax" aria-label="Open the full map">⤢</button><button class="mbtn" id="mapMin" aria-label="Hide the map">–</button><button id="mapOpen" aria-label="Show the map">🗺️</button></div>
@@ -385,8 +394,8 @@
 <div id="pause" class="screen" hidden>
   <div class="panel">
     <div class="logo comic" style="font-size:40px">PAUSED<small>Chai break</small></div>
-    <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="settings">Settings</button></div>
-    <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="matchBtn">Watch the last over (IND v AUS)</button><button id="quitMissionBtn">Quit mission</button><button id="menuBtn">Main menu</button></div><div id="pBest" class="note" style="text-align:center"></div></div>
+    <div class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="controls">Controls</button><button data-tab="ride">Change ride</button><button data-tab="shop">Shop</button><button data-tab="settings">Settings</button></div>
+    <div class="tab" data-tab="play"><div class="menuBtns"><button id="resumeBtn" class="primary">Resume</button><button id="restartBtn">Restart here</button><button id="quitMissionBtn">Quit mission</button><button id="menuBtn">Main menu</button></div><div id="pBest" class="note" style="text-align:center"></div></div>
     <div class="tab" data-tab="controls" hidden>
       <div id="ctlHead" class="ctlHead"></div>
       <div id="ctlBody"></div>
@@ -397,6 +406,13 @@
       <h4>Outfit</h4><div class="row" id="pOutfits"></div>
       <h4>Ride</h4><div class="row" id="pRides"></div>
       <h4>Go to</h4><div class="row" id="pSpots"></div>
+    </div>
+    <div class="tab" data-tab="shop" hidden>
+      <div id="shopCoins" class="note" style="text-align:center;font-weight:800"></div>
+      <h4 id="shopGarageH">Garage</h4><div class="row" id="shopGarage"></div>
+      <h4>Paint job <small>(₹60 each, then free to switch)</small></h4><div class="row" id="shopPaint"></div>
+      <h4>Kites <small>(press 🪁 KITE or K on foot)</small></h4><div class="row" id="shopKites"></div>
+      <div class="note">Street snacks: stop at any stall or shop and tap the 🍵 snack button. ₹20 gets you a minute of double coins.</div>
     </div>
     <div class="tab" data-tab="settings" hidden>
       <h4>Graphics <span id="qLabel" style="color:#ff3d7f"></span></h4><div class="row" id="pQual"></div>

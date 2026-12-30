@@ -6,6 +6,7 @@ import { buildRider, CHARACTERS } from './characters.js';
 import { OUTFITS } from './progress.js';
 import { line } from './npc.js';
 import { createDamage } from './damage.js';
+import { STUNT_COMBOS } from './stunts.js';
 
 const TAU = Math.PI * 2, G = 24;
 const nearestMul = (a, m) => Math.round(a / m) * m;
@@ -14,7 +15,7 @@ const nearestMul = (a, m) => Math.round(a / m) * m;
 const COMBO_NAMES = [
   { need: ['roll', 'spin', 'flip'], name: 'LORD TINKU SPECIAL' },
   { need: ['roll', 'flip'], name: 'RIKSHA ROCKET', ride: ['riksha'] },
-  { need: ['roll', 'spin'], name: 'MARUTI MAGIC' },
+  { need: ['roll', 'spin'], name: 'CHHOTU MAGIC' },
   { need: ['whip', 'flip', 'spin'], name: 'GULLY TORNADO' },
   { need: ['flip', 'spin'], name: 'DESI TWISTER' },
   { need: ['nohand', 'flip'], name: 'JUGAAD JUGGLER' },
@@ -84,7 +85,11 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     P.outfit = outfit || 'classic';
     if (P.model) tiltIn.remove(P.model.group);
     if (P.rig) tiltIn.remove(P.rig.root);
-    P.type = type; P.charId = charId; P.stats = VEHICLES[type]; P.radius = P.stats.radius;
+    P.type = type; P.charId = charId; P.stats = VEHICLES[type];
+    const up = type !== 'walk' && P.progress && P.progress.upgrade ? P.progress.upgrade(type) : null;   // bought upgrades: engine and grip
+    if (up && (up.eng || up.grip)) { const b = VEHICLES[type], e = 1 + 0.07 * (up.eng || 0); P.stats = { ...b, max: b.max * e, boost: b.boost * e, accel: b.accel * (1 + 0.1 * (up.eng || 0)), turn: b.turn * (1 + 0.08 * (up.grip || 0)) }; }
+    P.radius = P.stats.radius;
+    if (color === undefined && type !== 'walk' && P.progress && P.progress.paint != null) color = P.progress.paint;   // your paint job
     const m = buildVehicle(type, color); P.model = m; P.rideColor = color;
     m.group.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
     tiltIn.add(m.group);
@@ -115,6 +120,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (P.placed && !fits(P.pos.x, P.pos.z, P.radius)) spawn({ pos: P.pos.clone(), heading: P.heading });   // swapped between boat and land
   }
   function resetTricks() {
+    P.auto = null; P.seq = [];
     Object.assign(P, { spin: 0, flip: 0, roll: 0, whip: 0, pitch: 0, tilt: 0, lean: 0, grind: null, pivotT: 0, specialT: 0, airTricks: [] });
     if (P.model && P.model.framePivot) P.model.framePivot.rotation.set(0, 0, 0);
   }
@@ -273,6 +279,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
   function enterNearest() {
     let best = null, bd = 1e9;
     for (const pk of parked) { const d = Math.hypot(pk.pos.x - P.pos.x, pk.pos.z - P.pos.z) - pk.len / 2; if (d < 3.2 && d < bd) { bd = d; best = { pk }; } }
+    for (const lc of W.lotCars || []) { if (lc.taken) continue; const d = Math.hypot(lc.pos.x - P.pos.x, lc.pos.z - P.pos.z) - lc.len / 2; if (d < 3.4 && d < bd) { bd = d; best = { lc }; } }
     for (const c of traffic.cars) {   // grab one from traffic, like it or not
       if (c.off || !VEHICLES[c.type]) continue;
       const d = Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) - (c.len || 2) / 2; if (d < 3.2 && d < bd && c.speed < 9) { bd = d; best = { car: c }; }
@@ -280,6 +287,7 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (!best) { ui.flash('KOI GAADI PAAS NAHI', 'info'); return; }
     let type, pos, heading, color;
     if (best.pk) { ({ type, pos, heading, color } = best.pk); unpark(best.pk); }
+    else if (best.lc) { ({ type, pos, heading, color } = best.lc); W.takeLotCar(best.lc); }
     else {
       const c = best.car; type = c.type; pos = c.pos.clone(); heading = c.heading; color = c.color;
       c.off = true; c.stolen = true; c.m.group.visible = false;
@@ -398,7 +406,8 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     if (inp.pressed.trick) { if (freefall) openChute('glider'); else trickAction(); }
     if (inp.pressed.hit) hitAction();
     if (inp.pressed.horn) honk();
-    if (inp.pressed.door) { door(); if (P.stats.kind !== kind) return; }   // got out or bailed out: next frame runs with the new ride
+    if (inp.pressed.door) { door(); if (P.stats.kind !== kind) return; }
+    comboInput(inp, kind);   // got out or bailed out: next frame runs with the new ride
     if (kind === 'air') { flight(dt, inp); if (P.grounded) unstick(dt, inp); finishStep(dt); return; }
     P.thrIn = inp.throttle;
     P.crouch = kind === 'foot' && !P.climb && !!inp.down && P.grounded;
@@ -677,9 +686,10 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
     const s = P.stats;
     // A jump is just a jump: steering turns you gently, forward or back only tilts the ride (no automatic flips).
     if (Math.abs(inp.steer) > 0.2) P.heading -= inp.steer * 1.4 * dt;
-    if (P.specialKind !== 'spin' || !(P.specialT > 0)) P.spin = damp(P.spin, nearestMul(P.spin, Math.PI), 4, dt);
+    autoSpin(dt); const combo = P.auto && P.auto.t > 0;
+    if ((P.specialKind !== 'spin' || !(P.specialT > 0)) && !(combo && P.auto.spin)) P.spin = damp(P.spin, nearestMul(P.spin, Math.PI), 4, dt);
     const tilt = s.kind === 'jcb' ? 0 : -clamp(inp.pitch, -1, 1) * 0.42;
-    if (P.specialKind !== 'backflip') P.flip = damp(P.flip, tilt, 6, dt);
+    if (P.specialKind !== 'backflip' && !(combo && P.auto.flip)) P.flip = damp(P.flip, nearestMul(P.flip, TAU) + tilt, 6, dt);
     if (P.specialT > 0) {
       const k = P.specialKind, dur = k === 'whip' ? 0.45 : k === 'roll' ? 0.7 : k === 'spin' || k === 'backflip' ? 0.8 : 0.9;
       if (k === 'backflip') P.flip = Math.min(TAU, P.flip + TAU / dur * dt);
@@ -688,9 +698,46 @@ export function createPlayer(scene, W, ui, crowd, traffic, animals, audio) {
       if (k === 'spin') P.spin += TAU * 1.0 / dur * dt * (P.steerLast >= 0 ? -1 : 1);
       P.specialT -= dt;
       if (P.specialT <= 0) { P.whip = 0; P.roll = nearestMul(P.roll, TAU); }
-    } else P.roll = damp(P.roll, nearestMul(P.roll, TAU), 5, dt);
+    } else if (!(combo && P.auto.roll)) P.roll = damp(P.roll, nearestMul(P.roll, TAU), 5, dt);
   }
+  // ---- stunt combos: read short button sequences, then spin the ride through the move in the air ----
+  function comboInput(inp, kind) {
+    const list = STUNT_COMBOS[kind]; if (!list) return;
+    const tok = [];
+    if (inp.pressed.trick) tok.push('T'); if (inp.pressed.jump) tok.push('J');
+    if (inp.stunt && !P.lastStunt) tok.push('S'); P.lastStunt = inp.stunt;
+    const sx = inp.steer || 0, th = inp.throttle || 0, lx = P.lastSx || 0, lt = P.lastTh || 0;
+    if (sx < -0.6 && lx > -0.3) tok.push('L'); if (sx > 0.6 && lx < 0.3) tok.push('R'); P.lastSx = sx;
+    if (th > 0.6 && lt < 0.3) tok.push('U'); if (th < -0.6 && lt > -0.3) tok.push('D'); P.lastTh = th;
+    if (inp.boost && !P.lastBoost) tok.push('B'); P.lastBoost = inp.boost;
+    if (!tok.length) return;
+    const now = performance.now() / 1000; P.seq = (P.seq || []).filter((e) => now - e.t < 1.4);
+    for (const k of tok) {
+      P.seq.push({ k, t: now });
+      if (P.auto) continue;
+      for (const c of list) {
+        const n = c.seq.length; if (P.seq.length < n) continue;
+        const tail = P.seq.slice(-n).map((e) => e.k);
+        if (tail.every((k2, i) => k2 === c.seq[i])) {
+          const air = !P.grounded || tail[0] === 'J';
+          if (!air) continue;
+          const fx = c.fx || {}, dur = 0.8;
+          P.auto = { ...fx, t: dur, dur, name: c.name, pts: c.pts };
+          if (P.grounded) { P.vy = Math.max(P.vy, fx.lift || 7); P.grounded = false; } else if (fx.lift) P.vy = Math.max(P.vy, fx.lift);
+          if (fx.superman) { P.superT = 0.9; P.nohandT = 0.9; } if (fx.kick) P.kickT = 0.5;
+          P.seq = []; ui.flash(c.name, 'info'); break;
+        }
+      }
+    }
+  }
+  function autoSpin(dt) {   // turns the ride through a combo's spin, flip and roll while it's in the air
+    const a = P.auto; if (!a || P.grounded || a.t <= 0) return;
+    const k = Math.min(dt, a.t) / a.dur; a.t -= dt;
+    if (a.spin) P.spin += a.spin * TAU * k; if (a.flip) P.flip += a.flip * TAU * k; if (a.roll) P.roll += a.roll * TAU * k;
+  }
+  P.autoSpin = autoSpin;
   function landTricks() {
+    if (P.auto) { const a = P.auto; P.auto = null; if (a.t <= 0.05) addTrick('combo', a.name, a.pts); }
     const spins = Math.round(Math.abs(nearestMul(P.spin, Math.PI)) / Math.PI);
     const flips = Math.round(Math.abs(nearestMul(P.flip, TAU)) / TAU);
     const fRoll = Math.round(Math.abs(nearestMul(P.roll, TAU)) / TAU);

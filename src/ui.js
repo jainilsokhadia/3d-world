@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { VEHICLES, VEHICLE_ORDER } from './vehicles.js';
 import { CHARACTERS, CHARACTER_ORDER } from './characters.js';
 import { clamp, hex } from './core.js';
-import { OUTFITS, OUTFIT_ORDER } from './progress.js';
+import { OUTFITS, OUTFIT_ORDER, UPGRADE_PRICES, PAINTS, PAINT_PRICE, SNACK } from './progress.js';
+import { KITE_TYPES, KITE_ORDER } from './kites.js';
+import { STUNT_COMBOS, KEY_NAMES } from './stunts.js';
 import { FESTIVALS, FEST_NAMES } from './festivals.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +19,7 @@ export function createUI(host) {
   if (isTouch) document.body.classList.add('touch');
   const store = (() => { try { return JSON.parse(window.localStorage.getItem('desi-world') || '{}'); } catch (e) { return {}; } })();
   const save = () => { try { window.localStorage.setItem('desi-world', JSON.stringify(sel)); } catch (e) { /* private mode */ } };
-  const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fps: !!store.fps, strong: store.strong !== false,
+  const sel = { char: CHARACTERS[store.char] ? store.char : 'raju', ride: VEHICLES[store.ride] ? store.ride : 'bmx', spot: store.spot || 'amdavad', quality: store.quality || 'auto', fpsOn: !!store.fpsOn, strong: store.strong !== false,
     outfit: store.outfit || 'classic', steer: store.steer || 'point', time: store.time || 'live', season: store.season || 'live', fest: store.fest || 'auto',
     joyMode: store.joyMode === 'fixed' ? 'fixed' : 'float', joySens: +store.joySens || 1, joySize: +store.joySize || 1, btnSize: +store.btnSize || 1,
     joyPos: Array.isArray(store.joyPos) ? store.joyPos : [0.2, 0.8], map: store.map || 'mini', layout: store.layout && typeof store.layout === 'object' ? store.layout : {} };
@@ -69,6 +71,41 @@ export function createUI(host) {
     cards($('pFest'), FESTIVALS, fCard, 'fest', (m) => host.setFest(m));
     const b = prog.best; $('best').textContent = `Best combo ${b.combo.toLocaleString('en-IN')} · Best score ${b.run.toLocaleString('en-IN')} · Missions done ${prog.missions} · Coins ₹${prog.coins}`;
     $('pBest').textContent = $('best').textContent;
+    buildShop();
+  }
+  // the shop: upgrades for the ride you're on, paint jobs, kites
+  function buildShop() {
+    if (!$('shopGarage')) return;
+    $('shopCoins').textContent = `You have ₹${prog.coins.toLocaleString('en-IN')}` + (prog.snackT > 0 ? ` · double coins for ${Math.ceil(prog.snackT)} s` : '');
+    const ride = host.currentRide ? host.currentRide() : sel.ride, v = VEHICLES[ride];
+    const g = $('shopGarage'); g.innerHTML = '';
+    if (!v || v.kind === 'foot') { $('shopGarageH').textContent = 'Garage'; g.innerHTML = '<div class="note">Get into a ride to upgrade it.</div>'; }
+    else {
+      $('shopGarageH').textContent = `Garage: ${v.name}`;
+      const u = prog.upgrade(ride);
+      for (const [part, label, what] of [['eng', 'Engine', 'More top speed and pickup'], ['grip', 'Grip', 'Sharper turns']]) {
+        const lvl = u[part] || 0, b = document.createElement('button'); b.className = 'card';
+        const price = UPGRADE_PRICES[lvl];
+        b.innerHTML = `<b>${label} ${'★'.repeat(lvl)}${'☆'.repeat(UPGRADE_PRICES.length - lvl)}</b><small>${what}</small><em>${price ? '₹' + price : 'Maxed out'}</em>`;
+        b.onclick = () => { if (!price) return; if (prog.buyUpgrade(ride, part)) { host.refreshRide && host.refreshRide(); buildAll(); } else b.querySelector('em').textContent = `Need ₹${price - prog.coins} more`; };
+        g.appendChild(b);
+      }
+    }
+    const pr = $('shopPaint'); pr.innerHTML = '';
+    for (const col of [null, ...PAINTS]) {
+      const b = document.createElement('button'); b.className = 'swatchBtn' + (prog.paint === col ? ' on' : '');
+      b.style.background = col === null ? 'repeating-linear-gradient(45deg,#fff 0 6px,#ddd 6px 12px)' : hex(col);
+      b.title = col === null ? 'Factory colours' : 'Paint'; b.innerHTML = `<i>${col === null || prog.paints.includes(col) ? '' : '₹' + PAINT_PRICE}</i>`;
+      b.onclick = () => { if (prog.pickPaint(col)) { host.refreshRide && host.refreshRide(); buildAll(); } };
+      pr.appendChild(b);
+    }
+    const kr = $('shopKites'); kr.innerHTML = '';
+    for (const id of KITE_ORDER) {
+      const k = KITE_TYPES[id], owned = prog.kites.includes(id), b = document.createElement('button'); b.className = 'card' + (prog.kite === id ? ' on' : '');
+      b.innerHTML = `<span class="swatch" style="background:${hex(k.color)};transform:rotate(45deg)"></span><b>${k.name}</b><small>Manja strength ${'★'.repeat(Math.round(k.manja * 1.4))}</small><em>${owned ? (prog.kite === id ? 'Flying this' : 'Use') : '₹' + k.price}</em>`;
+      b.onclick = () => { if (prog.pickKite(id, k.price)) buildAll(); else b.querySelector('em').textContent = `Need ₹${k.price - prog.coins} more`; };
+      kr.appendChild(b);
+    }
   }
   function buildMenus(spawnList) {
     spots = spawnList;
@@ -90,7 +127,7 @@ export function createUI(host) {
     document.querySelectorAll('#pause .tab').forEach((t) => { t.hidden = t.dataset.tab !== name; });
   }
   document.querySelectorAll('#pause .tabs:not(.subTabs) button').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
-  function pause() { if (!state.playing || state.paused) return; state.paused = true; buildAll(); syncCards(); ctlTouch = isTouch; renderCtl(); setTab('play'); $('pause').hidden = false; host.paused(true); }
+  function pause() { if (!state.playing || state.paused) return; state.paused = true; $('quitMissionBtn').hidden = !(host.missionActive && host.missionActive()); buildAll(); syncCards(); ctlTouch = isTouch; renderCtl(); setTab('play'); $('pause').hidden = false; host.paused(true); }
   function resume() { if (!state.paused) return; state.paused = false; $('pause').hidden = true; host.paused(false); }
   $('pauseBtn').onclick = pause;
   $('resumeBtn').onclick = resume;
@@ -142,10 +179,12 @@ export function createUI(host) {
   $('quitMissionBtn').onclick = () => { resume(); host.quitMission(); };
   $('locBtn').onclick = () => { $('locMsg').textContent = 'Asking your browser...'; host.useLocation().then((m) => { $('locMsg').textContent = m; }); };
   document.querySelectorAll('#challan button').forEach((b) => { b.onclick = () => host.challan(b.dataset.c); });
-  $('matchBtn').onclick = () => { resume(); host.watchMatch(); };
+  $('kiteHud').onclick = (e) => { e.stopPropagation(); pressed.kite = true; };
+  $('snackHud').onclick = (e) => { e.stopPropagation(); host.buySnack && host.buySnack(); };
+  $('matchHud').onclick = (e) => { e.stopPropagation(); $('matchHud').hidden = true; host.watchMatch(); };
   $('benchBtn').onclick = () => { resume(); host.bench(); };
-  $('fpsToggle').checked = sel.fps; $('fps').hidden = !sel.fps;
-  $('fpsToggle').onchange = () => { sel.fps = $('fpsToggle').checked; save(); $('fps').hidden = !sel.fps; };
+  $('fpsToggle').checked = sel.fpsOn; $('fps').hidden = !sel.fpsOn;
+  $('fpsToggle').onchange = () => { sel.fpsOn = $('fpsToggle').checked; save(); $('fps').hidden = !sel.fpsOn; };
   $('strongToggle').checked = sel.strong; host.setStrong(sel.strong);
   $('strongToggle').onchange = () => { sel.strong = $('strongToggle').checked; save(); host.setStrong(sel.strong); };
   // Controls: one tab for phones and tablets, one for computers. Opens on the one for this device.
@@ -182,7 +221,7 @@ export function createUI(host) {
       tips.push('Walk into a wall and keep going to climb it. Walk into water and you swim.');
     } else {
       const boat = k === 'boat';
-      move.push(...(touch ? [['Stick', stick]] : [['W / ↑', 'Go. In the air: front flip'], ['S / ↓', 'Brake, then reverse. In the air: back flip'], ['A D / ← →', 'Steer. In the air: spin'], ['Shift', 'Boost']]));
+      move.push(...(touch ? [['Stick', stick]] : [['W / ↑', 'Go. In the air: lean forward'], ['S / ↓', 'Brake, then reverse. In the air: lean back'], ['A D / ← →', 'Steer. In the air: spin'], ['Shift', 'Boost']]));
       move.push([T('JUMP', 'Space'), k === 'two' ? 'Jump, bunny hop, hop off a rail' : boat ? 'Jump off the waves' : 'Jump']);
       if (s.stunt !== 'none') moves.push([T(stunt, 'E (hold)'), { manual: 'Wheelie. With brake: stoppie', tilt: 'Ride on two wheels', drift: 'Drift: hold while turning', arm: 'Lift the digger arm', surf: 'Carve hard through turns' }[s.stunt] || 'Stunt']);
       moves.push([T(trick, 'Q'), { whip: 'Tailwhip in the air. On the ground: 180', nohand: 'No-hander in the air. On the ground: 180', superman: 'Superman in the air. On the ground: 180', salute: 'Salute in the air', roll: 'Barrel roll in the air. On the ground: 180', spin: boat ? 'Whirlpool spin' : 'Spin on the spot' }[s.special] || 'Trick']);
@@ -193,7 +232,22 @@ export function createUI(host) {
     }
     always.push([T('📯', 'H'), 'Horn'], [T('🚪', 'V or Enter'), k === 'foot' ? 'Get into the nearest ride (parked, or grab one from traffic)' : k === 'air' ? 'Get out on the ground, or jump out in the air and open a parachute' : 'Get out and walk']);
     always.push([T('Upper screen', 'Mouse'), T('Drag to look around', 'Drag to look, wheel to zoom')], [T('Map', 'M'), T('Tap for the full map, – to tuck it away', 'Map: small, full, hidden')], [T('⟲', 'R'), 'Back to your last safe spot'], [T('⏸', 'Esc or P'), 'Pause']);
-    groups.push([k === 'air' ? 'Fly' : k === 'foot' ? 'Walk' : k === 'boat' ? 'Sail' : 'Drive', move]); if (moves.length) groups.push(['Moves', moves]); groups.push(['Anytime', always]);
+    groups.push([k === 'air' ? 'Fly' : k === 'foot' ? 'Walk' : k === 'boat' ? 'Sail' : 'Drive', move]); if (moves.length) groups.push(['Moves', moves]);
+    // stunt combos: press the buttons one after another, quickly (within about a second)
+    const combos = STUNT_COMBOS[k];
+    if (combos) {
+      const tl = { T: k === 'foot' ? 'FLIP' : trick, J: 'JUMP', S: k === 'foot' ? 'CROUCH' : stunt, L: 'Stick ←', R: 'Stick →', U: 'Stick ↑', D: 'Stick ↓', B: 'Shift' };
+      const rows = [], keyOnly = [];
+      for (const c of combos) {
+        const name = `${c.name}: ${c.what}`;
+        if (touch && c.keys) { keyOnly.push(c.name); continue; }
+        rows.push([c.seq.map((t) => (touch ? tl[t] : KEY_NAMES[t])).join(' → '), name + (c.keys ? ' (keyboard only)' : '') + (c.seq[0] === 'J' ? '' : '. Do it in the air')]);
+      }
+      if (keyOnly.length) rows.push(['💻', `On a keyboard there's more: ${keyOnly.join(', ')}`]);
+      groups.push(['Stunt combos (press in order, quickly)', rows]);
+    }
+    if (k === 'foot') groups.push(['Kite', [[T('🪁 KITE', 'K'), 'Fly a kite. Best at Patang Maidan'], [T('TUG (hold)', 'Space (hold)'), 'Tug the string: the kite climbs'], [T('DHEEL (hold)', 'E (hold)'), 'Let out string: higher and further'], [T('Stick', 'A / D'), 'Steer the kite left and right'], [T('SWOOP', 'Q'), 'Dive through a rival kite\'s string to cut it: KAI PO CHE!'], [T('🚪', 'V or K'), 'Reel it in']]]);
+    groups.push(['Anytime', always]);
     return { groups, tips };
   }
   function renderCtl() {
@@ -233,6 +287,13 @@ export function createUI(host) {
       $('bTrick').textContent = stats.kind === 'foot' ? 'FLIP' : TRICK_LABEL[stats.special] || 'TRICK';
       $('bHit').textContent = HIT_LABEL[stats.hit] || 'HIT';
     },
+    setSnackBtn(on) { const el = $('snackHud'); if (el.hidden === !on) return; el.hidden = !on; },
+    setKiteBtn(on) { const el = $('kiteHud'); if (el.hidden === !on) return; el.hidden = !on; },
+    setKiteLabels(on) {   // flying a kite: jump tugs, crouch lets out string, trick swoops
+      if (on) { $('bJump').textContent = 'TUG'; $('bStunt').textContent = 'DHEEL'; $('bTrick').textContent = 'SWOOP'; } else { $('bJump').textContent = 'JUMP'; $('bStunt').textContent = 'CROUCH'; $('bTrick').textContent = 'FLIP'; }
+      if (on) { this.hint(this.isTouch ? 'Hold TUG to climb, DHEEL to let out string, SWOOP through a rival kite string to cut it. 🚪 reels in.' : 'Hold Space to tug, E to let out string, Q to swoop through a rival kite string. V or K reels in.'); clearTimeout(this._kh); this._kh = setTimeout(() => this.hint(''), 9000); }
+    },
+    setMatchBtn(on) { const el = $('matchHud'); if (el.hidden === !on) return; el.hidden = !on; },
     impact(big) { const el = $('impact'); el.className = big ? 'big' : ''; void el.offsetWidth; el.classList.add('go'); },
     setCoins(n) { $('coins').textContent = '₹ ' + n.toLocaleString('en-IN'); if (spots && Object.keys(spots).length && !state.playing) buildAll(); },
     setSeason(sname) { state.season = sname; }, setFestival(f) { state.fest = f; },
@@ -311,7 +372,7 @@ export function createUI(host) {
   // ---------------- input ----------------
   const keys = new Set(), pressed = {};
   const inp = { throttle: 0, steer: 0, pitch: 0, boost: false, stunt: false, pressed, lookX: 0, lookY: 0, zoom: 0 };
-  const KEYMAP = { Space: 'jump', KeyQ: 'trick', KeyF: 'hit', KeyG: 'hit', KeyR: 'respawn', KeyH: 'horn', KeyV: 'door', Enter: 'door' };
+  const KEYMAP = { Space: 'jump', KeyQ: 'trick', KeyF: 'hit', KeyG: 'hit', KeyR: 'respawn', KeyH: 'horn', KeyV: 'door', Enter: 'door', KeyK: 'kite' };
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyP') { if (state.paused) resume(); else pause(); e.preventDefault(); return; }
     if (!ui.playing) return;
